@@ -18,7 +18,12 @@ const text = stl.subarray(0, 5).toString();
 const facets = (stl.toString().match(/facet normal/g) || []).length;
 console.log("status:", await p.textContent("#status"), "| file:", dl.suggestedFilename(), stl.length, "bytes,", facets, "facets, starts", JSON.stringify(text));
 if (facets < 100) throw new Error("STL too small");
+const NOTICE = "Not affiliated with, endorsed by or sponsored by Sortimo.";
+const footer = await p.textContent("footer.site-footer");
+if (!footer?.includes(NOTICE)) throw new Error("trademark notice missing from footer");
 await p.click('button[data-tab="about"]');
+if (!(await p.textContent(".about"))?.includes(NOTICE)) throw new Error("trademark notice missing from About");
+console.log("trademark notice: footer + About ok");
 const links = await p.$$eval(".about a", (as) => as.map((a) => a.href));
 let bad = 0;
 for (const l of links) {

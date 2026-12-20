@@ -34,3 +34,9 @@ Open http://localhost:5173/sortimo-planner/.
 | BOSL2 | `vendor/BOSL2`: BelfrySCAD/BOSL2 (2.0.743) | BSD-2-Clause |
 | OpenSCAD WebAssembly 2025.03.25 | downloaded unmodified from files.openscad.org at build time | GPL-2.0-or-later, shipped separately with `COPYING` |
 | Liberation Sans | `public/fonts` | SIL OFL 1.1 |
+
+## Credits and trademarks
+
+Bin geometry comes from Richard Milewski's original Sortimo bin generator, [RAMilewski/Sortimo](https://github.com/RAMilewski/Sortimo) (BSD-2-Clause), used through the fork tdl338/Sortimo.
+
+Not affiliated with, endorsed by or sponsored by Sortimo. Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit. No Sortimo logos, photos, brand colors or catalog material are used; case models are our own simple geometry.

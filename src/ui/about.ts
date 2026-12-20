@@ -2,6 +2,9 @@
 // binary (GPL-2.0-or-later), so its license and exact source are linked here.
 import { assetUrl } from "../assets.ts";
 
+export const TRADEMARK_NOTICE =
+  "Not affiliated with, endorsed by or sponsored by Sortimo. Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit.";
+
 const OPENSCAD_COMMIT = "ce5039f8a9545ad5a8cf197b3ca11c0939bc67f1";
 
 export function mountAbout(el: HTMLElement, generator: string | null) {
@@ -22,7 +25,7 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
             binary from ${a("https://files.openscad.org/playground/", "files.openscad.org/playground")};
             build tooling ${a("https://github.com/openscad/openscad-playground", "openscad-playground")};
             ${a(assetUrl("vendor/openscad/SOURCE.txt"), "notes")}</td></tr>
-      <tr><td>Sortimo bin generator</td><td id="about-gen">${generator ? generator.slice(0, 7) : "…"}</td>
+      <tr><td>Bin generator by Richard Milewski (${a("https://github.com/RAMilewski/Sortimo", "RAMilewski/Sortimo")}), used via a fork</td><td id="about-gen">${generator ? generator.slice(0, 7) : "…"}</td>
         <td>${a(assetUrl("scad/LICENSE-sortimo"), "BSD-2-Clause")}</td>
         <td>${a("https://github.com/tdl338/Sortimo/tree/planner-generator", "tdl338/Sortimo")}</td></tr>
       <tr><td>BOSL2</td><td>2.0.743</td>
@@ -33,6 +36,9 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
         <td>${a("https://github.com/liberationfonts/liberation-fonts", "liberation-fonts")}</td></tr>
     </table>
     <p class="muted">OpenSCAD is a separate program: this site loads its unmodified binary and gives it .scad files as input.
-    Sortimo is a trademark of its owner; this is an independent project and is not affiliated with Sortimo.</p>
+    The bin geometry comes from Richard Milewski's original Sortimo bin generator
+    (${a("https://github.com/RAMilewski/Sortimo", "RAMilewski/Sortimo")}, BSD-2-Clause, Copyright (c) 2026 Richard Milewski).</p>
+    <h3>Trademarks</h3>
+    <p>${TRADEMARK_NOTICE} Case shapes shown in this tool are our own simplified models.</p>
   </section>`;
 }

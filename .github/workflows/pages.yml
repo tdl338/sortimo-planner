@@ -4,7 +4,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, t23-pages]
+    branches: [t23-pages]
   workflow_dispatch:
 
 permissions:
