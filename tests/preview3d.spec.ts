@@ -285,3 +285,52 @@ test("3D bins: dividers and the label shelf on the real, rotated edge; tints mat
   await expect(page.locator("#p3-view canvas")).toBeVisible();
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-bins.png" });
 });
+
+// ---- AS-04 --------------------------------------------------------------------------------------
+test("3D plan panel: the selected case's plan, the project print list, the export estimate and the Export button", async ({ page }) => {
+  await loadSeed(page);
+  const panel = page.locator("#p3-plan");
+  await expect(panel.locator("h2")).toHaveText("T-BOXX 320 · plan");
+  await expect(panel.locator("#p3-plan-sub")).toContainText("6 bins");
+  // The plan is the Planner's drawing: the case layers plus one bin-draw group per placed bin, in the tint colors.
+  await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(6);
+  for (const c of ["#DBEFE2", "#FBE6D0", "#EBE0F4"]) await expect(panel.locator(`.p3-plan-svg .bin-draw path[fill="${c}"]`).first()).toBeAttached();
+  await expect(panel.locator(".p3-plan-svg .cd-shell")).toHaveCount(1);
+
+  // Print list: size · height × count, biggest group first; the total is every placed bin.
+  await expect(panel.locator("#p3-print li")).toHaveText(["2 × 1 · H63× 3", "3 × 2 · H63× 2", "2 × 2 · H63× 1"]);
+  await expect(panel.locator("#p3-total")).toHaveText("6 bins");
+  // Three distinct bins, ~0.4 s each by the EX-01 model: "STL export ≈ 1 s" (never "0 s").
+  await expect(panel.locator("#p3-est")).toHaveText("STL export ≈ 1 s");
+  await expect(panel.locator("#p3-est")).toHaveAttribute("title", /3 STL files/);
+  await expect(panel.locator("#p3-export")).toHaveText("Export project · 6 bins");
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-plan-view.png" });
+  await panel.screenshot({ path: "test-results/preview3d-plan-panel.png" });
+
+  // Selecting another case swaps the plan; the print list stays the whole project's.
+  await page.locator('#p3-stacks [data-p3-card="c330"]').click();
+  await expect(panel.locator("h2")).toHaveText("T-BOXX 330 · plan");
+  await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(0);
+  await expect(panel.locator("#p3-plan-sub")).toContainText("0 bins");
+  await expect(panel.locator("#p3-total")).toHaveText("6 bins");
+  await page.locator('#p3-stacks [data-p3-card="c320"]').click();
+  await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(6);
+
+  // The button opens the Export tab, which lists the same bins.
+  await panel.locator("#p3-export").click();
+  await expect(page).toHaveURL(/#export$/);
+  await expect(page.locator('button[data-tab="export"]')).toHaveAttribute("aria-selected", "true");
+});
+
+test("3D plan panel: a project with no bins says so and the Export button is off", async ({ page }) => {
+  await page.evaluate(() => {
+    (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
+    localStorage.setItem("sortimo-planner/project", JSON.stringify({ schemaVersion: 2, name: "Empty", settings: { bedX: 256, bedY: 256 }, library: [], cases: [{ id: "c1", kind: "320", placements: [] }] }));
+  });
+  await page.goto("./#preview");
+  await page.reload();
+  const panel = page.locator("#p3-plan");
+  await expect(panel.locator("#p3-print-empty")).toBeVisible();
+  await expect(panel.locator("#p3-export")).toBeDisabled();
+  await expect(panel.locator("#p3-export")).toHaveText("Export project · 0 bins");
+});

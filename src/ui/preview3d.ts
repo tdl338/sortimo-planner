@@ -9,6 +9,7 @@ import { newId, store } from "../state.ts";
 import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
 import { BIN_FLOOR_MM, dividerCenters, geometry, type BinSpec } from "../model/bin.ts";
 import { footprint, specOf, caseLabel } from "../model/layout.ts";
+import { planPanelHtml } from "./assembly-plan.ts";
 import { binTint, TINT_NAMES, TINTS, type TintName } from "./bin-draw.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import type { CaseKind } from "../model/cases.ts";
@@ -281,13 +282,15 @@ export function mountPreview(el: HTMLElement) {
       <p class="muted hint" id="p3-summary"></p>
       <div id="p3-view" class="viewer3d"><div class="p3-labels" id="p3-labels"></div></div>
       <p class="muted hint">Drag to orbit, scroll to zoom, click a case to select it. The whole project is shown: each 320/330 with its lid and the 120s on it is one stack, and the stacks stand side by side. Exploded lifts the lid and the 120s; Closed puts the lid flush; Side by side puts the lid, with its 120s on it, beside the box. The 320/330 handle is on the near long edge. Boxes and lids are drawn at the real outer size (444 x 358 mm); the 120 is drawn to its grid. Bins are open trays at their real footprint and height, in the tint they have in the plan, with the dividers and the label shelf on the edge they really sit on. To see one bin's real shape, render it in the Bin workshop.</p>
-    </section>`;
+    </section>
+    <aside class="p3-plan" id="p3-plan" aria-label="Plan and print list"></aside>`;
   const sel = root.querySelector<HTMLSelectElement>("#p3-case")!;
   const note = root.querySelector<HTMLElement>("#p3-note")!;
   const summary = root.querySelector<HTMLElement>("#p3-summary")!;
   const host = root.querySelector<HTMLElement>("#p3-view")!;
   const labelBox = root.querySelector<HTMLElement>("#p3-labels")!;
   const stackBox = root.querySelector<HTMLElement>("#p3-stacks")!;
+  const planBox = root.querySelector<HTMLElement>("#p3-plan")!;
   const modeBtns = [...root.querySelectorAll<HTMLButtonElement>("#p3-mode button")];
   const p = store.project;
 
@@ -297,6 +300,7 @@ export function mountPreview(el: HTMLElement) {
     root.querySelector("#p3-mode")!.remove();
     sel.parentElement!.remove();
     stackBox.remove();
+    planBox.remove();
     summary.remove();
     note.textContent = "No cases yet. Add a case in the Planner first.";
     return;
@@ -441,6 +445,7 @@ export function mountPreview(el: HTMLElement) {
     current.traverse((o) => { if (o.userData.detail) { let c: THREE.Object3D | null = o; while (c && c.userData.caseId === undefined) c = c.parent; ((detail[c?.userData.caseId as string] ??= []) as unknown[]).push({ name: o.name, ...o.userData.detail }); } });
     root.dataset.binDetail = JSON.stringify(detail);
     renderStacks();
+    planBox.innerHTML = planPanelHtml(p, inst);
     if (refit) fit(); else draw();
   };
 
@@ -493,6 +498,12 @@ export function mountPreview(el: HTMLElement) {
     else if (sp) { const [owner, i] = sp.dataset.p3Spot!.split(":"); addCase("120", { owner: owner!, i: Number(i) }); }
     else if (ad) addCase(ad.dataset.p3Add as CaseKind);
     else if (t.closest("#p3-addcase")) { adding = !adding; renderStacks(); }
+  });
+
+  // AS-04: the Export project button goes to the Export view (the guided step in guided mode), as the top-bar pill does.
+  planBox.addEventListener("click", (e) => {
+    if (!(e.target as HTMLElement).closest("#p3-export")) return;
+    location.hash = store.ui.mode === "guided" ? "#guided/export" : "#export";
   });
 
   const select = (id: string) => { if (id === selectedCase) return; selectedCase = id; build(false); };
