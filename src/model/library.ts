@@ -1,11 +1,13 @@
 // Library bins with auto-numbered versions (W-01, W-02). Placements point at
 // one version; saving a new version never moves them unless asked to.
-import type { BinSpec } from "./bin.ts";
+import { withDefaults, type BinSpec } from "./bin.ts";
 import type { LibraryBin, Project } from "./project.ts";
 
 export const latest = (b: LibraryBin) => b.versions[b.versions.length - 1]!;
 
-export const sameSpec = (a: BinSpec, b: BinSpec) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+const entries = (s: BinSpec) => JSON.stringify(Object.entries(withDefaults(s)).sort());
+/** Equal specs, where a field a spec lacks (an old save) counts as its default. */
+export const sameSpec = (a: BinSpec, b: BinSpec) => entries(a) === entries(b);
 
 export function addBin(p: Project, id: string, name: string, spec: BinSpec, note?: string): LibraryBin {
   const bin: LibraryBin = { id, name: name.trim() || "Bin", versions: [{ n: 1, spec: { ...spec }, createdAt: new Date().toISOString(), ...(note ? { note } : {}) }] };

@@ -80,7 +80,7 @@ const EXTRA_DEFINES: [define: string, key: keyof BinSpec, quote?: true][] = [
 
 /**
  * BinSpec -> OpenSCAD `-D name=value` arguments (each value one argv entry).
- * The first 14 are always emitted, as before T37. The newer ones only when they
+ * The first 13 (14 with a custom height) are always emitted, as before T37. The newer ones only when they
  * differ from the generator's defaults, so an old spec gives the same arguments.
  */
 export function toDefines(spec: BinSpec): string[] {

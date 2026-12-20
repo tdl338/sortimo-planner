@@ -45,3 +45,34 @@ test("old files get new BinSpec fields filled with defaults", () => {
   delete raw.library[0].versions[0].spec.magnets;
   assert.equal(parseProject(JSON.stringify(raw)).library[0]!.versions[0]!.spec.magnets, DEFAULT_BIN.magnets);
 });
+
+// ---- T37: projects saved before the scoop/lip/slot/divider-label fields existed ----
+import { toDefines } from "../../src/model/bin.ts";
+import { migrate } from "../../src/model/project.ts";
+
+const OLD_KEYS = ["footprintX", "footprintY", "height", "zonesX", "zonesY", "dividerHeight", "label", "labelEdge", "labelTextFacing", "labelHeight", "labelText", "textSize", "magnets"] as const;
+function oldProject() {
+  const p = sample();
+  const full = p.library[0]!.versions[0]!.spec as unknown as Record<string, unknown>;
+  p.library[0]!.versions[0]!.spec = Object.fromEntries(OLD_KEYS.map((k) => [k, full[k]])) as never; // what a v1 save holds
+  return p;
+}
+
+test("old files, share links and autosaves load with the defaults for the new fields", async () => {
+  const old = oldProject();
+  assert.equal(Object.keys(old.library[0]!.versions[0]!.spec).length, 13);
+  const want = { ...DEFAULT_BIN, labelText: "M3 ✓" };
+  assert.deepEqual(parseProject(JSON.stringify(old)).library[0]!.versions[0]!.spec, want);
+  assert.deepEqual((await decodeShare(await encodeShare(old))).library[0]!.versions[0]!.spec, want);
+  // state.ts loads the autosave through migrate() alone
+  assert.deepEqual(migrate(JSON.parse(JSON.stringify(old))).library[0]!.versions[0]!.spec, want);
+  // and rendering it gives the same arguments as before
+  assert.deepEqual(toDefines(parseProject(JSON.stringify(old)).library[0]!.versions[0]!.spec), toDefines(old.library[0]!.versions[0]!.spec));
+});
+
+test("new fields survive the file and link round trips", async () => {
+  const p = sample();
+  p.library[0]!.versions[0]!.spec = { ...DEFAULT_BIN, scoopBack: true, scoopRadius: 12, stackingLip: true, labelStyle: "slot", dividerLabels: "1,0,left" };
+  assert.deepEqual(parseProject(toFileText(p)), p);
+  assert.deepEqual(await decodeShare(await encodeShare(p)), p);
+});

@@ -1,7 +1,6 @@
 // Project <-> JSON file and share link (S-01). Everything that comes in goes
 // through migrate() and a shape check, because files and links come from
 // other people and outlive the code. Share links: #p=<base64url(deflate-raw(json))>.
-import { DEFAULT_BIN } from "./bin.ts";
 import { CASES } from "./cases.ts";
 import { migrate, type Project } from "./project.ts";
 
@@ -27,8 +26,7 @@ function checkShape(p: Project): Project {
     if (typeof b?.id !== "string" || typeof b.name !== "string" || !Array.isArray(b.versions) || !b.versions.length) bad("a library bin without versions");
     for (const v of b.versions) {
       if (typeof v?.n !== "number" || !v.spec || typeof v.spec !== "object") bad(`bin "${b.name}" has a bad version`);
-      // Fill fields added to BinSpec later with their defaults.
-      v.spec = { ...DEFAULT_BIN, ...v.spec };
+      // Fields added to BinSpec later were filled with their defaults by migrate().
     }
   }
   for (const c of p.cases) {
