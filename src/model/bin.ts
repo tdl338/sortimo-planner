@@ -3,6 +3,8 @@
 import { CASES, CELL_MM, type CaseKind } from "./cases.ts";
 
 export type Edge = "back" | "front" | "left" | "right";
+/** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
+export const EDGE_LABEL: Record<Edge, string> = { back: "hinge", front: "handle", left: "left", right: "right" };
 export type Height = "H63" | "H95" | number; // number = custom mm
 export type LabelStyle = "shelf" | "slot";
 
@@ -309,12 +311,12 @@ function checkGenerator(s: BinSpec): Issue[] {
 
   // assert: label_text_facing must be auto, the label's edge or the side across from it
   if (s.labelTextFacing !== "auto" && s.labelTextFacing !== edgeName && s.labelTextFacing !== OPPOSITE[edgeName])
-    block("text-facing", `Label text can't face ${s.labelTextFacing} on a ${edgeName} label: choose auto, ${edgeName} or ${OPPOSITE[edgeName]}.`);
+    block("text-facing", `Label text can't face the ${EDGE_LABEL[s.labelTextFacing]} side on a ${EDGE_LABEL[edgeName]} label: choose auto, ${EDGE_LABEL[edgeName]} or ${EDGE_LABEL[OPPOSITE[edgeName]]}.`);
 
   // label_style slot: WARNING "no label card fits the edge" (the generator falls back to the shelf), assert on card depth
   if (s.label && s.labelStyle === "slot") {
     if (!g.slot)
-      block("slot-no-fit", `No label card fits the ${edgeName} edge: it leaves ${g.cardMax} mm and the shortest card is ${Math.min(...CARD_LENGTHS)} mm. Put the label on a longer edge or use the shelf style.`);
+      block("slot-no-fit", `No label card fits the ${EDGE_LABEL[edgeName]} edge: it leaves ${g.cardMax} mm and the shortest card is ${Math.min(...CARD_LENGTHS)} mm. Put the label on a longer edge or use the shelf style.`);
     else if (!(s.cardDepth + 0.3 + 1 <= s.labelHeight))
       block("card-depth", `A ${s.cardDepth} mm deep card needs a label height of at least ${r1(s.cardDepth + 1.3)} mm (now ${s.labelHeight} mm).`);
   }
@@ -324,7 +326,7 @@ function checkGenerator(s: BinSpec): Issue[] {
     if (!({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]) continue;
     const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (s.label && e === edgeName ? s.labelHeight + 1 + g.drop : 0));
     if (!(r >= 3))
-      block("scoop-room", `No room for a scoop on the ${e} wall: at this height its radius would be ${r1(r)} mm (3 mm is the least). Make the bin taller${s.label && e === edgeName ? ", move the label" : ""} or drop that scoop.`);
+      block("scoop-room", `No room for a scoop on the ${EDGE_LABEL[e as Edge]} wall: at this height its radius would be ${r1(r)} mm (3 mm is the least). Make the bin taller${s.label && e === edgeName ? ", move the label" : ""} or drop that scoop.`);
   }
 
   // divider labels: each entry the generator would skip with a WARNING

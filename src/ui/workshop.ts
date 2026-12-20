@@ -1,7 +1,7 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
-import { CARD_LENGTHS, DEFAULT_BIN, cardDefines, checkBin, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
+import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
 import { CASES, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacements } from "../model/library.ts";
@@ -33,8 +33,10 @@ const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`
 /** Customizer ranges (the generator does not check them): out-of-range or empty becomes the nearest end, or the default. */
 const clamp = (v: number, lo: number, hi: number, dflt: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
 
-const opt = (vals: readonly string[], cur: string) =>
-  vals.map((v) => `<option value="${v}"${v === cur ? " selected" : ""}>${v}</option>`).join("");
+const opt = (vals: readonly string[], cur: string, label: (v: string) => string = (v) => v) =>
+  vals.map((v) => `<option value="${v}"${v === cur ? " selected" : ""}>${label(v)}</option>`).join("");
+/** Edges as the person names them: hinge (back) / handle (front) / left / right. */
+const edgeText = (v: string) => (v in EDGE_LABEL ? `${EDGE_LABEL[v as Edge]}${v === "back" || v === "front" ? ` (${v})` : ""}` : v);
 
 export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const lib = store.project.library;
@@ -73,8 +75,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <label>Divider height (%)<input name="dividerHeight" type="number" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
       <h3 class="fgroup">Labels</h3>
       <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
-      <label>Label edge<select name="labelEdge">${opt(EDGES, spec.labelEdge)}</select></label>
-      <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing)}</select></label>
+      <label>Label edge<select name="labelEdge">${opt(EDGES, spec.labelEdge, edgeText)}</select></label>
+      <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
       <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
       <label>Label text<input name="labelText" maxlength="40"></label>
       <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
@@ -84,7 +86,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <label class="wide">Divider labels<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
         <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front; face is the divider side (left, right, front, back).</small></label>
       <h3 class="fgroup">Scoops</h3>
-      ${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""}> Scoop ${w.toLowerCase()} wall</label>`).join("")}
+      ${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""}> Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall</label>`).join("")}
       <label>Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
       <h3 class="fgroup">Stacking</h3>
       <label class="check"><input name="stackingLip" type="checkbox"${spec.stackingLip ? " checked" : ""}> Stacking lip</label>
