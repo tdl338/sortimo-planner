@@ -32,6 +32,8 @@ const state = {
   format: "zip" as "zip" | "3mf",
   copies: true,
   running: false,
+  paused: false,           // EX-05: hold back the next bin; the one that renders now finishes
+  order: "case" as "case" | "small", // EX-05: which waiting bin goes next
   building: false,
   download: null as { url: string; name: string; note: string; sig: string } | null,
 };
@@ -67,48 +69,72 @@ const waitForEngine = (client: RenderClient) => new Promise<string>((resolve, re
   }, 100);
 });
 
-async function runExport(client: RenderClient) {
-  const todo = state.rows.filter((r) => r.picked && !r.item.blocked);
+/** Where a bin sits in the run order: "By case" follows the cases, "Small first" the footprint. */
+function orderKey(r: Row): number {
+  if (state.order === "small") return r.item.spec.footprintX * r.item.spec.footprintY;
+  const i = store.project.cases.findIndex((c) => c.placements.some((q) => `${q.binId}@${q.version}` === r.item.key));
+  return i < 0 ? Infinity : i;
+}
+
+let wake: (() => void) | null = null;
+const nudge = () => { const w = wake; wake = null; w?.(); };
+
+/** Renders `only` (default: every picked bin that is not done), one at a time, honoring pause and order. */
+async function runExport(client: RenderClient, only?: Row[], build = true) {
+  const todo = (only ?? state.rows).filter((r) => r.picked && !r.item.blocked);
   if (!todo.length || state.running) return;
   state.running = true;
+  state.paused = false;
   dropDownload();
   for (const r of todo) if (!(r.status === "done" && r.stl)) Object.assign(r, { status: "queued", jobId: undefined, error: undefined, ms: undefined, cached: false, started: undefined });
   redraw?.();
 
   const off = client.onChange((id: number, st: JobStatus) => {
-    const r = todo.find((x) => x.jobId === id);
+    const r = state.rows.find((x) => x.jobId === id);
     if (r && st === "rendering" && r.status !== "rendering") { r.status = "rendering"; r.started = performance.now(); redraw?.(); }
   });
   try {
     const generator = await waitForEngine(client);
     void evictOtherGenerators(generator);
-    await Promise.all(todo.map(async (r) => {
-      if (r.status === "done" && r.stl) return;
-      const defines = toDefines(r.item.spec);
-      const key = cacheKey(generator, ENTRY, defines);
-      const hit = await getStl(key);
-      if (r.status !== "queued") return; // cancelled while reading the cache
-      if (hit) { Object.assign(r, { status: "done", stl: hit, cached: true }); redraw?.(); return; }
-      const job = client.render(ENTRY, defines);
-      r.jobId = job.id;
-      const res = await job.result;
-      if (res.ok && res.stl) {
-        Object.assign(r, { status: "done", stl: res.stl, ms: res.ms });
-        void putStl(key, res.stl);
-      } else if (res.exitCode === "cancelled") {
-        r.status = "cancelled";
-      } else {
-        Object.assign(r, { status: "failed", error: String(res.exitCode) });
-      }
-      redraw?.();
-    }));
+    // Live rows, not `todo`: a Retry clicked during the run puts a row back to queued.
+    const waiting = () => state.rows.filter((r) => r.picked && !r.item.blocked && r.status === "queued");
+    for (;;) {
+      while (state.paused && waiting().length) await new Promise<void>((res) => (wake = res));
+      const next = waiting().sort((a, b) => orderKey(a) - orderKey(b))[0];
+      if (!next) break;
+      await renderRow(client, generator, next);
+    }
   } catch (e) {
-    for (const r of todo) if (r.status === "queued" || r.status === "rendering") Object.assign(r, { status: "failed", error: (e as Error).message });
+    for (const r of state.rows) if (r.status === "queued" || r.status === "rendering") Object.assign(r, { status: "failed", error: (e as Error).message });
   } finally {
     off();
     state.running = false;
+    state.paused = false;
   }
-  await buildDownload();
+  if (build) await buildDownload();
+  else redraw?.();
+}
+
+async function renderRow(client: RenderClient, generator: string, r: Row) {
+  const defines = toDefines(r.item.spec);
+  const key = cacheKey(generator, ENTRY, defines);
+  const hit = await getStl(key);
+  if (r.status !== "queued") return; // cancelled while reading the cache
+  if (hit) { Object.assign(r, { status: "done", stl: hit, cached: true }); redraw?.(); return; }
+  const job = client.render(ENTRY, defines);
+  r.jobId = job.id;
+  // An idle client starts the job inside render(), before the id above was set, so onChange missed it.
+  if (job.status === "rendering" && r.status === "queued") { r.status = "rendering"; r.started = performance.now(); redraw?.(); }
+  const res = await job.result;
+  if (res.ok && res.stl) {
+    Object.assign(r, { status: "done", stl: res.stl, ms: res.ms });
+    void putStl(key, res.stl);
+  } else if (res.exitCode === "cancelled") {
+    r.status = "cancelled";
+  } else {
+    Object.assign(r, { status: "failed", error: String(res.exitCode) });
+  }
+  redraw?.();
 }
 
 function cancel(client: RenderClient, rows: Row[]) {
@@ -119,38 +145,46 @@ function cancel(client: RenderClient, rows: Row[]) {
     if (r.jobId !== undefined) client.cancel(r.jobId);
     else r.status = "cancelled"; // still waiting for the engine or the cache
   }
+  nudge();
   redraw?.();
 }
 
-async function buildDownload() {
+/** Packs the finished bins of the picked rows as a zip or a 3MF. Null when nothing is finished. */
+async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: string; note: string } | null> {
   const done = state.rows.filter((r) => r.picked && r.status === "done" && r.stl);
   const missing = state.rows.filter((r) => r.picked && !(r.status === "done" && r.stl)).map((r) => r.item.name);
   const skipped = state.rows.filter((r) => r.item.blocked && r.item.placed > 0).map((r) => r.item.name);
+  if (!done.length) return null;
+  const base = `${safeName(store.project.name)}_bins`;
+  let blob: Blob, name: string;
+  if (format === "zip") {
+    const names = uniqueNames(done.map((r) => `${r.item.file}${r.item.placed > 1 ? `_x${r.item.placed}` : ""}.stl`));
+    blob = await zip(done.map((r, i) => ({ name: names[i]!, data: new Uint8Array(r.stl!) })));
+    name = base + ".zip";
+  } else {
+    const { parseStl, threeMf } = await import("../export/threemf.ts");
+    blob = await threeMf(done.map((r) => ({
+      name: r.item.name,
+      mesh: parseStl(r.stl!),
+      copies: state.copies ? Math.max(1, r.item.placed) : 1,
+    })), store.project.name);
+    name = base + ".3mf";
+  }
+  const parts = [`${done.length} bin${done.length > 1 ? "s" : ""}`, `${(blob.size / 1024).toFixed(0)} KB`];
+  const note = parts.join(", ") + "."
+    + (missing.length ? ` Missing (not rendered): ${missing.join(", ")}.` : "")
+    + (skipped.length ? ` Skipped (can't render): ${skipped.join(", ")}.` : "");
+  return { blob, name, note };
+}
+
+async function buildDownload() {
   dropDownload();
-  if (!done.length) { redraw?.(); return; }
+  if (!state.rows.some((r) => r.picked && r.status === "done" && r.stl)) { redraw?.(); return; }
   state.building = true;
   redraw?.();
   try {
-    const base = `${safeName(store.project.name)}_bins`;
-    let blob: Blob, name: string;
-    if (state.format === "zip") {
-      const names = uniqueNames(done.map((r) => `${r.item.file}${r.item.placed > 1 ? `_x${r.item.placed}` : ""}.stl`));
-      blob = await zip(done.map((r, i) => ({ name: names[i]!, data: new Uint8Array(r.stl!) })));
-      name = base + ".zip";
-    } else {
-      const { parseStl, threeMf } = await import("../export/threemf.ts");
-      blob = await threeMf(done.map((r) => ({
-        name: r.item.name,
-        mesh: parseStl(r.stl!),
-        copies: state.copies ? Math.max(1, r.item.placed) : 1,
-      })), store.project.name);
-      name = base + ".3mf";
-    }
-    const parts = [`${done.length} bin${done.length > 1 ? "s" : ""}`, `${(blob.size / 1024).toFixed(0)} KB`];
-    const note = parts.join(", ") + "."
-      + (missing.length ? ` Missing (not rendered): ${missing.join(", ")}.` : "")
-      + (skipped.length ? ` Skipped (can't render): ${skipped.join(", ")}.` : "");
-    state.download = { url: URL.createObjectURL(blob), name, note, sig: signature(state.rows) };
+    const f = await packFile(state.format);
+    state.download = f && { url: URL.createObjectURL(f.blob), name: f.name, note: f.note, sig: signature(state.rows) };
   } catch (e) {
     state.download = null;
     alert(`Could not build the file: ${(e as Error).message}`);
@@ -270,3 +304,29 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
   }).observe(el, { childList: true });
   draw();
 }
+
+/**
+ * The queue as the guided Export step (GU-06) drives it: the same rows, run and file packing as the
+ * Export tab, so both views show one run. `bind` takes the redraw hook of the view on screen.
+ */
+export type { Row as QueueRow };
+export const exportQueue = {
+  sync: syncRows,
+  rows: () => state.rows,
+  flags: () => ({ running: state.running, paused: state.paused, order: state.order, building: state.building, copies: state.copies }),
+  statusText: (r: Row) => statusText(r),
+  bind(fn: () => void) { redraw = fn; return () => { if (redraw === fn) redraw = null; }; },
+  /** Renders every picked bin that is not done yet. The files are packed on request, not at the end. */
+  start(client: RenderClient) { onPage = () => client.onPage; return runExport(client, undefined, false); },
+  retry(client: RenderClient, key: string) {
+    const r = state.rows.find((x) => x.item.key === key);
+    if (!r || r.status !== "failed" && r.status !== "cancelled") return;
+    if (state.running) { Object.assign(r, { status: "queued", error: undefined, jobId: undefined }); nudge(); redraw?.(); }
+    else void runExport(client, [r], false);
+  },
+  cancelAll(client: RenderClient) { cancel(client, state.rows); },
+  setPaused(on: boolean) { state.paused = on && state.running; if (!on) nudge(); redraw?.(); },
+  setOrder(o: "case" | "small") { state.order = o; redraw?.(); },
+  copies(on: boolean) { state.copies = on; redraw?.(); },
+  pack: packFile,
+};
