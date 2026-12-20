@@ -7,6 +7,7 @@ import { toDefines } from "../model/bin.ts";
 import { sameSpec } from "../model/library.ts";
 import { store } from "../state.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
+import { binTint, TINTS } from "./bin-draw.ts";
 import { cacheKey, exportItems, type ExportItem } from "../export/items.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
@@ -160,6 +161,11 @@ async function buildDownload() {
 }
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** PL-06: the bin's tint as a small swatch before its name. key = binId@version. */
+const swatch = (key: string) => {
+  const b = store.project.library.find((x) => x.id === key.slice(0, key.lastIndexOf("@")));
+  return b ? `<span class="swatch" style="background:${TINTS[binTint(b)].bg};border-color:${TINTS[binTint(b)].bd}"></span>` : "";
+};
 
 let onPage = () => false;
 
@@ -196,7 +202,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
         ${state.rows.map((r) => `
         <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
           <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || busy ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
-          <td>${esc(r.item.name)}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
+          <td>${swatch(r.item.key)}${esc(r.item.name)}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
           <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
           <td>${r.item.placed || "not placed"}</td>
           <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>

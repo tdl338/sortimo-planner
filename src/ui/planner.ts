@@ -8,7 +8,7 @@ import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop } from "./workshop.ts";
-import { binSvg, ghostSvg, outlineOf, selectionSvg } from "./bin-draw.ts";
+import { binTint, TINT_NAMES, TINTS, binSvg, ghostSvg, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
@@ -114,8 +114,17 @@ export function mountPlanner(host: HTMLElement) {
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         <div class="row">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
         <button class="ghost" id="edit">Open v${pl.version} in Workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>
+        ${b ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(b.name)}" aria-label="Bin name"></label>
+          <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(b) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(b) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}</span></div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist"><summary>History · ${b.versions.length} versions</summary><ul class="hist">${hist}</ul></details>` : ""}`;
       $("rot").addEventListener("click", () => rotate());
+      // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
+      el.querySelector<HTMLInputElement>("#sel-name")?.addEventListener("change", (ev) => {
+        const v = (ev.target as HTMLInputElement).value.trim();
+        if (v) store.update((pr) => { const lb = pr.library.find((x) => x.id === pl.binId); if (lb) { lb.tint = binTint(lb); lb.name = v; } });
+      });
+      for (const t of el.querySelectorAll<HTMLElement>("#sel [data-tint]"))
+        t.addEventListener("click", () => store.update((pr) => { const lb = pr.library.find((x) => x.id === pl.binId); if (lb) lb.tint = t.dataset.tint; }));
       $("edit").addEventListener("click", () => { openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
       el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
         const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
@@ -180,11 +189,12 @@ export function mountPlanner(host: HTMLElement) {
       if (!r || !s) return;
       const rect = { x: r.x * S, y: (c.cellsY - r.y - r.h) * S, w: r.w * S, h: r.h * S };
       const o = outlineOf(rect);
-      const name = s.labelText || p.library.find((b) => b.id === pl.binId)?.name || "";
+      const lbin = p.library.find((b) => b.id === pl.binId);
+      const name = s.labelText || lbin?.name || "";
       const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
       // The hit rect comes first: pointer target, and what tests measure as the bin's box.
       g += `<g class="${cls}" data-i="${i}"><rect class="hit" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="transparent"/>` +
-        binSvg(s, rect, pl.rot, { name, pxPerMm: ppm, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
+        binSvg(s, rect, pl.rot, { name, pxPerMm: ppm, tint: lbin ? binTint(lbin) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
       // PL-08: a dark "v2 · v3 available" tag on a copy older than the library's latest version.
       const lb = p.library.find((b) => b.id === pl.binId);
       if (lb && latest(lb).n > pl.version && ppm >= 0.9) {

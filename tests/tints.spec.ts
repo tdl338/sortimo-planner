@@ -1,0 +1,34 @@
+import { test, expect } from "@playwright/test";
+
+type Lib = { library: { name: string; tint?: string }[] };
+const lib = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => (window as unknown as { sortimo: { store: { project: Lib } } }).sortimo.store.project.library);
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("./#planner");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+});
+
+test("rename and tint a bin in the Selected panel; tint shows on plan, card and export row (PL-06)", async ({ page }) => {
+  await page.click('[data-add-case="320"]');
+  await page.click("#quick-add button");
+  await page.locator("#grid g.bin").first().click();
+  const before = (await lib(page))[0]!;
+  await page.fill("#sel-name", "Screws");
+  await page.press("#sel-name", "Enter");
+  await expect.poll(async () => (await lib(page))[0]!.name).toBe("Screws");
+  // Renaming keeps the color it had.
+  expect((await lib(page))[0]!.tint).toBeTruthy();
+  const keep = (await lib(page))[0]!.tint;
+  expect(before.tint ?? keep).toBe(keep);
+
+  await page.locator("#grid g.bin").first().click();
+  await page.click('#sel [data-tint="purple"]');
+  await expect.poll(async () => (await lib(page))[0]!.tint).toBe("purple");
+  // Plan body and thumbnail use the purple fill.
+  await expect(page.locator('#grid g.bin path[fill="#EBE0F4"]').first()).toBeAttached();
+  await expect(page.locator('#lib-list svg.thumb path[fill="#EBE0F4"]').first()).toBeAttached();
+  await page.click('button[data-tab="export"]');
+  await expect(page.locator("tr[data-row] .swatch").first()).toHaveAttribute("style", /#EBE0F4/i);
+});

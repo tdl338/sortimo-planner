@@ -229,3 +229,10 @@ li.lib-card[hidden] { display:none; }
 .step-cases figure.lid .lidmap { max-width:220px; }
 .step-cases figcaption { font-size:12px; color:var(--muted); }
 .hint-next { color:var(--muted); font-size:13px; }
+/* PL-06 names and tints */
+.sel-look { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:6px 0; font-size:13px; }
+.sel-look input { font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:5px; width:10em; }
+.tints { display:inline-flex; gap:5px; }
+.tints .tint { width:20px; height:20px; border-radius:50%; border:2px solid; padding:0; cursor:pointer; }
+.tints .tint.on { outline:2px solid var(--ink); outline-offset:1px; }
+.swatch { display:inline-block; width:10px; height:10px; border-radius:3px; border:1.5px solid; margin-right:6px; vertical-align:-1px; }

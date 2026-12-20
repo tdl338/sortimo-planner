@@ -10,13 +10,13 @@ import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
 import { heightMm } from "../model/bin.ts";
 import { footprint, specOf, caseLabel } from "../model/layout.ts";
 import { rotatedEdge } from "../model/layout.ts";
+import { binTint, TINT_NAMES, TINTS, type TintName } from "./bin-draw.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 
 const WALL = 6;        // mm, drawn case wall (not measured)
 const FLOOR = 6;       // mm, drawn case floor
 const LID = 8;         // mm, drawn lid thickness
 const GAP = 2;         // mm between neighboring bins, so edges read
-const COLORS = [0x2f6f4f, 0x3d6fa8, 0xa8643d, 0x7a4fa8, 0x8a8a2f, 0xa83d5c, 0x2f8a8a];
 
 let selectedCase: string | null = null;
 
@@ -51,13 +51,13 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
     box(10, out, hh + 14, hx + hw - 10, -wy - out, hz - 14, mats.handle);
   }
 
-  const ids = p.library.map((b) => b.id);
   inst.placements.forEach((pl, i) => {
     const s = specOf(p.library, pl);
     if (!s) return;
     const { w, h } = footprint(s, pl.rot);
     const bh = heightMm(s.height);
-    const m = mats.bin(ids.indexOf(pl.binId));
+    const lb = p.library.find((b) => b.id === pl.binId);
+    const m = mats.bin(lb ? binTint(lb) : "gray");
     const bin = box(w * CELL_MM - GAP, h * CELL_MM - GAP, bh, pl.x * CELL_MM + GAP / 2, pl.y * CELL_MM + GAP / 2, 0, m);
     bin.name = `bin-${i}`;
     bin.add(new THREE.LineSegments(new THREE.EdgesGeometry(bin.geometry), mats.edge));
@@ -72,15 +72,15 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   return g;
 }
 
-interface Mats { handle: THREE.Material; edge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(i: number): THREE.Material; dispose(): void }
+interface Mats { handle: THREE.Material; edge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(t: TintName): THREE.Material; dispose(): void }
 function makeMats(): Mats {
   const shell = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, transparent: true, opacity: 0.35, depthWrite: false });
   const lid = new THREE.MeshStandardMaterial({ color: 0x80868c, transparent: true, opacity: 0.5, depthWrite: false });
   const label = new THREE.MeshStandardMaterial({ color: 0x222222 });
   const handle = new THREE.MeshStandardMaterial({ color: 0x4a4f54, roughness: 0.7 });
   const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
-  const bins = COLORS.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-  return { edge, shell, lid, label, handle, bin: (i) => bins[Math.max(0, i) % bins.length]!, dispose() { [edge, shell, lid, label, handle, ...bins].forEach((m) => m.dispose()); } };
+  const bins = new Map(TINT_NAMES.map((t) => [t, new THREE.MeshStandardMaterial({ color: new THREE.Color(TINTS[t].bd), roughness: 0.6 })] as const));
+  return { edge, shell, lid, label, handle, bin: (t) => bins.get(t)!, dispose() { [edge, shell, lid, label, handle, ...bins.values()].forEach((m) => m.dispose()); } };
 }
 
 /** The selected case; for a 320/330 also its lid and the 120s on its two spots. */

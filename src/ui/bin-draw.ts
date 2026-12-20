@@ -43,6 +43,10 @@ export const TINTS: Record<TintName, { bg: string; bd: string; dk: string; fr: s
   gray: { bg: "#E7EAEE", bd: "#7F8998", dk: "#CCD2DB", fr: "#B5BDC9" },
 };
 
+/** The tint a library bin shows everywhere (plan, 3D, export rows, thumbnails). */
+export const binTint = (b: { name: string; tint?: string }): TintName =>
+  (TINT_NAMES as readonly string[]).includes(b.tint ?? "") ? (b.tint as TintName) : tintFor(b.name);
+
 export const tintFor = (name: string): TintName => {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;

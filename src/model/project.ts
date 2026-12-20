@@ -11,7 +11,7 @@ import { footprint, specOf } from "./layout.ts";
 export const SCHEMA_VERSION = 2;
 
 export interface BinVersion { n: number; note?: string; spec: BinSpec; createdAt: string }
-export interface LibraryBin { id: string; name: string; versions: BinVersion[] }
+export interface LibraryBin { id: string; name: string; versions: BinVersion[]; /** PL-06: one of the six tints; left out = picked from the name. */ tint?: string }
 export interface Placement { binId: string; version: number; x: number; y: number; rot: 0 | 90 | 180 | 270 }
 export interface CaseInstance { id: string; kind: CaseKind; placements: Placement[]; lidSpots?: [string | null, string | null] }
 
