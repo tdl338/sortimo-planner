@@ -3,7 +3,7 @@
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
-import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, type BinSpec, type Edge } from "../model/bin.ts";
+import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, freeSpotFor } from "../model/layout.ts";
@@ -212,6 +212,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     getText: () => labelsIn.value,
     setText: (t) => { labelsIn.value = t; read(); },
     getCardText: () => cardTextIn.value,
+    setHolderText: (k, t) => { spec = { ...spec, holderTexts: withHolderText(spec.holderTexts, k, t) }; read(); },
   });
 
   // I-13: the centre column shows the holder picker or the 3D preview. Both stay in the page (hidden), so

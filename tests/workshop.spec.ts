@@ -142,3 +142,102 @@ test.describe("I-15 control styles", () => {
     await expect(page.locator("#ws-chip")).toContainText("v1 saved");
   });
 });
+
+test.describe("I-14 per-holder card text", () => {
+  async function threeByTwo(page: import("@playwright/test").Page) {
+    await page.goto("#workshop");
+    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    const form = page.locator("#bin-form");
+    await form.locator('input[name="footprintX"]').fill("3");
+    await form.locator('input[name="footprintY"]').fill("2");
+    await form.locator('input[name="zonesX"]').fill("1,2,1");
+    await form.locator('input[name="zonesY"]').fill("1,1");
+    return form;
+  }
+
+  test("each holder row has its own text field and card-length chip; blank falls back to the default text", async ({ page }) => {
+    const form = await threeByTwo(page);
+    const p = page.locator("#label-picker");
+    await p.locator('[data-cell="0,0"]').click();
+    await p.locator('[data-face="0,0,right"]').click();
+    await p.locator('[data-cell="1,0"]').click();
+    await p.locator('[data-face="1,0,right"]').click();
+    const rows = p.locator("li.ok");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator(".lp-len")).toHaveText(["30 mm", "30 mm"]);
+    // Typing keeps the focus in the field (the list redraws under it).
+    const first = rows.nth(0).locator("input.lp-text");
+    await first.click();
+    await page.keyboard.type("M5 nuts");
+    await expect(first).toBeFocused();
+    await expect(first).toHaveValue("M5 nuts");
+    await expect(rows.nth(1).locator("input.lp-text")).toHaveValue("");
+    await expect(rows.nth(1).locator("input.lp-text")).toHaveAttribute("placeholder", "Label");
+    await form.locator('input[name="cardText"]').fill("Std");
+    await expect(rows.nth(1).locator("input.lp-text")).toHaveAttribute("placeholder", "Std");
+    // The code the generator gets is untouched by the texts.
+    await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("0,0,right; 1,0,right");
+
+    // Saved with the bin, keyed by holder; removing a holder drops its text; the texts show on a reload from the library.
+    await page.locator("#bin-name").fill("Nuts");
+    await page.click("#save-open");
+    await page.click("#sv-go");
+    const spec = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].spec);
+    expect(spec.holderTexts).toEqual([["0,0,right", "M5 nuts"]]);
+    expect(spec.cardText).toBe("Std");
+    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    await expect(p.locator('li[data-entry="0,0,right"] input.lp-text')).toHaveValue("M5 nuts");
+    await p.locator('li[data-entry="0,0,right"] button[data-remove]').click();
+    await expect(p.locator("li.ok")).toHaveCount(1);
+    await page.click("#save-open");
+    await expect(page.locator("#sv-summary")).toContainText("holder card texts");
+    await page.click("#sv-cancel");
+    // Re-adding the face does not bring the old text back.
+    await p.locator('[data-cell="0,0"]').click();
+    await p.locator('[data-face="0,0,right"]').click();
+    await expect(p.locator('li[data-entry="0,0,right"] input.lp-text')).toHaveValue("");
+  });
+
+  test("a text-only change can be saved as a new version", async ({ page }) => {
+    const form = await threeByTwo(page);
+    const p = page.locator("#label-picker");
+    await p.locator('[data-cell="0,0"]').click();
+    await p.locator('[data-face="0,0,right"]').click();
+    await page.locator("#bin-name").fill("T");
+    await page.click("#save-open");
+    await page.click("#sv-go");
+    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    await p.locator("input.lp-text").fill("Own");
+    await expect(page.locator("#ws-chip")).toContainText("v2 not saved");
+    await page.click("#save-open");
+    await expect(page.locator('#save-dialog input[value="version"]')).toBeEnabled();
+    await page.click("#sv-go");
+    await expect(page.locator("#ws-chip")).toContainText("v2 saved");
+    expect(await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions.length)).toBe(2);
+    void form;
+  });
+
+  test("legend under the picker; the no-fit reason is shown at its face", async ({ page }) => {
+    await page.goto("#workshop");
+    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    const form = page.locator("#bin-form");
+    await form.locator('input[name="footprintX"]').fill("0.5");
+    await form.locator('input[name="footprintY"]').fill("2");
+    await form.locator('input[name="zonesY"]').fill("1,1");
+    const p = page.locator("#label-picker");
+    const legend = p.locator(".lp-legend");
+    await expect(legend).toContainText("Holder with card");
+    await expect(legend).toContainText("Free face");
+    await expect(legend).toContainText("No card fits");
+    // The legend sits below the plan.
+    const plan = (await p.locator("svg.lp-plan").boundingBox())!, lg = (await legend.boundingBox())!;
+    expect(lg.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1);
+    await p.locator('[data-cell="0,0"]').click();
+    const row = p.locator('[data-face-row="0,0,back"]');
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute("data-state", "nofit");
+    await expect(row).toContainText("no card fits");
+    await expect(row).toContainText("22 mm clear");
+    await expect(p.locator('[data-face="0,0,back"]')).toHaveAttribute("data-state", "nofit");
+  });
+});

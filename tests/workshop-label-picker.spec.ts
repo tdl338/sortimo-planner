@@ -47,12 +47,12 @@ test("click a compartment, then a divider face: holders are added and removed, a
   await expect(p.locator('[data-face="0,0,right"]')).toHaveAttribute("data-state", "held");
   await expect(p.locator("li.ok")).toHaveCount(1);
   await expect(p.locator("li.ok")).toContainText("Column 0, row 0 · right face");
-  await expect(p.locator("li.ok")).toContainText("card 30 mm");
-  await expect(p.locator("li.ok")).toContainText("card text “Label”");
+  await expect(p.locator("li.ok .lp-len")).toHaveText("30 mm");
+  await expect(p.locator("li.ok .lp-text")).toHaveAttribute("placeholder", "Label");
 
   // The list names the card text from the card form.
   await page.locator('#card-form input[name="cardText"]').fill("Screws");
-  await expect(p.locator("li.ok")).toContainText("card text “Screws”");
+  await expect(p.locator("li.ok .lp-text")).toHaveAttribute("placeholder", "Screws");
 
   // A second holder, in another compartment.
   await p.locator('[data-cell="2,1"]').click();
@@ -112,8 +112,9 @@ test("faces where no card fits are hatched red with the reason from the check", 
   await expect(face).toHaveAttribute("data-state", "nofit");
   await expect(face).toHaveAttribute("fill", /url\(#lp-hatch-\d+\)/);
   await expect(face.locator("title")).toContainText("22 mm clear");
-  await expect(p.locator(".lp-status")).toContainText("22 mm clear");
-  await expect(p.locator(".lp-status")).toContainText("the shortest card (20 mm) needs 23 mm");
+  const why = p.locator('[data-face-row="0,0,back"]');
+  await expect(why).toContainText("22 mm clear");
+  await expect(why).toContainText("the shortest card (20 mm) needs 23 mm");
 
   // Clicking it adds nothing, and says why.
   await face.click();
@@ -140,6 +141,6 @@ test("the card length is the one the check picks: 30 mm, else 20 mm", async ({ p
   await p.locator('[data-cell="1,1"]').click();
   await p.locator('[data-face="1,1,front"]').click();
   await expect(code(page)).toHaveValue("0,0,back; 1,1,front");
-  await expect(p.locator('li[data-entry="0,0,back"]')).toContainText("card 20 mm");
-  await expect(p.locator('li[data-entry="1,1,front"]')).toContainText("card 30 mm");
+  await expect(p.locator('li[data-entry="0,0,back"] .lp-len')).toHaveText("20 mm");
+  await expect(p.locator('li[data-entry="1,1,front"] .lp-len')).toHaveText("30 mm");
 });
