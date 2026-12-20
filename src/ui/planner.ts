@@ -1,27 +1,25 @@
 // Planner: cases in the project, a top-down grid per case, bins placed on a
 // 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
-import { DEFAULT_BIN, heightMm, type Edge } from "../model/bin.ts";
+import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
 import { openInWorkshop } from "./workshop.ts";
+import { binSvg, ghostSvg, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
 const MAX_PX_PER_MM = 2.6; // the case never draws bigger than this, so a 120 does not fill a tall screen
 const DEFAULT_PX_PER_MM = 1.9; // used while the grid has no width yet (hidden tab)
 const SVGNS = "http://www.w3.org/2000/svg";
-const EDGE_ORDER: Edge[] = ["right", "back", "left", "front"]; // counter-clockwise, seen from above
 
 let selectedCase: string | null = null;
 let selected: number | null = null; // placement index in the selected case
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** The edge a bin's label edge ends up on after rotating it counter-clockwise by rot. */
-export const rotatedEdge = (e: Edge, rot: Rot): Edge => EDGE_ORDER[(EDGE_ORDER.indexOf(e) + rot / 90) % 4]!;
 
 export function mountPlanner(host: HTMLElement) {
   // Own root: the tab host is reused, so listeners must not pile up on it.
@@ -146,32 +144,28 @@ export function mountPlanner(host: HTMLElement) {
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
     svg.innerHTML = caseLayersSvg(inst.kind, ppm) +
-      `<g class="bins" transform="translate(${gx} ${gy})">${binsSvg(p, inst, bad, warn)}</g>`;
+      `<g class="bins" transform="translate(${gx} ${gy})">${binsSvg(p, inst, bad, warn, ppm)}</g>`;
   }
 
-  /** Simple bin rects in mm inside the grid group (origin = grid top-left). The new bin look is bin-draw.ts. */
-  function binsSvg(p: Project, inst: CaseInstance, bad: Set<number | undefined>, warn: Set<number | undefined>): string {
-    const c = CASES[inst.kind], S = CELL_MM, gap = 1.5;
-    let g = "";
+  /** Bins in mm inside the grid group (origin = grid top-left), drawn by bin-draw.ts (spec layers 5-6). */
+  function binsSvg(p: Project, inst: CaseInstance, bad: Set<number | undefined>, warn: Set<number | undefined>, ppm: number): string {
+    const c = CASES[inst.kind], S = CELL_MM;
+    let g = "", sel = "", ghost = "";
     inst.placements.forEach((pl, i) => {
       const r = rectOf(p.library, pl);
       const s = specOf(p.library, pl);
       if (!r || !s) return;
-      const x = r.x * S, y = (c.cellsY - r.y - r.h) * S, w = r.w * S, h = r.h * S;
-      const name = p.library.find((b) => b.id === pl.binId)?.name ?? "";
+      const rect = { x: r.x * S, y: (c.cellsY - r.y - r.h) * S, w: r.w * S, h: r.h * S };
+      const o = outlineOf(rect);
+      const name = s.labelText || p.library.find((b) => b.id === pl.binId)?.name || "";
       const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
-      g += `<g class="${cls}" data-i="${i}"><rect x="${x + gap}" y="${y + gap}" width="${w - 2 * gap}" height="${h - 2 * gap}" rx="4"/>`;
-      if (s.label) {
-        const e = rotatedEdge(s.labelEdge, pl.rot), t = 5.5, m = 3;
-        const [lx, ly, lw, lh] = e === "back" ? [x + m, y + m, w - 2 * m, t] : e === "front" ? [x + m, y + h - m - t, w - 2 * m, t]
-          : e === "left" ? [x + m, y + m, t, h - 2 * m] : [x + w - m - t, y + m, t, h - 2 * m];
-        g += `<rect class="label" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="1.5"/>`;
-      }
-      const fs = Math.max(7.3, Math.min(11.4, w / 6));
-      g += `<text x="${x + w / 2}" y="${y + h / 2}" font-size="${fs}" text-anchor="middle">${esc(s.labelText || name)}</text>`;
-      g += `<text class="dim" x="${x + w / 2}" y="${y + h / 2 + fs + 1.5}" font-size="${fs * 0.8}" text-anchor="middle">${r.w}x${r.h} · ${heightMm(s.height)}mm</text></g>`;
+      // The hit rect comes first: pointer target, and what tests measure as the bin's box.
+      g += `<g class="${cls}" data-i="${i}"><rect class="hit" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="transparent"/>` +
+        binSvg(s, rect, pl.rot, { name, pxPerMm: ppm, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` }) + `</g>`;
+      if (i === selected) sel = selectionSvg(rect, ppm);
+      if (drag?.moved && drag.i === i) ghost = ghostSvg(s, rect, pl.rot, !bad.has(i), ppm);
     });
-    return g;
+    return g + ghost + sel;
   }
 
   // --- actions -------------------------------------------------------------
@@ -284,7 +278,7 @@ export function mountPlanner(host: HTMLElement) {
       q.y = Math.min(Math.max(0, ny), k.cellsY - r.h);
     });
   });
-  const end = () => { drag = null; };
+  const end = () => { const was = drag?.moved; drag = null; if (was) render(); };
   svg.addEventListener("pointerup", end);
   svg.addEventListener("pointercancel", end);
 
