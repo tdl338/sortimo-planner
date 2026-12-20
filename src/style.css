@@ -353,7 +353,17 @@ li.lib-card[hidden] { display:none; }
 .ep-rotated { margin:0 0 8px; padding:8px 12px; border-radius:8px; background:color-mix(in srgb, var(--accent, #2563eb) 10%, transparent); font-size:13px; }
 
 /* Assembly stack panel (AS-03): the left column beside the 3D scene */
-.preview3d { display:grid; grid-template-columns:280px minmax(0,1fr); gap:16px; align-items:start; }
+.preview3d { display:grid; grid-template-columns:280px minmax(0,1fr) 340px; gap:16px; align-items:start; }
+/* Assembly plan and print list (AS-04): the right column */
+.p3-plan { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
+.p3-plan h2 { margin:0; font-size:15px; }
+.p3-plan h3 { margin:8px 0 0; padding-top:10px; border-top:1px solid var(--line); font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+.p3-plan .hint { margin:0; }
+.p3-plan-svg { display:block; max-width:100%; height:auto; }
+.p3-print { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:1fr 1fr; column-gap:20px; row-gap:4px; font-size:12px; }
+.p3-print li { display:flex; justify-content:space-between; }
+.p3-total { display:flex; justify-content:space-between; gap:8px; font-size:13px; border-top:1px solid var(--line); padding-top:6px; }
+.p3-plan #p3-export { height:40px; margin-top:4px; }
 .p3-stacks { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
 .p3-stacks h2 { margin:0 0 2px; font-size:15px; }
 .p3-stacks h3 { margin:8px 0 0; font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
@@ -367,4 +377,5 @@ li.lib-card[hidden] { display:none; }
 .p3-kinds { display:flex; flex-wrap:wrap; gap:6px; }
 .p3-kinds button { border:1px solid var(--line); border-radius:16px; background:#fff; padding:4px 12px; font:inherit; font-size:12px; cursor:pointer; }
 .p3-card:focus-visible, .p3-spot:focus-visible, .p3-addcase:focus-visible, .p3-kinds button:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+@media (max-width: 1200px) { .preview3d { grid-template-columns:280px minmax(0,1fr); } .p3-plan { grid-column:1 / -1; } }
 @media (max-width: 900px) { .preview3d { grid-template-columns:1fr; } }
