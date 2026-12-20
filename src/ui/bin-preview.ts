@@ -1,0 +1,103 @@
+// Live bin preview (WS-01): a three.js drawing of the bin being edited, redrawn on every
+// field change. Drawn in the browser from the form; no OpenSCAD render is involved.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { BinSpec } from "../model/bin.ts";
+import { binShape, type BinShape } from "./bin-preview-shape.ts";
+
+export interface BinPreview {
+  update(spec: BinSpec): void;
+  dispose(): void;
+}
+
+const poly = (pts: [number, number][]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+
+function buildBin(s: BinShape, mat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  // Walls: outline with the cavity cut out, from the floor to the rim.
+  const walls = poly(s.outer);
+  walls.holes.push(new THREE.Path(s.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
+  const wm = new THREE.Mesh(new THREE.ExtrudeGeometry(walls, { depth: s.h, bevelEnabled: false }), mat);
+  g.add(wm);
+  // Floor, thicker than the wall so the cavity reads.
+  const fm = new THREE.Mesh(new THREE.ExtrudeGeometry(poly(s.outer), { depth: s.floor, bevelEnabled: false }), mat);
+  g.add(fm);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(wm.geometry, 30), new THREE.LineBasicMaterial({ color: 0x1f4a35 }));
+  g.add(edges);
+  return g;
+}
+
+export function createBinPreview(host: HTMLElement): BinPreview {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0xf4f5f3);
+  host.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+  sun.position.set(1, -1.5, 2);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2f6f4f, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
+  let bin: THREE.Group | null = null;
+  let framed = false;
+
+  const draw = () => renderer.render(scene, camera);
+  controls.addEventListener("change", draw);
+  const resize = () => {
+    const w = host.clientWidth || 1, h = host.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    draw();
+  };
+  const ro = new ResizeObserver(resize);
+  ro.observe(host);
+
+  const frame = (s: BinShape) => {
+    const center = new THREE.Vector3(s.w / 2, s.d / 2, s.h / 2);
+    const radius = Math.hypot(s.w, s.d, s.h) / 2;
+    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.1;
+    camera.position.copy(center).addScaledVector(new THREE.Vector3(1, -1.4, 1).normalize(), dist);
+    camera.near = dist / 100;
+    camera.far = dist * 10;
+    camera.updateProjectionMatrix();
+    controls.target.copy(center);
+    controls.update();
+  };
+  const dispose1 = (g: THREE.Group) => g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    if (o instanceof THREE.LineSegments) (o.material as THREE.Material).dispose();
+  });
+
+  return {
+    update(spec) {
+      const s = binShape(spec);
+      if (bin) { scene.remove(bin); dispose1(bin); }
+      bin = buildBin(s, mat);
+      scene.add(bin);
+      host.dataset.w = s.w.toFixed(2);
+      host.dataset.d = s.d.toFixed(2);
+      host.dataset.h = String(s.h);
+      host.dataset.chamfer = String(s.chamfer);
+      host.dataset.wall = String(s.wall);
+      host.dataset.draws = String(Number(host.dataset.draws ?? 0) + 1);
+      if (!framed) { framed = true; resize(); frame(s); }
+      draw();
+    },
+    dispose() {
+      ro.disconnect();
+      controls.dispose();
+      if (bin) dispose1(bin);
+      mat.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+}
