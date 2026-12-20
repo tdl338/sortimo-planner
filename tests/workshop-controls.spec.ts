@@ -1,7 +1,13 @@
 // T29 (G-09..G-15): the workshop's controls for scoops, stacking lip, label slot,
 // divider labels and the printed label card reach the spec, refused options block
 // with a reason, and the label card renders to its own download.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+// Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
+async function pick(input: Locator) {
+  if (!(await input.isChecked())) await input.locator("xpath=ancestor::label[1]").click();
+  await expect(input).toBeChecked();
+}
 
 test("new workshop controls reach the spec; refused options block with a reason", async ({ page }) => {
   await page.goto("#workshop");
@@ -9,12 +15,12 @@ test("new workshop controls reach the spec; refused options block with a reason"
 
   // Slot-only fields appear only for the slot style.
   await expect(form.locator('input[name="cardDepth"]')).toBeHidden();
-  await form.locator('input[name="labelStyle"][value="slot"]').check({ force: true });
+  await pick(form.locator('input[name="labelStyle"][value="slot"]'));
   await expect(form.locator('input[name="cardDepth"]')).toBeVisible();
 
   // Scoop radius and lip height are off until a scoop / the lip is on.
   await expect(form.locator('input[name="scoopRadius"]')).toBeDisabled();
-  await form.locator('input[name="scoopFront"]').check({ force: true });
+  await pick(form.locator('input[name="scoopFront"]'));
   await expect(form.locator('input[name="scoopRadius"]')).toBeEnabled();
   await expect(form.locator('input[name="lipHeight"]')).toBeDisabled();
   await form.locator('input[name="stackingLip"]').check();
@@ -50,7 +56,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await form.locator('input[name="footprintX"]').dispatchEvent("input");
   await expect(page.locator("#issues li.block")).toContainText("No label card fits");
   await expect(page.locator("#render")).toBeDisabled();
-  await form.locator('input[name="labelStyle"][value="shelf"]').check({ force: true });
+  await pick(form.locator('input[name="labelStyle"][value="shelf"]'));
   await expect(page.locator("#issues li.block")).toHaveCount(0);
   await expect(page.locator("#render")).toBeEnabled();
 });
@@ -64,7 +70,7 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   await form.locator('input[name="footprintX"]').fill("6");
   await form.locator('input[name="footprintY"]').fill("4");
   await form.locator('input[name="zonesX"]').fill("1,1,1,1");
-  await form.locator('input[name="scoopFront"]').check({ force: true });
+  await pick(form.locator('input[name="scoopFront"]'));
   await page.click("#render");
   await expect(page.locator("#progress")).toBeVisible();
   await expect(page.locator("#status")).toContainText(/Queued|Rendering/);
@@ -83,7 +89,7 @@ test("live 3D bin preview redraws on field change, no render, with caption (WS-0
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("3");
   await expect(host).not.toHaveAttribute("data-w", String(w0));
-  await form.locator('input[name="heightSel"][value="H95"]').check({ force: true });
+  await pick(form.locator('input[name="heightSel"][value="H95"]'));
   await expect(host).toHaveAttribute("data-h", "95.5");
   expect(Number(await host.getAttribute("data-draws"))).toBeGreaterThan(draws);
   await expect(host).toHaveAttribute("data-chamfer", "7");
@@ -100,7 +106,7 @@ test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({
   await form.locator('input[name="zonesX"]').fill("1,2");
   await form.locator('input[name="zonesY"]').fill("1,1,1");
   await expect(host).toHaveAttribute("data-dividers", "3");
-  await form.locator('input[name="scoopFront"]').check({ force: true });
+  await pick(form.locator('input[name="scoopFront"]'));
   await expect(host).toHaveAttribute("data-scoops", "front");
   await form.locator('input[name="stackingLip"]').check();
   await expect(host).not.toHaveAttribute("data-lip", "0");

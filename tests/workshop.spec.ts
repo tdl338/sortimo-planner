@@ -1,6 +1,12 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+// Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
+async function pick(input: Locator) {
+  if (!(await input.isChecked())) await input.locator("xpath=ancestor::label[1]").click();
+  await expect(input).toBeChecked();
+}
 
 test.describe("I-13 layout", () => {
   test.skip(({ isMobile }) => isMobile, "the three columns are for desktop widths; the phone has its own test below");
@@ -100,7 +106,7 @@ test.describe("I-15 control styles", () => {
     await form.locator('input[name="zonesX"]').fill("1,2,1");
     await form.locator('input[name="zonesY"]').fill("1,1");
     await form.locator('input[name="labelText"]').fill("Bits");
-    await form.locator('input[name="labelStyle"][value="slot"]').check({ force: true });
+    await pick(form.locator('input[name="labelStyle"][value="slot"]'));
     const toggle = page.locator(".cards-toggle");
     await expect(toggle).toContainText("1 card · Add to export"); // the label slot
     await page.evaluate(() => { (window as any).sortimo.dividerTest = 1; });

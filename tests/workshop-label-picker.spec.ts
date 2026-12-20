@@ -1,6 +1,12 @@
 // WS-07 (G-12, G-13): the divider-label picker. Click a compartment, then one of its divider
 // faces, to add or remove a card holder; the code field under "Advanced" follows and leads.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
+
+// Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
+async function pick(input: Locator) {
+  if (!(await input.isChecked())) await input.locator("xpath=ancestor::label[1]").click();
+  await expect(input).toBeChecked();
+}
 
 /** The picker sits in the centre column's "Card holders" view (I-13); the 3D view is the default. */
 const showPicker = (page: Page) => page.locator("#ws-view label", { hasText: "Card holders" }).click();
@@ -132,8 +138,8 @@ test("faces where no card fits are hatched red with the reason from the check", 
 test("the card length is the one the check picks: 30 mm, else 20 mm", async ({ page }) => {
   const form = await threeByTwo(page);
   await form.locator('input[name="dividerHeight"]').fill("50");
-  await form.locator('input[name="scoopRight"]').check({ force: true });
-  await form.locator('input[name="scoopLeft"]').check({ force: true });
+  await pick(form.locator('input[name="scoopRight"]'));
+  await pick(form.locator('input[name="scoopLeft"]'));
   await form.locator('input[name="scoopRadius"]').fill("30");
   const p = picker(page);
   await p.locator('[data-cell="0,0"]').click();
