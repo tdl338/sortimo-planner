@@ -12,6 +12,9 @@ export function replaceProject(next: Project, what: string): boolean {
   return true;
 }
 
+// Links longer than this are often cut by chat and email apps.
+export const SHARE_WARN = 2000;
+
 export async function openShared(code: string): Promise<boolean> {
   try {
     const p = await decodeShare(code);
@@ -40,7 +43,13 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
     clearTimeout(msgTimer);
     msgTimer = window.setTimeout(() => (msg.textContent = ""), 6000);
   };
-  const sync = () => { if (name.value !== store.project.name) name.value = store.project.name; };
+  // Only overwrite the box when the stored name itself changed (rename, replace),
+  // so other edits while someone is typing don't reset what they typed.
+  let shown = "";
+  const sync = () => {
+    if (store.project.name === shown) return;
+    shown = name.value = store.project.name;
+  };
   store.subscribe(sync);
   sync();
 
@@ -64,7 +73,8 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
     }
   };
 
-  $("project-save").onclick = () => {
+  const save = $("project-save");
+  save.onclick = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([toFileText(store.project)], { type: "application/json" }));
     a.download = safeName(store.project.name) + FILE_EXT;
@@ -75,6 +85,10 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
   $("project-share").onclick = async () => {
     const url = `${location.origin}${location.pathname}${location.search}#${SHARE_PREFIX}${await encodeShare(store.project)}`;
     msg.dataset.link = url;
+    if (url.length > SHARE_WARN && confirm(`This link is ${url.length} characters long; chat apps and email often cut links that long. Save a file instead?`)) {
+      save.click();
+      return;
+    }
     try {
       await navigator.clipboard.writeText(url);
       say(`Link copied (${url.length} characters). It holds the whole project; nothing is uploaded.`);

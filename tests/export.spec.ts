@@ -66,11 +66,23 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
   expect(model.match(/<item /g)?.length).toBe(3);
 
   // A reload keeps the project; the STLs come from the IndexedDB cache.
+  // A stale entry from another generator commit is evicted on export start.
+  const keys = () => page.evaluate(() => new Promise<string[]>((res) => {
+    const o = indexedDB.open("sortimo-planner-stl");
+    o.onsuccess = () => { const r = o.result.transaction("stl").objectStore("stl").getAllKeys(); r.onsuccess = () => { res(r.result as string[]); o.result.close(); }; };
+  }));
+  await page.evaluate(() => new Promise((res) => {
+    const o = indexedDB.open("sortimo-planner-stl");
+    o.onsuccess = () => { const tx = o.result.transaction("stl", "readwrite"); tx.objectStore("stl").put(new ArrayBuffer(4), "oldcommit|x|[]"); tx.oncomplete = () => { o.result.close(); res(0); }; };
+  }));
+  expect(await keys()).toContain("oldcommit|x|[]");
   await page.reload();
   await page.click("#export-start");
   await expect(page.locator("#export-download")).toBeVisible({ timeout: 60_000 });
   await expect(rows.nth(0).locator(".st")).toHaveText("Done (cached)");
   await expect(rows.nth(1).locator(".st")).toHaveText("Done (cached)");
+  await expect.poll(keys).not.toContain("oldcommit|x|[]");
+  expect((await keys()).length).toBe(2);
 
   // Two new bins: cancel the second while the first renders; the export still
   // packs what finished and names what is missing.

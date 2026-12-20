@@ -63,6 +63,13 @@ const [zdl] = await Promise.all([
 const zbytes = await (await import("node:fs/promises")).readFile(await zdl.path());
 console.log("export:", zdl.suggestedFilename(), zbytes.length, "bytes;", await p.textContent("#export-note"));
 if (zbytes.subarray(0, 2).toString() !== "PK" || !(await p.textContent("#export-note"))?.includes("1 bin")) throw new Error("export check failed");
+// 3MF: the same rendered bin, rebuilt as one 3MF.
+await p.check('input[name=fmt][value="3mf"]');
+await p.waitForFunction(() => document.querySelector("#export-download")?.getAttribute("download")?.endsWith(".3mf"), null, { timeout: 30000 });
+const [mdl] = await Promise.all([p.waitForEvent("download"), p.click("#export-download")]);
+const mbytes = await (await import("node:fs/promises")).readFile(await mdl.path());
+console.log("3mf:", mdl.suggestedFilename(), mbytes.length, "bytes");
+if (mbytes.subarray(0, 2).toString() !== "PK" || !mdl.suggestedFilename().endsWith(".3mf") || !mbytes.includes("3D/3dmodel.model")) throw new Error("3mf check failed");
 // Share link: opens the same project in a fresh browser context (S-01).
 await p.click("#project-share");
 await p.waitForSelector("#project-msg[data-link]", { state: "attached" });

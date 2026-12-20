@@ -7,7 +7,7 @@ import { toDefines } from "../model/bin.ts";
 import { sameSpec } from "../model/library.ts";
 import { store } from "../state.ts";
 import { cacheKey, exportItems, type ExportItem } from "../export/items.ts";
-import { getStl, putStl } from "../export/cache.ts";
+import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
 
 const ENTRY = "sortimo_bin_v1.3.scad";
@@ -79,6 +79,7 @@ async function runExport(client: RenderClient) {
   });
   try {
     const generator = await waitForEngine(client);
+    void evictOtherGenerators(generator);
     await Promise.all(todo.map(async (r) => {
       if (r.status === "done" && r.stl) return;
       const defines = toDefines(r.item.spec);

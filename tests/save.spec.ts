@@ -73,3 +73,23 @@ test("autosave, save/open file, share link, new project (S-01)", async ({ page }
   await expect(page.locator("#project-name")).toHaveValue("Van left");
   await page.screenshot({ path: "test-results/save.png" });
 });
+
+test("name box keeps typing across other edits; long share link offers a file (T30)", async ({ page }) => {
+  type W = { sortimo: { store: { update: (f: (p: Record<string, unknown>) => void) => void } } };
+  await page.fill("#project-name", "Half typed");
+  // Another edit lands while the box still has focus and no Enter yet.
+  await page.evaluate(() => (window as unknown as W).sortimo.store.update(() => {}));
+  await expect(page.locator("#project-name")).toHaveValue("Half typed");
+  await page.press("#project-name", "Enter");
+  expect((await project(page)).name).toBe("Half typed");
+
+  // Make the project too big for a comfortable link (random text barely compresses).
+  await page.evaluate(() => (window as unknown as W).sortimo.store.update((p) => {
+    p.padding = Array.from({ length: 4000 }, () => Math.random().toString(36)[3]).join("");
+  }));
+  const dialogs: string[] = [];
+  page.on("dialog", (d) => { dialogs.push(d.message()); void d.accept(); });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#project-share")]);
+  expect(dl.suggestedFilename()).toBe("Half_typed.sortimo.json");
+  expect(dialogs[0]).toMatch(/characters long.*Save a file instead\?/);
+});
