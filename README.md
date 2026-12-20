@@ -30,6 +30,7 @@ Open http://localhost:5173/sortimo-planner/.
 | Part | Source | License |
 |---|---|---|
 | This app | this repo | BSD-2-Clause |
+| 3D preview | three.js 0.171.0 (npm) | MIT |
 | Bin generator | `vendor/sortimo`: tdl338/Sortimo, branch `planner-generator` | BSD-2-Clause |
 | BOSL2 | `vendor/BOSL2`: BelfrySCAD/BOSL2 (2.0.743) | BSD-2-Clause |
 | OpenSCAD WebAssembly 2025.03.25 | downloaded unmodified from files.openscad.org at build time | GPL-2.0-or-later, shipped separately with `COPYING` |

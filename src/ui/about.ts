@@ -31,6 +31,9 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
       <tr><td>BOSL2</td><td>2.0.743</td>
         <td>${a(assetUrl("scad/BOSL2/LICENSE"), "BSD-2-Clause")}</td>
         <td>${a("https://github.com/BelfrySCAD/BOSL2", "BelfrySCAD/BOSL2")}</td></tr>
+      <tr><td>three.js (3D preview)</td><td>0.171.0</td>
+        <td>${a(assetUrl("licenses/LICENSE-three.txt"), "MIT")}</td>
+        <td>${a("https://github.com/mrdoob/three.js", "mrdoob/three.js")}</td></tr>
       <tr><td>Liberation Sans</td><td>Regular</td>
         <td>${a(assetUrl("fonts/LICENSE-OFL.txt"), "SIL OFL 1.1")}</td>
         <td>${a("https://github.com/liberationfonts/liberation-fonts", "liberation-fonts")}</td></tr>
