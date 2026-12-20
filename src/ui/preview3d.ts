@@ -9,7 +9,7 @@ import { store } from "../state.ts";
 import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
 import { heightMm } from "../model/bin.ts";
 import { footprint, specOf, caseLabel } from "../model/layout.ts";
-import { rotatedEdge } from "./planner.ts";
+import { rotatedEdge } from "../model/layout.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 
 const WALL = 6;        // mm, drawn case wall (not measured)
