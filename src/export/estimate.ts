@@ -23,8 +23,8 @@
 //   8x6, H95   8x6 (48)  1.23        1.18
 //
 // So the time is a fixed start (OpenSCAD boots and BOSL2 loads) plus a little per footprint cell and per
-// divider zone. The design's old 4/15/44 s figures came from the CGAL generator; this one is 10-50x
-// faster. Magnets, height and label text change it by less than the noise (1x1 without magnets: 0.33 s).
+// divider zone. The design's 4/15/44 s figures are older and far above what this generator takes
+// (a 6x6 is under a second). Magnets, height and label text change it by less than the noise (1x1 without magnets: 0.33 s).
 // Not measured: Firefox, the WebKit page-thread fallback (the page freezes while it renders), phones.
 // The estimate is deliberately not scaled to the machine; on a slow one it reads low.
 import { zoneRatios, type BinSpec } from "../model/bin.ts";
