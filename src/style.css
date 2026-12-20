@@ -335,3 +335,20 @@ li.lib-card[hidden] { display:none; }
 .step-layout section.planner > h2, .step-layout .planner-cols > .cases, .step-layout .size-palette li.nospot, .step-layout .lib-card.nofit { display:none; }
 .step-layout .planner-cols { grid-template-areas: "board library"; grid-template-columns: minmax(0,1fr) minmax(220px,260px); grid-template-rows:auto; }
 @media (max-width: 900px) { .step-layout .planner-cols { grid-template-columns: 1fr; grid-template-areas: "board" "library"; } }
+
+/* Assembly stack panel (AS-03): the left column beside the 3D scene */
+.preview3d { display:grid; grid-template-columns:280px minmax(0,1fr); gap:16px; align-items:start; }
+.p3-stacks { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
+.p3-stacks h2 { margin:0 0 2px; font-size:15px; }
+.p3-stacks h3 { margin:8px 0 0; font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+.p3-lidhead { margin:2px 0 0 18px; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+.p3-card { display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; font:inherit; color:var(--ink); cursor:pointer; }
+.p3-card span { font-size:12px; color:var(--muted); }
+.p3-card.nested { margin-left:18px; }
+.p3-card.is-selected { border:1.5px solid #2563eb; padding:8.5px 11.5px; background:#eff4ff; }
+.p3-spot, .p3-addcase { margin-left:18px; height:34px; border:1.5px dashed #9aa3b2; border-radius:10px; background:none; padding:0 12px; text-align:left; font:inherit; font-size:12px; color:var(--muted); cursor:pointer; }
+.p3-addcase { margin-left:0; margin-top:6px; }
+.p3-kinds { display:flex; flex-wrap:wrap; gap:6px; }
+.p3-kinds button { border:1px solid var(--line); border-radius:16px; background:#fff; padding:4px 12px; font:inherit; font-size:12px; cursor:pointer; }
+.p3-card:focus-visible, .p3-spot:focus-visible, .p3-addcase:focus-visible, .p3-kinds button:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+@media (max-width: 900px) { .preview3d { grid-template-columns:1fr; } }
