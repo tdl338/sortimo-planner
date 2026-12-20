@@ -1,0 +1,91 @@
+import { test, expect, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, readFileSync } from "node:fs";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("./#planner");
+  await page.evaluate(async () => {
+    localStorage.clear();
+    await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
+  });
+  await page.reload();
+});
+
+async function quickAdd(page: Page, x: number, y: number) {
+  await page.fill('#quick-add input[name="x"]', String(x));
+  await page.fill('#quick-add input[name="y"]', String(y));
+  await page.click("#quick-add button");
+}
+
+async function download(page: Page) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#export-download")]);
+  const path = (await dl.path())!;
+  return { name: dl.suggestedFilename(), path, bytes: readFileSync(path) };
+}
+
+test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cancel a queued bin (E-01, E-02)", async ({ page }) => {
+  await page.goto("./#export");
+  await expect(page.locator("#export-empty")).toBeVisible();
+
+  await page.goto("./#planner");
+  await page.click('[data-add-case="320"]');
+  await quickAdd(page, 1, 1);       // placed once
+  await page.locator("[data-place]").first().click(); // 1x1 twice
+  await quickAdd(page, 1, 2);       // placed once
+  await expect(page.locator("#grid g.bin")).toHaveCount(3);
+
+  await page.click('button[data-tab="export"]');
+  const rows = page.locator(".export-table tr[data-row]");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("1x1 v1");
+  await expect(rows.nth(0)).toContainText("2");
+  await expect(page.locator("#export-start")).toHaveText("Render and export 2 bins");
+
+  await page.click("#export-start");
+  await expect(page.locator("#export-cancel")).toBeVisible();
+  await expect(page.locator("#export-download")).toBeVisible({ timeout: 180_000 });
+  await expect(rows.nth(0)).toHaveAttribute("data-status", "done");
+  await expect(rows.nth(1)).toHaveAttribute("data-status", "done");
+  await expect(page.locator("#export-note")).toContainText("2 bins");
+
+  const z = await download(page);
+  expect(z.name).toBe("Untitled_bins.zip");
+  expect(z.bytes.subarray(0, 2).toString()).toBe("PK");
+  const list = execFileSync("unzip", ["-Z1", z.path]).toString().trim().split("\n");
+  expect(list).toEqual(["1x1_v1_x2.stl", "1x2_v1.stl"]);
+  expect(execFileSync("unzip", ["-t", z.path]).toString()).toContain("No errors detected");
+
+  // Same renders, packed as one 3MF: 2 objects, 3 build items (one per placed bin).
+  await page.check('input[name="fmt"][value="3mf"]');
+  await expect(page.locator("#export-download")).toHaveText("Download Untitled_bins.3mf");
+  const m = await download(page);
+  copyFileSync(m.path, "test-results/export.3mf"); // for a manual slicer check
+  const model = execFileSync("unzip", ["-p", m.path, "3D/3dmodel.model"], { maxBuffer: 1 << 28 }).toString();
+  expect(execFileSync("unzip", ["-Z1", m.path]).toString().trim().split("\n")).toEqual(["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]);
+  expect(model.match(/<object /g)?.length).toBe(2);
+  expect(model.match(/<item /g)?.length).toBe(3);
+
+  // A reload keeps the project; the STLs come from the IndexedDB cache.
+  await page.reload();
+  await page.click("#export-start");
+  await expect(page.locator("#export-download")).toBeVisible({ timeout: 60_000 });
+  await expect(rows.nth(0).locator(".st")).toHaveText("Done (cached)");
+  await expect(rows.nth(1).locator(".st")).toHaveText("Done (cached)");
+
+  // Two new bins: cancel the second while the first renders; the export still
+  // packs what finished and names what is missing.
+  await page.click('button[data-tab="planner"]');
+  await quickAdd(page, 1.5, 1);
+  await quickAdd(page, 0.5, 1);
+  await page.click('button[data-tab="export"]');
+  await expect(rows).toHaveCount(4);
+  await page.click("#export-start");
+  const fourth = rows.nth(3);
+  await expect(fourth).toHaveAttribute("data-status", "queued");
+  await fourth.locator("[data-cancel]").click();
+  await expect(fourth).toHaveAttribute("data-status", "cancelled");
+  await expect(page.locator("#export-download")).toBeVisible({ timeout: 180_000 });
+  await expect(rows.nth(2)).toHaveAttribute("data-status", "done");
+  await expect(page.locator("#export-note")).toContainText("Missing (not rendered): 0.5x1 v1.");
+  await page.screenshot({ path: "test-results/export.png", fullPage: true });
+});

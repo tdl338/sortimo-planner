@@ -52,6 +52,17 @@ const note = await p.locator("#p3-note").textContent({ timeout: 30000 });
 const canvas3d = await p.locator("#p3-view canvas").isVisible();
 console.log("3d:", note, "canvas", canvas3d);
 if (!note?.includes("2 bins") || !canvas3d) throw new Error("3d check failed");
+
+// Export: the placed 2x3 bin renders through the queue and downloads as a zip.
+await p.click('button[data-tab="export"]');
+await p.click("#export-start");
+const [zdl] = await Promise.all([
+  p.waitForEvent("download", { timeout: 120000 }),
+  p.waitForSelector("#export-download", { timeout: 120000 }).then(() => p.click("#export-download")),
+]);
+const zbytes = await (await import("node:fs/promises")).readFile(await zdl.path());
+console.log("export:", zdl.suggestedFilename(), zbytes.length, "bytes;", await p.textContent("#export-note"));
+if (zbytes.subarray(0, 2).toString() !== "PK" || !(await p.textContent("#export-note"))?.includes("1 bin")) throw new Error("export check failed");
 await b.close();
 if (bad) throw new Error(`${bad} About links failed`);
 console.log("live check ok");

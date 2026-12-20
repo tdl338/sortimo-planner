@@ -73,3 +73,10 @@ dialog { border:1px solid var(--line); border-radius:8px; padding:18px; max-widt
 dialog .row { display:flex; gap:8px; margin-top:12px; }
 
 .viewer3d { width: 100%; height: 520px; border: 1px solid #ccc; border-radius: 6px; overflow: hidden; }
+.export-table { border-collapse:collapse; width:100%; margin:8px 0 14px; }
+.export-table th, .export-table td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); font-size:13px; }
+.export-table .st.done { color:var(--accent); } .export-table .st.failed, .export-table .st.block { color:var(--bad); }
+.export-table .st.cancelled { color:var(--muted); }
+.export-format { border:1px solid var(--line); border-radius:6px; padding:8px 14px; display:flex; flex-direction:column; gap:4px; font-size:14px; }
+.export-format .sub { margin-left:22px; font-size:13px; }
+#export-progress { width:160px; }

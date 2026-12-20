@@ -3,7 +3,7 @@ import { RenderClient } from "./render/client.ts";
 import { mountWorkshop } from "./ui/workshop.ts";
 import { mountPlanner } from "./ui/planner.ts";
 import { store } from "./state.ts";
-import { mountPlaceholder } from "./ui/placeholder.ts";
+import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
 import { DEFAULT_BIN, toDefines } from "./model/bin.ts";
 
@@ -16,7 +16,7 @@ const TABS: { id: string; label: string; mount: (el: HTMLElement) => void }[] = 
     const box = el.appendChild(document.createElement("div"));
     void import("./ui/preview3d.ts").then((m) => { if (box.isConnected) m.mountPreview(box); });
   } },
-  { id: "export", label: "Export", mount: (el) => mountPlaceholder(el, "Export", "Render queue with progress and cancel; STL zip or one 3MF (E-01, E-02).") },
+  { id: "export", label: "Export", mount: (el) => mountExport(el, client) },
   { id: "about", label: "About", mount: (el) => mountAbout(el, client.generator) },
 ];
 
