@@ -39,8 +39,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const eb = editing ? lib.find((b) => b.id === editing!.binId)! : null;
   const custom = typeof spec.height === "number";
   el.innerHTML = `
-  <section class="panel">
+  <section class="panel workshop">
     <h2>Bin workshop</h2>
+    <div class="ws-cols"><div class="ws-main">
     <div class="lib-bar">
       <label>Library bin<select id="lib-pick"><option value="">New bin (not saved)</option>
         ${lib.map((b) => `<option value="${b.id}"${b.id === eb?.id ? " selected" : ""}>${escH(b.name)} (v${latest(b).n})</option>`).join("")}</select></label>
@@ -81,6 +82,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <button class="ghost" id="cancel" hidden>Cancel</button>
       <span class="muted" id="status"></span>
     </div>
+    </div><div class="ws-side">
     <div class="result" id="result" hidden>
       <strong id="result-title"></strong>
       <div class="viewer" id="viewer" hidden></div>
@@ -90,6 +92,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <summary>Details (OpenSCAD log)</summary>
       <pre class="log" id="log"></pre>
     </details>
+    </div></div>
   </section>`;
 
   const form = el.querySelector<HTMLFormElement>("#bin-form")!;
