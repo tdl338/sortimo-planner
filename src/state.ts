@@ -15,12 +15,42 @@ function load(): Project {
   return newProject();
 }
 
+/** GU-01: the guided flow's steps, in order. */
+export const STEPS = ["cases", "layout", "bins", "export"] as const;
+export type Step = (typeof STEPS)[number];
+/** Which canvas is open on the project: the step-by-step flow or the free tabs. Not part of the project file. */
+export interface Ui { mode: "guided" | "free"; step: Step }
+const UI_KEY = "sortimo-planner/ui";
+
+function loadUi(): Ui {
+  try {
+    const u = JSON.parse(localStorage.getItem(UI_KEY) ?? "null");
+    if (u && (STEPS as readonly string[]).includes(u.step)) return { mode: u.mode === "guided" ? "guided" : "free", step: u.step };
+  } catch { /* use the defaults */ }
+  return { mode: "free", step: "cases" };
+}
+
 export const newId = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 
 class Store {
   project: Project = load();
   private listeners = new Set<Listener>();
   private saveTimer = 0;
+  ui: Ui = loadUi();
+  private uiListeners = new Set<(u: Ui) => void>();
+
+  /** Switch canvas or step on the same project; remembered across reloads. */
+  setUi(patch: Partial<Ui>) {
+    const next = { ...this.ui, ...patch };
+    if (next.mode === this.ui.mode && next.step === this.ui.step) return;
+    this.ui = next;
+    try { localStorage.setItem(UI_KEY, JSON.stringify(next)); } catch { /* storage blocked: the switch still works this session */ }
+    for (const l of this.uiListeners) l(next);
+  }
+  subscribeUi(l: (u: Ui) => void) {
+    this.uiListeners.add(l);
+    return () => this.uiListeners.delete(l);
+  }
 
   /** Mutate the project in place, then notify and autosave. */
   update(fn: (p: Project) => void) {
