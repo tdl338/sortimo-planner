@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN } from "../../src/model/bin.ts";
 import { newProject } from "../../src/model/project.ts";
-import { addBin, addVersion, latest, placementsBehind, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
+import { addBin, addVersion, copiesBehind, latest, placementsBehind, placeText, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
 
 test("versions auto-number with optional note (W-02)", () => {
   const p = newProject();
@@ -41,4 +41,24 @@ test("sameSpec treats a field an old save lacks as its default (T37)", () => {
   void scoopFront; void scoopRadius; void dividerLabels;
   assert.ok(sameSpec(old as never, DEFAULT_BIN));
   assert.ok(!sameSpec(old as never, { ...DEFAULT_BIN, scoopFront: true }));
+});
+
+test("copiesBehind lists place and fit per copy; updatePlacements only moves chosen ones (VR-02)", () => {
+  const p = newProject();
+  addBin(p, "b1", "Screws", DEFAULT_BIN);
+  p.cases.push(
+    { id: "a", kind: "320", placements: [{ binId: "b1", version: 1, x: 2, y: 3, rot: 0 }, { binId: "b1", version: 1, x: 0.5, y: 0, rot: 90 }] },
+    { id: "b", kind: "330", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }] },
+  );
+  const n = addVersion(p, "b1", { ...DEFAULT_BIN, footprintX: 2, height: "H95" });
+  const c = copiesBehind(p, "b1", n);
+  assert.deepEqual(c.map((x) => [x.key, x.place, x.fits, x.maxMm]), [
+    ["a:0", "row 4, cols 3\u20134", false, 63.5],
+    ["a:1", "rows 1\u20132, cols 1\u20132", false, 63.5],
+    ["b:0", "row 1, cols 1\u20132", true, 95.5],
+  ]);
+  assert.equal(updatePlacements(p, "b1", n, new Set(["b:0"])), 1);
+  assert.deepEqual(p.cases.map((x) => x.placements.map((q) => q.version)), [[1, 1], [n]]);
+  assert.equal(copiesBehind(p, "b1", n).length, 2);
+  assert.equal(placeText({ x: 3, y: 3, w: 1, h: 1 }), "row 4, col 4");
 });

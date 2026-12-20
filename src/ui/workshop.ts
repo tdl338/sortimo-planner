@@ -7,7 +7,7 @@ import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, toDefines
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, freeSpotFor } from "../model/layout.ts";
-import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacements } from "../model/library.ts";
+import { addBin, addVersion, latest, copiesBehind, sameSpec, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview } from "./bin-preview.ts";
@@ -77,9 +77,16 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <span class="muted" id="lib-state"></span>
       </div>
     </div>
-    <dialog id="upd-dialog"><form method="dialog">
+    <dialog id="upd-dialog" class="upd"><form method="dialog">
+      <h3 id="upd-title">Update placed copies?</h3>
       <p id="upd-text"></p>
-      <div class="row"><button class="primary" value="update" id="upd-yes">Update them</button><button class="ghost" value="keep" id="upd-no">Keep their versions</button></div>
+      <div class="upd-bar"><button type="button" class="ghost" id="upd-all">Select all</button><button type="button" class="ghost" id="upd-none">Select none</button></div>
+      <div id="upd-list" class="upd-list"></div>
+      <div class="row">
+        <button class="ghost" value="keep" id="upd-no">Keep all</button>
+        <button class="ghost" value="all" id="upd-yes-all">Update all</button>
+        <button class="primary" value="selected" id="upd-yes">Update selected</button>
+      </div>
     </form></dialog>
     <p class="size-line" id="size-line"><span id="size-mm"></span> · ${bedFieldHtml("ws-bed")}</p>
     <form class="bin grouped" id="bin-form">
@@ -291,14 +298,34 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     });
     if (n) {
       editing = { binId: eb.id, version: n };
-      const behind = placementsBehind(store.project, eb.id, n);
-      if (behind) {
-        const dlg = $<HTMLDialogElement>("upd-dialog");
-        $("upd-text").textContent = `${behind} placed ${behind === 1 ? "bin uses" : "bins use"} an older version of ${eb.name}. Update ${behind === 1 ? "it" : "them"} to v${n}?`;
-        $("upd-yes").textContent = `Update to v${n}`;
+      const copies = copiesBehind(store.project, eb.id, n);
+      if (copies.length) {
+        const dlg = $<HTMLDialogElement>("upd-dialog"), list = $("upd-list");
+        const boxes = () => [...list.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+        $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${eb.name}. Choose which to update to v${n}.`;
+        list.innerHTML = [...new Set(copies.map((c) => c.caseId))].map((id) => {
+          const c = store.project.cases.find((x) => x.id === id)!;
+          return `<fieldset class="upd-case"><legend>${escH(caseLabel(store.project, c))} · ${CASES[c.kind].name}</legend>` +
+            copies.filter((x) => x.caseId === id).map((x) =>
+              `<label class="upd-copy"><input type="checkbox" data-key="${escH(x.key)}" checked> <span class="upd-place">${x.place}</span> <span class="muted">now v${x.version}</span>` +
+              `<span class="chip ${x.fits ? "ok" : "bad"}">${x.fits ? `fits · max ${x.maxMm}` : "too tall here"}</span></label>`).join("") +
+            `</fieldset>`;
+        }).join("");
+        const yes = $<HTMLButtonElement>("upd-yes");
+        const sync = () => { const k = boxes().filter((b) => b.checked).length; yes.textContent = `Update selected (${k})`; yes.disabled = k === 0; };
+        const setAll = (v: boolean) => { boxes().forEach((b) => (b.checked = v)); sync(); };
+        list.onchange = sync;
+        $("upd-all").onclick = () => setAll(true);
+        $("upd-none").onclick = () => setAll(false);
+        sync();
+        dlg.returnValue = "keep";
         dlg.showModal();
         await new Promise((res) => dlg.addEventListener("close", res, { once: true }));
-        if (dlg.returnValue === "update") store.update((p) => updatePlacements(p, eb.id, n));
+        if (dlg.returnValue === "all") store.update((p) => updatePlacements(p, eb.id, n));
+        else if (dlg.returnValue === "selected") {
+          const keys = new Set(boxes().filter((b) => b.checked).map((b) => b.dataset.key!));
+          store.update((p) => updatePlacements(p, eb.id, n, keys));
+        }
       }
     }
     remount();

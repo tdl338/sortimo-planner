@@ -91,6 +91,18 @@ button.x { background:none; border:0; font-size:18px; color:var(--muted); cursor
 .lib-actions { display:flex; gap:8px; align-items:center; }
 dialog { border:1px solid var(--line); border-radius:8px; padding:18px; max-width:420px; }
 dialog .row { display:flex; gap:8px; margin-top:12px; }
+dialog.upd { max-width:520px; width:calc(100vw - 32px); }
+dialog.upd h3 { margin:0 0 6px; }
+.upd-bar { display:flex; gap:8px; margin:8px 0; }
+.upd-bar button { padding:4px 10px; font-size:13px; }
+.upd-list { max-height:50vh; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+.upd-case { border:1px solid var(--line); border-radius:6px; margin:0; padding:6px 10px; }
+.upd-case legend { font-size:13px; font-weight:600; padding:0 4px; }
+.upd-copy { display:flex; align-items:center; gap:8px; font-size:14px; padding:3px 0; }
+.upd-copy .chip { margin-left:auto; }
+.chip { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); white-space:nowrap; }
+.chip.ok { color:var(--accent); border-color:var(--accent); }
+.chip.bad { color:var(--bad); border-color:var(--bad); }
 
 .viewer3d { width: 100%; height: clamp(360px, calc(100vh - 260px), 1400px); border: 1px solid #ccc; border-radius: 6px; overflow: hidden; }
 .export-table { border-collapse:collapse; width:100%; margin:8px 0 14px; }
