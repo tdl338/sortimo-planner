@@ -248,8 +248,11 @@ export function mountPlanner(host: HTMLElement) {
     const at = toCells(ev);
     drag = { i, dx: at.x - pl.x, dy: at.y - pl.y, moved: false };
     selected = i;
+    // WebKit's mousedown default moves focus off the SVG after this handler,
+    // so the arrow and R keys went nowhere; stopping it keeps focus here.
+    ev.preventDefault();
     svg.setPointerCapture(ev.pointerId);
-    svg.focus();
+    svg.focus({ preventScroll: true }); // a scroll mid-drag shifts the grid under the finger
     render();
   });
   svg.addEventListener("pointermove", (ev) => {
