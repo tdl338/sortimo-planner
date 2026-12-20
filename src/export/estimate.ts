@@ -2,7 +2,7 @@
 // tab, the guided Export step and the top-bar pill (SH-01) all say the same thing.
 //
 // CALIBRATION (T70, 2026-12-20). Real renders of the current generator, one at a time in the render
-// worker (Chromium, Apple-silicon laptop, `vite preview` build, generator vendor/sortimo c500814, manifold
+// worker (Chromium on an Apple M5 Mac, `vite preview` build, generator vendor/sortimo c500814, manifold
 // backend, default bin unless noted). `res.ms` from RenderClient; the first render of a fresh worker runs
 // 0.1-0.2 s slower than the rest (0.55 s for a 1x1 against 0.35-0.39 s after), and small bins vary by
 // about +-0.1 s from run to run:
