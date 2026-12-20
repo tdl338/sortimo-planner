@@ -110,3 +110,62 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
   await expect(page.locator("#export-3mf")).toBeDisabled();
   await expect(page.locator("#export-note")).toHaveText("");
 });
+
+test("I-16 Export screen: a tint dot, a bar and a status chip on every row (shared ones too), a download once done", async ({ page }) => {
+  await page.evaluate(() => {
+    const s = (window as any).sortimo;
+    s.store.update((p: any) => {
+      const spec = (x: number, y: number) => ({ ...s.DEFAULT_BIN, footprintX: x, footprintY: y });
+      p.library = [
+        { id: "a", name: "Glue", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec(1, 1) }] },
+        { id: "b", name: "Tape", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec(1, 2) }] },
+      ];
+      p.cases = [
+        { id: "c1", kind: "320", placements: [{ binId: "a", version: 1, x: 0, y: 0, rot: 0 }, { binId: "b", version: 1, x: 2, y: 0, rot: 0 }] },
+        { id: "c2", kind: "330", placements: [{ binId: "a", version: 1, x: 0, y: 0, rot: 0 }] },
+      ];
+    });
+    // Jobs the test finishes by hand.
+    const w = window as any, c = s.client;
+    w.__jobs = [];
+    w.__stl = () => { const b = new ArrayBuffer(134); const v = new DataView(b); v.setUint32(80, 1, true); [0, 0, 1, 0, 0, 0, 10, 0, 0, 0, 10, 0].forEach((x, i) => v.setFloat32(84 + 4 * i, x, true)); return b; };
+    let n = 2000;
+    c.render = (_e: string, defines: string[]) => {
+      const job: any = { id: n++, defines, status: "rendering" };
+      job.result = new Promise((r) => (job.finish = r));
+      w.__jobs.push(job);
+      c.listeners.forEach((fn: any) => fn(job.id, "rendering"));
+      return job;
+    };
+  });
+  await page.click('button[data-tab="export"]');
+  const rows = page.locator(".export-table tr[data-row], .export-table tr.shared");
+  await expect(rows).toHaveCount(3); // Glue, Tape, and Glue again under the 330 as a reference
+  const parts = async () => {
+    for (let i = 0; i < 3; i++) {
+      const tr = rows.nth(i);
+      await expect(tr.locator(".swatch")).toHaveCount(1);
+      await expect(tr.locator("progress.row-progress")).toHaveCount(1);
+      await expect(tr.locator(".st.rchip")).toHaveCount(1);
+    }
+  };
+  await parts();
+  const glue = page.locator('tr[data-row="a@1"]'), glue2 = page.locator('tr.shared[data-shared="a@1"]');
+  await expect(glue.locator(".st")).toHaveText("Ready");
+  await expect(glue2.locator(".st")).toHaveText("Ready");
+  await expect(glue.locator("[data-dl]")).toHaveCount(0);
+  await page.click("#export-start");
+  await expect.poll(() => page.evaluate(() => (window as any).__jobs.length)).toBe(1);
+  await expect(glue.locator(".st")).toHaveText(/^Rendering/);
+  await expect(glue2.locator(".st")).toHaveText(/^Rendering/); // the reference row follows the render
+  await page.evaluate(() => { const w = window as any; w.__jobs[0].finish({ ok: true, stl: w.__stl(), ms: 1200, setupMs: 0, exitCode: 0, logs: [] }); });
+  await expect(glue.locator(".st")).toHaveText("Done in 1.2 s");
+  await expect(glue2.locator(".st")).toHaveText("Done in 1.2 s");
+  await expect(glue.locator("progress.row-progress")).toHaveJSProperty("value", 1);
+  await expect(glue2.locator("progress.row-progress")).toHaveJSProperty("value", 1);
+  await expect(glue2.locator("[data-dl]")).toHaveCount(1);
+  await expect(page.locator('tr[data-row="b@1"] [data-dl]')).toHaveCount(0);
+  const [dl] = await Promise.all([page.waitForEvent("download"), glue2.locator("[data-dl]").click()]);
+  expect(dl.suggestedFilename()).toBe("Glue_v1.stl");
+  await parts();
+});

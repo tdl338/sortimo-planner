@@ -590,3 +590,38 @@ test("I-11 wording: a step line, a Next that names the step, a subtitle per case
   await g.locator('.stepper button[data-step="cases"]').click();
   await expect(line).toHaveText("Step 1 of 4");
 });
+
+test("I-16 step 4: every row has a tint dot, a bar and a status chip; a done row has a download for its file", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  const rows = g.locator(".qrows li");
+  await expect(rows).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    const li = rows.nth(i);
+    await expect(li.locator(".swatch")).toHaveAttribute("style", /background:#[0-9a-f]{6}/i);
+    await expect(li.locator("progress.row-progress")).toHaveCount(1);
+    await expect(li.locator(".st.rchip")).toHaveText("Ready");
+    await expect(li.locator("[data-dl]")).toHaveCount(0);
+  }
+  await g.locator("#gx-start").click();
+  await expect.poll(() => jobCount(page)).toBe(1);
+  const big = row(page, "Big v1");
+  await expect(big.locator(".st.rchip")).toHaveText(/^Rendering/);
+  await expect(big.locator("progress.row-progress")).toHaveJSProperty("max", 1); // indeterminate while it renders
+  await expect(big.locator("[data-dl]")).toHaveCount(0);
+  await finishJob(page, 0);
+  await expect(big.locator(".st.rchip")).toHaveText("Done in 1.2 s");
+  await expect(big.locator("progress.row-progress")).toHaveJSProperty("value", 1);
+  await expect(row(page, "Wide v1").locator("progress.row-progress")).toHaveJSProperty("value", 0);
+  await expect(row(page, "Wide v1").locator("[data-dl]")).toHaveCount(0);
+  const [dl] = await Promise.all([page.waitForEvent("download"), big.locator("[data-dl]").click()]);
+  expect(dl.suggestedFilename()).toBe("Big_v1.stl");
+  expect(readFileSync((await dl.path())!).length).toBeGreaterThan(84);
+  // Every row still has all three parts, whatever its state.
+  for (let i = 0; i < 3; i++) {
+    const li = rows.nth(i);
+    await expect(li.locator(".swatch")).toHaveCount(1);
+    await expect(li.locator("progress.row-progress")).toHaveCount(1);
+    await expect(li.locator(".st.rchip")).toHaveCount(1);
+  }
+});

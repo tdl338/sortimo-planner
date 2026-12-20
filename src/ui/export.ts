@@ -277,16 +277,27 @@ function rowHtml(r: Row): string {
           <td>${r.item.spec.footprintX} × ${r.item.spec.footprintY}</td>
           <td class="est muted">${rowMs(r) ? fmtApprox(rowMs(r)) : ""}</td>
           <td>${r.item.placed || "not placed"}</td>
-          <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>
+          <td>${rowChip(r)}</td>
           <td class="pg">${rowProgress(r)}</td>
-          <td class="acts">${r.status === "queued" || r.status === "rendering" ? `<button class="ghost" data-cancel="${esc(r.item.key)}">Cancel</button>` : ""}${r.status === "failed" ? `<button class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}${r.status === "done" && r.stl ? `<button class="ghost" data-dl="${esc(r.item.key)}" aria-label="Download ${esc(r.item.file)}.stl">Download</button>` : ""}</td>
+          <td class="acts">${r.status === "queued" || r.status === "rendering" ? `<button class="ghost" data-cancel="${esc(r.item.key)}">Cancel</button>` : ""}${r.status === "failed" ? `<button class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}${rowDownload(r)}</td>
         </tr>`;
 }
 
+/** A bin already listed under an earlier case: it shows that row's dot, bar, chip and download, since it is the same render. */
 const sharedHtml = (r: Row, caseId: string) => `
         <tr class="shared" data-shared="${esc(r.item.key)}" data-in="${esc(caseId)}">
-          <td></td><td colspan="7">${swatch(r.item.key)}${esc(r.item.name)} <span class="muted">rendered once, under ${esc(caseTitle(r.item.cases[0]!))}</span></td>
+          <td></td>
+          <td>${swatch(r.item.key)}${esc(r.item.name)} <span class="muted">rendered once, under ${esc(caseTitle(r.item.cases[0]!))}</span></td>
+          <td>${r.item.spec.footprintX} × ${r.item.spec.footprintY}</td><td></td><td></td>
+          <td>${rowChip(r)}</td>
+          <td class="pg">${rowProgress(r)}</td>
+          <td class="acts">${rowDownload(r)}</td>
         </tr>`;
+
+/** I-16: the status chip of a row, the same on the Export tab and in the guided step. An unpicked row says so. */
+const rowChip = (r: Row) => `<span class="st rchip ${r.status}${r.item.blocked ? " block" : ""}">${esc(r.picked || r.item.blocked ? statusText(r) : "Not exported")}</span>`;
+/** I-16: the download button of a finished row (its STL), nothing before that. */
+const rowDownload = (r: Row) => r.status === "done" && r.stl ? `<button type="button" class="ghost" data-dl="${esc(r.item.key)}" aria-label="Download ${esc(r.item.file)}.stl">Download</button>` : "";
 
 /** EX-04: one line per failed bin; the queue goes on without it. */
 function failedBanner(): string {
@@ -319,7 +330,7 @@ let onPage = () => false;
 function statusText(r: Row): string {
   if (r.item.blocked) return `Can't render: ${r.item.blocked}`;
   switch (r.status) {
-    case "idle": return "";
+    case "idle": return "Ready";
     case "queued": return "Waiting";
     case "rendering": return onPage() ? "Rendering… page may pause" : `Rendering ${Math.round((performance.now() - (r.started ?? performance.now())) / 1000)} s`;
     case "done": return r.cached ? "Done (cached)" : `Done in ${((r.ms ?? 0) / 1000).toFixed(1)} s`;
@@ -408,8 +419,8 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
   const tick = setInterval(() => {
     if (!root.isConnected) return;
     for (const r of state.rows) if (r.status === "rendering") {
-      const cell = root.querySelector(`tr[data-row="${CSS.escape(r.item.key)}"] .st`);
-      if (cell) cell.textContent = statusText(r);
+      const k = CSS.escape(r.item.key);
+      for (const cell of root.querySelectorAll(`tr[data-row="${k}"] .st, tr[data-shared="${k}"] .st`)) cell.textContent = statusText(r);
     }
     const eta = root.querySelector("#export-eta");
     if (eta && state.running) eta.textContent = etaText();
@@ -434,6 +445,12 @@ export const exportQueue = {
   rows: () => state.rows,
   flags: () => ({ running: state.running, paused: state.paused, order: state.order, copies: state.copies }),
   statusText: (r: Row) => statusText(r),
+  /** I-16: the pieces of a row (tint dot, bar, status chip, download button) and the download itself, shared by both screens. */
+  dot: (key: string) => swatch(key),
+  bar: rowProgress,
+  chip: rowChip,
+  downloadButton: rowDownload,
+  download: (key: string) => { const r = state.rows.find((x) => x.item.key === key); if (r) downloadRow(r); },
   /** EX-01: ms one row still costs, and the "≈ 8 s left" / "≈ 8 s to render" line. */
   rowMs,
   etaText,
