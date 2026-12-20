@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN } from "../../src/model/bin.ts";
 import { newProject } from "../../src/model/project.ts";
-import { addBin, addVersion, copiesBehind, latest, placementsBehind, placeText, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
+import { addBin, addVersion, copiesBehind, copyName, specChanges, latest, placementsBehind, placeText, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
 
 test("versions auto-number with optional note (W-02)", () => {
   const p = newProject();
@@ -61,4 +61,14 @@ test("copiesBehind lists place and fit per copy; updatePlacements only moves cho
   assert.deepEqual(p.cases.map((x) => x.placements.map((q) => q.version)), [[1, 1], [n]]);
   assert.equal(copiesBehind(p, "b1", n).length, 2);
   assert.equal(placeText({ x: 3, y: 3, w: 1, h: 1 }), "row 4, col 4");
+});
+
+test("specChanges names what moved; copyName numbers separate bins (VR-01)", () => {
+  assert.deepEqual(specChanges(DEFAULT_BIN, DEFAULT_BIN), []);
+  assert.deepEqual(specChanges({ ...DEFAULT_BIN, height: 63 }, { ...DEFAULT_BIN, height: 68 }), ["height 63 \u2192 68 mm"]);
+  assert.deepEqual(specChanges(DEFAULT_BIN, { ...DEFAULT_BIN, footprintX: 2, labelText: "M3", scoopLeft: true }), [
+    "footprint 1 \u00d7 1 \u2192 2 \u00d7 1 cells", 'label text none \u2192 "M3"', "scoops none \u2192 left",
+  ]);
+  assert.equal(copyName("Screws", ["Screws"]), "Screws (2)");
+  assert.equal(copyName("Screws (2)", ["Screws", "Screws (2)"]), "Screws (3)");
 });
