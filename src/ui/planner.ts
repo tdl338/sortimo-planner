@@ -239,20 +239,29 @@ export function mountPlanner(host: HTMLElement) {
       const lbd = labelBand(s, rect, pl.rot), edge = rotatedEdge(s.labelEdge, pl.rot);
       const th = 15 / ppm, gap = 4 / ppm;
       const tx = lbd && edge === "left" ? lbd.x + lbd.w + gap : o.x + gap;
-      let ty = (lbd && edge === "front" ? lbd.y : o.y + o.h) - th - gap;
+      let ty = (lbd && edge === "front" ? lbd.y : o.y + o.h) - th - gap, onChipRow = true;
       // PL-02: a half bin in the 120 turned so its half strip lies in the half column gets a "rotated" tag.
       if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9) {
         const tw = 52 / ppm;
         g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#2B59C3"/>` +
           `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
-        ty -= th + 3 / ppm;
+        ty -= th + 3 / ppm; onChipRow = false;
       }
       // PL-08: a dark "v2 · v3 available" tag on a copy older than the library's latest version.
       const lb = p.library.find((b) => b.id === pl.binId);
       if (lb && latest(lb).n > pl.version && ppm >= 0.9) {
-        const tw = 92 / ppm;
-        g += `<g class="outdated"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
-          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">v${pl.version} · v${latest(lb).n} available</text></g>`;
+        // The tag fits inside the bin: the full text where there is room, else shorter; when it cannot share the
+        // bottom row with the height chip (bottom right), it sits above that row.
+        const full = `v${pl.version} · v${latest(lb).n} available`, short = `v${pl.version} → v${latest(lb).n}`;
+        const side = lbd && (edge === "left" || edge === "right") ? lbd.w * ppm : 0;
+        const binPx = o.w * ppm - 8 - side, chipPx = onChipRow ? (heightMm(s.height) > c.maxBinHeightMm + 1e-6 ? 36 : 26) + 9 : 0;
+        // Three widths: full (92 px), "v1 → v3" (46 px), and on the narrowest bins just "v3" (22 px).
+        const free = binPx - chipPx, sameRow = free >= 22;
+        const room = sameRow ? free : binPx, text = room >= 92 ? full : room >= 46 ? short : `v${latest(lb).n}`;
+        const tw = Math.min(text === full ? 92 : text === short ? 46 : 22, room) / ppm;
+        if (!sameRow) ty -= th + 3 / ppm;
+        g += `<g class="outdated"><title>${full}</title><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
+          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">${text}</text></g>`;
       }
       g += `</g>`;
       if (i === selected) sel = selectionSvg(rect, ppm);

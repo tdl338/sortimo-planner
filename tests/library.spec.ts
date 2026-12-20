@@ -70,7 +70,8 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
       return [box(g.querySelector("g.outdated rect")), box(g.querySelector("rect.hit")), box(g.querySelector("rect[clip-path]"))];
     });
     expect(tag!.b).toBeLessThanOrEqual(hit!.b);
-    expect(tag!.y).toBeGreaterThan((hit!.y + hit!.b) / 2);
+    expect(tag!.b).toBeGreaterThan((hit!.y + hit!.b) / 2);
+    expect(tag!.r).toBeLessThanOrEqual(hit!.r); // inside the bin: a 1 x 1 gets the short "v1 → v3"
     expect(tag!.x - hit!.x).toBeLessThan(12);
     if (band) expect(tag!.b <= band.y + 0.5 || tag!.y >= band.b - 0.5 || tag!.x >= band.r - 0.5 || tag!.r <= band.x + 0.5).toBe(true);
   } else await expect(page.locator("#grid g.outdated")).toHaveCount(0);
@@ -85,6 +86,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await expect(page.locator("#ver-hist li.cur .chip.use.this")).toHaveText("this bin");
   await expect(page.locator("#ver-hist li").first().locator(".chip.use")).toHaveText(/^in /);
   await expect(page.locator("#ver-hist li").nth(1).locator(".chip.use")).toHaveCount(0);
+  await page.locator("#grid g.bin").first().screenshot({ path: "test-results/library-outdated-tag.png" });
   await page.click("#upd");
   await expect(page.locator("#grid g.outdated")).toHaveCount(0);
   await expect.poll(async () => (await project(page)).cases[0]!.placements[0]!.version).toBe(3);
