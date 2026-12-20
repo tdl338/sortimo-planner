@@ -451,7 +451,8 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   // Change dividers and height, save as v2: every copy moves to v2.
   await g.locator('input[name="zx"]').fill("3");
   await g.locator('input[name="zx"]').dispatchEvent("change");
-  await g.getByRole("radio", { name: "H95" }).check({ force: true });
+  await g.locator(".seg label", { hasText: "H95" }).click();
+  await expect(g.getByRole("radio", { name: "H95" })).toBeChecked();
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
   await g.locator("#gb-next").click();
   await expect(g.locator("#gb-save")).toBeVisible();

@@ -189,7 +189,7 @@ form.bin.grouped .wide { grid-column:1/-1; }
 .step-row input { width:4.5em; text-align:center; }
 .step-row button { min-width:2.2em; }
 .seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--line, #ccc); border-radius:6px; overflow:hidden; }
-.seg label { display:block; margin:0; }
+.seg label { display:block; margin:0; position:relative; }
 .seg input { position:absolute; opacity:0; pointer-events:none; }
 .seg span { display:block; padding:6px 12px; cursor:pointer; border-right:1px solid var(--line, #ccc); }
 .seg label:last-child span { border-right:0; }
