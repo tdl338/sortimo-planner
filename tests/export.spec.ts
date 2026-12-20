@@ -17,8 +17,8 @@ async function quickAdd(page: Page, x: number, y: number) {
   await page.click("#quick-add button");
 }
 
-async function download(page: Page) {
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#export-download")]);
+async function download(page: Page, button: "#export-zip" | "#export-3mf") {
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
   const path = (await dl.path())!;
   return { name: dl.suggestedFilename(), path, bytes: readFileSync(path) };
 }
@@ -43,12 +43,13 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
 
   await page.click("#export-start");
   await expect(page.locator("#export-cancel")).toBeVisible();
-  await expect(page.locator("#export-download")).toBeVisible({ timeout: 180_000 });
+  await expect(page.locator("#export-3mf")).toBeEnabled({ timeout: 180_000 }); // EX-06: unlocks when every bin is done
   await expect(rows.nth(0)).toHaveAttribute("data-status", "done");
   await expect(rows.nth(1)).toHaveAttribute("data-status", "done");
-  await expect(page.locator("#export-note")).toContainText("2 bins");
+  await expect(page.locator("#export-zip-note")).toHaveText("2 ready");
 
-  const z = await download(page);
+  const z = await download(page, "#export-zip");
+  await expect(page.locator("#export-note")).toContainText("2 bins");
   expect(z.name).toBe("Untitled_bins.zip");
   expect(z.bytes.subarray(0, 2).toString()).toBe("PK");
   const list = execFileSync("unzip", ["-Z1", z.path]).toString().trim().split("\n");
@@ -56,9 +57,8 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
   expect(execFileSync("unzip", ["-t", z.path]).toString()).toContain("No errors detected");
 
   // Same renders, packed as one 3MF: 2 objects, 3 build items (one per placed bin).
-  await page.check('input[name="fmt"][value="3mf"]');
-  await expect(page.locator("#export-download")).toHaveText("Download Untitled_bins.3mf");
-  const m = await download(page);
+  const m = await download(page, "#export-3mf");
+  expect(m.name).toBe("Untitled_bins.3mf");
   copyFileSync(m.path, "test-results/export.3mf"); // for a manual slicer check
   const model = execFileSync("unzip", ["-p", m.path, "3D/3dmodel.model"], { maxBuffer: 1 << 28 }).toString();
   expect(execFileSync("unzip", ["-Z1", m.path]).toString().trim().split("\n")).toEqual(["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]);
@@ -78,7 +78,7 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
   expect(await keys()).toContain("oldcommit|x|[]");
   await page.reload();
   await page.click("#export-start");
-  await expect(page.locator("#export-download")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("#export-3mf")).toBeEnabled({ timeout: 60_000 });
   await expect(rows.nth(0).locator(".st")).toHaveText("Done (cached)");
   await expect(rows.nth(1).locator(".st")).toHaveText("Done (cached)");
   await expect.poll(keys).not.toContain("oldcommit|x|[]");
@@ -96,14 +96,17 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
   await expect(fourth).toHaveAttribute("data-status", "queued");
   await fourth.locator("[data-cancel]").click();
   await expect(fourth).toHaveAttribute("data-status", "cancelled");
-  await expect(page.locator("#export-download")).toBeVisible({ timeout: 180_000 });
+  await expect(page.locator("#export-cancel")).toHaveCount(0, { timeout: 180_000 }); // the run is over
   await expect(rows.nth(2)).toHaveAttribute("data-status", "done");
+  await expect(page.locator("#export-3mf")).toBeDisabled(); // one bin was cancelled, so no 3MF
+  await page.click("#export-zip");
   await expect(page.locator("#export-note")).toContainText("Missing (not rendered): 0.5x1 v1.");
   await page.screenshot({ path: "test-results/export.png", fullPage: true });
 
-  // Changing the project makes the finished file stale, so it is dropped.
+  // Changing the project adds a bin that is not rendered: the 3MF locks again and the old note goes.
   await page.click('button[data-tab="planner"]');
   await quickAdd(page, 2, 1);
   await page.click('button[data-tab="export"]');
-  await expect(page.locator("#export-result")).toHaveCount(0);
+  await expect(page.locator("#export-3mf")).toBeDisabled();
+  await expect(page.locator("#export-note")).toHaveText("");
 });

@@ -80,6 +80,7 @@ test("export rows: grouped by case, shared bin once, progress and download per r
   await expect(glue).toHaveAttribute("data-status", "done");
   await expect(glue.locator("progress.row-progress")).toHaveJSProperty("value", 1);
   await expect(tape.locator("progress.row-progress")).toHaveJSProperty("value", 0);
+  await page.click("#export-zip"); // EX-06: the zip is available as soon as a bin is ready
   await expect(page.locator("#export-note")).toContainText("Missing (not rendered): Tape v1.");
 
   // EX-03: a download on each finished row only.
@@ -92,6 +93,8 @@ test("export rows: grouped by case, shared bin once, progress and download per r
   await tape.locator("[data-retry]").click();
   await expect(tape).toHaveAttribute("data-status", "done", { timeout: 180_000 });
   await expect(banner).toHaveCount(0);
+  await expect(page.locator("#export-3mf")).toBeEnabled();
+  await page.click("#export-zip");
   await expect(page.locator("#export-note")).toContainText("3 bins");
   await expect(page.locator("#export-note")).not.toContainText("Missing");
   await page.screenshot({ path: "test-results/export-rows.png", fullPage: true });

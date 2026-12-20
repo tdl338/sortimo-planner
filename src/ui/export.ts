@@ -6,7 +6,8 @@ import type { JobStatus, RenderClient } from "../render/client.ts";
 import { toDefines } from "../model/bin.ts";
 import { sameSpec } from "../model/library.ts";
 import { store } from "../state.ts";
-import { bedFieldHtml, wireBedField } from "./bed-field.ts";
+import { wireBedField } from "./bed-field.ts";
+import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { binTint, TINTS } from "./bin-draw.ts";
 import { CASES } from "../model/cases.ts";
 import { caseLabel } from "../model/layout.ts";
@@ -32,22 +33,16 @@ interface Row {
 
 const state = {
   rows: [] as Row[],
-  format: "zip" as "zip" | "3mf",
   copies: true,
   running: false,
   paused: false,           // EX-05: hold back the next bin; the one that renders now finishes
   order: "case" as "case" | "small", // EX-05: which waiting bin goes next
-  building: false,
   starting: false,         // a run was started and the engine is not ready yet
-  download: null as { url: string; name: string; note: string; sig: string } | null,
 };
 let redraw: (() => void) | null = null;
 /** SH-01: views that are not the one on screen (the top-bar pill) hear about every change of the queue. */
 const listeners = new Set<() => void>();
 const changed = () => { redraw?.(); for (const fn of listeners) fn(); };
-
-/** What a finished file was built from; any change makes it stale. */
-const signature = (rows: Row[]) => JSON.stringify(rows.map((r) => [r.item.key, r.item.placed, r.item.spec]));
 
 const FINISHED = new Set<RowStatus>(["done", "failed", "cancelled"]);
 const toRender = () => state.rows.filter((r) => r.picked && !r.item.blocked);
@@ -70,11 +65,6 @@ function progress() {
 /** "≈ 8 s left" during a run, "≈ 8 s to render" before one, "" when nothing is left to render. */
 const etaText = () => { const p = progress(); return p.etaMs > 0 || p.running ? `${fmtApprox(p.etaMs)} ${p.running ? "left" : "to render"}` : ""; };
 
-function dropDownload() {
-  if (state.download) URL.revokeObjectURL(state.download.url);
-  state.download = null;
-}
-
 /** Rebuilds rows from the project, keeping picks and finished STLs of unchanged bins. */
 function syncRows() {
   if (state.running) return;
@@ -87,7 +77,6 @@ function syncRows() {
     if (item.blocked) row.picked = false;
     return row;
   });
-  if (state.download && state.download.sig !== signature(state.rows)) dropDownload();
 }
 
 const waitForEngine = (client: RenderClient) => new Promise<string>((resolve, reject) => {
@@ -107,14 +96,13 @@ function orderKey(r: Row): number {
 let wake: (() => void) | null = null;
 const nudge = () => { const w = wake; wake = null; w?.(); };
 
-/** Renders `only` (default: every picked bin that is not done), one at a time, honoring pause and order. */
-async function runExport(client: RenderClient, only?: Row[], build = true) {
+/** Renders `only` (default: every picked bin that is not done), one at a time, honoring pause and order. Files are packed on request (the Files panel), not at the end. */
+async function runExport(client: RenderClient, only?: Row[]) {
   const todo = (only ?? state.rows).filter((r) => r.picked && !r.item.blocked);
   if (!todo.length || state.running) return;
   state.running = true;
   state.paused = false;
   state.starting = true;
-  dropDownload();
   for (const r of todo) if (!(r.status === "done" && r.stl)) Object.assign(r, { status: "queued", jobId: undefined, error: undefined, ms: undefined, cached: false, started: undefined });
   changed();
 
@@ -142,8 +130,7 @@ async function runExport(client: RenderClient, only?: Row[], build = true) {
     state.paused = false;
     state.starting = false;
   }
-  if (build) await buildDownload();
-  else changed();
+  changed();
 }
 
 async function renderRow(client: RenderClient, generator: string, r: Row) {
@@ -208,23 +195,6 @@ async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: stri
   return { blob, name, note };
 }
 
-async function buildDownload() {
-  dropDownload();
-  if (!state.rows.some((r) => r.picked && r.status === "done" && r.stl)) { changed(); return; }
-  state.building = true;
-  changed();
-  try {
-    const f = await packFile(state.format);
-    state.download = f && { url: URL.createObjectURL(f.blob), name: f.name, note: f.note, sig: signature(state.rows) };
-  } catch (e) {
-    state.download = null;
-    alert(`Could not build the file: ${(e as Error).message}`);
-  } finally {
-    state.building = false;
-    changed();
-  }
-}
-
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** PL-06: the bin's tint as a small swatch before its name. key = binId@version. */
 const swatch = (key: string) => {
@@ -271,7 +241,7 @@ function rowHtml(r: Row): string {
   const others = r.item.cases.slice(1);
   return `
         <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
-          <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running || state.building ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
+          <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
           <td>${swatch(r.item.key)}${esc(r.item.name)}${others.length ? ` <span class="muted also">also in ${esc(others.map(caseTitle).join(", "))}</span>` : ""}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
           <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
           <td class="est muted">${rowMs(r) ? fmtApprox(rowMs(r)) : ""}</td>
@@ -333,43 +303,45 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
   const root = el.appendChild(document.createElement("section"));
   root.className = "panel export";
 
+  let editingBed = false;
+  let fileMsg = ""; // what the last download said; kept here because draw() rebuilds the panel
+  const setMsg = (text: string) => { fileMsg = text; const el = root.querySelector("#export-note"); if (el) el.textContent = text; };
+
   const draw = () => {
     if (!root.isConnected) return;
     const picked = state.rows.filter((r) => r.picked && !r.item.blocked);
     const finished = picked.filter((r) => r.status === "done" || r.status === "failed" || r.status === "cancelled").length;
-    const busy = state.running || state.building;
+    const f = exportQueue.flags();
     root.innerHTML = `
       <h2>Export</h2>
       ${state.rows.length ? `
-      <p class="bed-line">${bedFieldHtml("export-bed")}</p>
-      <p class="muted">Renders each bin once, in your browser, one at a time. A big bin can take about a minute.</p>
+      <p class="muted">Renders each bin once, in your browser, one at a time. A big bin can take about a minute. Files are ready as they finish.</p>
       ${failedBanner()}
-      <div class="export-scroll"><table class="export-table">
-        <tr><th></th><th>Bin</th><th>Size</th><th>≈ Time</th><th>Placed</th><th>Status</th><th>Progress</th><th></th></tr>
-        ${groups().map((g) => `
-        <tr class="case-group" data-group="${esc(g.id)}"><th colspan="8" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span>${groupMs(g) ? ` <span class="muted group-est">· ${fmtApprox(groupMs(g))}</span>` : ""}</th></tr>
-        ${g.rows.map(rowHtml).join("")}
-        ${g.shared.map((r) => sharedHtml(r, g.id)).join("")}`).join("")}
-      </table></div>
-      <fieldset class="export-format" ${busy ? "disabled" : ""}>
-        <legend>Format</legend>
-        <label><input type="radio" name="fmt" value="zip" ${state.format === "zip" ? "checked" : ""}> One STL per bin, in a zip</label>
-        <label><input type="radio" name="fmt" value="3mf" ${state.format === "3mf" ? "checked" : ""}> One 3MF with all bins</label>
-        <label class="sub"><input type="checkbox" id="export-copies" ${state.copies ? "checked" : ""} ${state.format === "3mf" ? "" : "disabled"}> In the 3MF, one copy per placed bin</label>
-      </fieldset>
       <div class="actions">
-        <button class="primary" id="export-start" ${busy || !picked.length ? "disabled" : ""}>Render and export ${picked.length} bin${picked.length === 1 ? "" : "s"}</button>
+        <button class="primary" id="export-start" ${state.running || !picked.length ? "disabled" : ""}>Render and export ${picked.length} bin${picked.length === 1 ? "" : "s"}</button>
+        ${pauseButtonHtml("export", f)}
         ${state.running ? `<button class="ghost" id="export-cancel">Cancel all</button>` : ""}
+        ${orderSegHtml(f)}
         <progress id="export-progress" max="${picked.length || 1}" value="${finished}" ${state.running ? "" : "hidden"}></progress>
-        <span id="export-count" class="muted">${state.running ? `${finished} of ${picked.length} finished` : state.building ? "Packing…" : ""}</span>
+        <span id="export-count" class="muted">${state.running ? `${state.paused ? "Paused · " : ""}${finished} of ${picked.length} finished` : ""}</span>
         <span id="export-eta" class="muted">${etaText()}</span>
       </div>
-      ${state.download ? `
-      <div class="result ok" id="export-result">
-        <strong>${esc(state.download.name)} is ready</strong>
-        <span id="export-note">${esc(state.download.note)}</span>
-        <a class="button primary" id="export-download" href="${state.download.url}" download="${esc(state.download.name)}">Download ${esc(state.download.name)}</a>
-      </div>` : ""}
+      <div class="export-grid">
+        <div class="export-scroll"><table class="export-table">
+          <tr><th></th><th>Bin</th><th>Size</th><th>≈ Time</th><th>Placed</th><th>Status</th><th>Progress</th><th></th></tr>
+          ${groups().map((g) => `
+          <tr class="case-group" data-group="${esc(g.id)}"><th colspan="8" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span>${groupMs(g) ? ` <span class="muted group-est">· ${fmtApprox(groupMs(g))}</span>` : ""}</th></tr>
+          ${g.rows.map(rowHtml).join("")}
+          ${g.shared.map((r) => sharedHtml(r, g.id)).join("")}`).join("")}
+        </table></div>
+        <aside class="files panel" aria-label="Files">
+          <h3>Files</h3>
+          <div id="export-files">${filesRowsHtml("export", picked, f)}</div>
+          <p class="muted" id="export-note" role="status">${esc(fileMsg)}</p>
+          <p class="bed-line" id="export-bed">${bedLineHtml("export", editingBed)}</p>
+          <p class="muted" id="export-magnets">${magnetsLine(picked)}</p>
+        </aside>
+      </div>
       ` : `<p class="muted" id="export-empty">No bins yet. Make bins in the Bin workshop or the Planner first.</p>`}`;
   };
 
@@ -379,18 +351,21 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
     if (t.dataset.pick) {
       const r = state.rows.find((x) => x.item.key === t.dataset.pick);
       if (r) r.picked = t.checked;
-    } else if (t.name === "fmt") {
-      state.format = t.value as "zip" | "3mf";
-      if (state.download) void buildDownload();
     } else if (t.id === "export-copies") {
       state.copies = t.checked;
-      if (state.download && state.format === "3mf") void buildDownload();
     }
     draw();
   });
   root.addEventListener("click", (e) => {
-    const t = e.target as HTMLElement;
+    const t = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!t) return;
     if (t.id === "export-start") void runExport(client);
+    else if (t.id === "export-pause") exportQueue.setPaused(!state.paused);
+    else if (t.dataset.order) exportQueue.setOrder(t.dataset.order as "case" | "small");
+    else if (t.id === "export-zip") void downloadPacked(packFile, "zip", setMsg);
+    else if (t.id === "export-3mf") void downloadPacked(packFile, "3mf", setMsg);
+    else if (t.id === "export-bed-edit") { editingBed = true; draw(); root.querySelector<HTMLInputElement>("[data-bed=x]")?.focus(); }
+    else if (t.id === "export-bed-ok") { editingBed = false; draw(); }
     else if (t.id === "export-cancel") cancel(client, state.rows);
     else if (t.dataset.retry) retryOne(client, t.dataset.retry);
     else if (t.dataset.dl) { const r = state.rows.find((x) => x.item.key === t.dataset.dl); if (r) downloadRow(r); }
@@ -398,7 +373,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
   });
 
   redraw = draw;
-  const offStore = store.subscribe(() => { syncRows(); draw(); });
+  const offStore = store.subscribe(() => { syncRows(); fileMsg = ""; draw(); });
   const tick = setInterval(() => {
     if (!root.isConnected) return;
     for (const r of state.rows) if (r.status === "rendering") {
@@ -426,7 +401,7 @@ export type { Row as QueueRow };
 export const exportQueue = {
   sync: syncRows,
   rows: () => state.rows,
-  flags: () => ({ running: state.running, paused: state.paused, order: state.order, building: state.building, copies: state.copies }),
+  flags: () => ({ running: state.running, paused: state.paused, order: state.order, copies: state.copies }),
   statusText: (r: Row) => statusText(r),
   /** EX-01: ms one row still costs, and the "≈ 8 s left" / "≈ 8 s to render" line. */
   rowMs,
@@ -436,12 +411,12 @@ export const exportQueue = {
   subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   bind(fn: () => void) { redraw = fn; return () => { if (redraw === fn) redraw = null; }; },
   /** Renders every picked bin that is not done yet. The files are packed on request, not at the end. */
-  start(client: RenderClient) { onPage = () => client.onPage; return runExport(client, undefined, false); },
+  start(client: RenderClient) { onPage = () => client.onPage; return runExport(client); },
   retry(client: RenderClient, key: string) {
     const r = state.rows.find((x) => x.item.key === key);
     if (!r || r.status !== "failed" && r.status !== "cancelled") return;
     if (state.running) { Object.assign(r, { status: "queued", error: undefined, jobId: undefined }); nudge(); changed(); }
-    else void runExport(client, [r], false);
+    else void runExport(client, [r]);
   },
   cancelAll(client: RenderClient) { cancel(client, state.rows); },
   setPaused(on: boolean) { state.paused = on && state.running; if (!on) nudge(); changed(); },
