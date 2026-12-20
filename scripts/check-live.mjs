@@ -65,7 +65,7 @@ console.log("export:", zdl.suggestedFilename(), zbytes.length, "bytes;", await p
 if (zbytes.subarray(0, 2).toString() !== "PK" || !(await p.textContent("#export-note"))?.includes("1 bin")) throw new Error("export check failed");
 // Share link: opens the same project in a fresh browser context (S-01).
 await p.click("#project-share");
-await p.waitForSelector("#project-msg[data-link]");
+await p.waitForSelector("#project-msg[data-link]", { state: "attached" });
 const link = await p.getAttribute("#project-msg", "data-link");
 const p2 = await b.newPage();
 await p2.goto(link);
