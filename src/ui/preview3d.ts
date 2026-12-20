@@ -1,0 +1,203 @@
+// 3D tab (V-01, P-01, P-02): the whole case with all its bins, and the 120s
+// that sit on a 320/330 lid. Drawn in the browser from the project: cases are
+// our own plain open boxes (A11: no Sortimo geometry), bins are boxes with a
+// darker strip on the label edge. The bin being edited is shown in the Bin
+// workshop's own viewer (src/ui/stl-viewer.ts).
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { store } from "../state.ts";
+import { CASES, CELL_MM } from "../model/cases.ts";
+import { heightMm } from "../model/bin.ts";
+import { footprint, specOf, caseLabel } from "../model/layout.ts";
+import { rotatedEdge } from "./planner.ts";
+import type { CaseInstance, Project } from "../model/project.ts";
+
+const WALL = 6;        // mm, drawn case wall (not measured)
+const FLOOR = 6;       // mm, drawn case floor
+const LID = 8;         // mm, drawn lid thickness
+const GAP = 2;         // mm between neighboring bins, so edges read
+const COLORS = [0x2f6f4f, 0x3d6fa8, 0xa8643d, 0x7a4fa8, 0x8a8a2f, 0xa83d5c, 0x2f8a8a];
+
+let selectedCase: string | null = null;
+
+interface Built { group: THREE.Group; issues: string[] }
+
+/** Case shell plus bins, origin at the case's front-left inner floor corner. */
+function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
+  const c = CASES[inst.kind];
+  const W = c.cellsX * CELL_MM, D = c.cellsY * CELL_MM, H = c.maxBinHeightMm + 4;
+  const g = new THREE.Group();
+  g.name = `case-${inst.id}`;
+  const box = (w: number, d: number, h: number, x: number, y: number, z: number, m: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), m);
+    mesh.position.set(x + w / 2, y + d / 2, z + h / 2);
+    g.add(mesh);
+    return mesh;
+  };
+  box(W + 2 * WALL, D + 2 * WALL, FLOOR, -WALL, -WALL, -FLOOR, mats.shell);
+  box(WALL, D + 2 * WALL, H, -WALL, -WALL, 0, mats.shell);
+  box(WALL, D + 2 * WALL, H, W, -WALL, 0, mats.shell);
+  box(W, WALL, H, 0, -WALL, 0, mats.shell);
+  box(W, WALL, H, 0, D, 0, mats.shell);
+
+  const ids = p.library.map((b) => b.id);
+  inst.placements.forEach((pl, i) => {
+    const s = specOf(p.library, pl);
+    if (!s) return;
+    const { w, h } = footprint(s, pl.rot);
+    const bh = heightMm(s.height);
+    const m = mats.bin(ids.indexOf(pl.binId));
+    const bin = box(w * CELL_MM - GAP, h * CELL_MM - GAP, bh, pl.x * CELL_MM + GAP / 2, pl.y * CELL_MM + GAP / 2, 0, m);
+    bin.name = `bin-${i}`;
+    bin.add(new THREE.LineSegments(new THREE.EdgesGeometry(bin.geometry), mats.edge));
+    if (s.label) {
+      const e = rotatedEdge(s.labelEdge, pl.rot), t = 4, bw = w * CELL_MM - GAP, bd = h * CELL_MM - GAP;
+      const x0 = pl.x * CELL_MM + GAP / 2, y0 = pl.y * CELL_MM + GAP / 2;
+      const strip = e === "front" ? [bw, t, x0, y0] : e === "back" ? [bw, t, x0, y0 + bd - t]
+        : e === "left" ? [t, bd, x0, y0] : [t, bd, x0 + bw - t, y0];
+      box(strip[0]!, strip[1]!, 1, strip[2]!, strip[3]!, bh, mats.label);
+    }
+  });
+  return g;
+}
+
+interface Mats { edge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(i: number): THREE.Material; dispose(): void }
+function makeMats(): Mats {
+  const shell = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, transparent: true, opacity: 0.35, depthWrite: false });
+  const lid = new THREE.MeshStandardMaterial({ color: 0x80868c, transparent: true, opacity: 0.5, depthWrite: false });
+  const label = new THREE.MeshStandardMaterial({ color: 0x222222 });
+  const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
+  const bins = COLORS.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
+  return { edge, shell, lid, label, bin: (i) => bins[Math.max(0, i) % bins.length]!, dispose() { [edge, shell, lid, label, ...bins].forEach((m) => m.dispose()); } };
+}
+
+/** The selected case; for a 320/330 also its lid and the 120s on its two spots. */
+export function buildScene(p: Project, inst: CaseInstance, mats: Mats): Built {
+  const root = new THREE.Group();
+  const issues: string[] = [];
+  const base = buildCase(p, inst, mats);
+  root.add(base);
+  const c = CASES[inst.kind];
+  if (c.lidSpots > 0) {
+    const W = c.cellsX * CELL_MM, D = c.cellsY * CELL_MM, top = c.maxBinHeightMm + 4;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(W + 2 * WALL, D + 2 * WALL, LID), mats.lid);
+    lid.position.set(W / 2, D / 2, top + LID / 2);
+    lid.name = "lid";
+    root.add(lid);
+    const spots = inst.lidSpots ?? [null, null];
+    const k = CASES["120"];
+    const w120 = k.cellsX * CELL_MM + 2 * WALL, d120 = k.cellsY * CELL_MM + 2 * WALL;
+    // Two spots side by side, one on each half (P-02), centered front to back.
+    const gap = 10, startX = W / 2 - w120 - gap / 2;
+    spots.forEach((id, i) => {
+      if (!id) return;
+      const small = p.cases.find((x) => x.id === id && x.kind === "120");
+      if (!small) return void issues.push(`Lid spot ${i + 1}: case not found.`);
+      const g = buildCase(p, small, mats);
+      g.position.set(startX + i * (w120 + gap) + WALL, (D - d120) / 2 + WALL, top + LID + FLOOR);
+      g.name = `lid-${i}`;
+      root.add(g);
+    });
+  }
+  return { group: root, issues };
+}
+
+export function mountPreview(el: HTMLElement) {
+  const root = document.createElement("div");
+  root.className = "preview3d";
+  el.append(root);
+  root.innerHTML = `
+    <section class="panel">
+      <h2>3D preview</h2>
+      <div class="row"><label>Case <select id="p3-case"></select></label>
+        <button id="p3-fit">Fit to view</button></div>
+      <p class="muted hint" id="p3-note"></p>
+      <div id="p3-view" class="viewer3d"></div>
+      <p class="muted hint">Drag to orbit, scroll to zoom. Cases are simple boxes drawn to the grid, not to real outer sizes. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
+    </section>`;
+  const sel = root.querySelector<HTMLSelectElement>("#p3-case")!;
+  const note = root.querySelector<HTMLElement>("#p3-note")!;
+  const host = root.querySelector<HTMLElement>("#p3-view")!;
+  const p = store.project;
+
+  if (!p.cases.length) {
+    host.remove();
+    root.querySelector("#p3-fit")!.remove();
+    sel.parentElement!.remove();
+    note.textContent = "No cases yet. Add a case in the Planner first.";
+    return;
+  }
+  // Prefer a 320/330 that has 120s on its lid, else the first case.
+  if (!p.cases.some((c) => c.id === selectedCase))
+    selectedCase = (p.cases.find((c) => c.lidSpots?.some(Boolean)) ?? p.cases[0]!).id;
+  for (const c of p.cases) sel.add(new Option(caseLabel(p, c), c.id, false, c.id === selectedCase));
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0xf4f5f3);
+  host.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+  sun.position.set(1, -1.5, 2);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(35, 1, 1, 10000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  const mats = makeMats();
+  let current: THREE.Group | null = null;
+  const draw = () => renderer.render(scene, camera);
+  controls.addEventListener("change", draw);
+
+  const fit = () => {
+    if (!current) return draw();
+    const sphere = new THREE.Box3().setFromObject(current).getBoundingSphere(new THREE.Sphere());
+    const dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05;
+    camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(0.6, -1.4, 1.1).normalize(), dist);
+    camera.near = dist / 100; camera.far = dist * 10;
+    camera.updateProjectionMatrix();
+    controls.target.copy(sphere.center);
+    controls.update();
+    draw();
+  };
+  const resize = () => {
+    const w = host.clientWidth || 1, h = host.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    draw();
+  };
+  const disposeGroup = (g: THREE.Object3D) => g.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose(); });
+
+  const build = () => {
+    if (current) { scene.remove(current); disposeGroup(current); }
+    const inst = p.cases.find((c) => c.id === selectedCase)!;
+    const { group, issues } = buildScene(p, inst, mats);
+    current = group;
+    scene.add(group);
+    const bins = inst.placements.length;
+    const on = (inst.lidSpots ?? []).filter(Boolean).length;
+    note.textContent = `${caseLabel(p, inst)}: ${bins} bin${bins === 1 ? "" : "s"}` +
+      (CASES[inst.kind].lidSpots ? `, ${on} T-BOXX 120 on the lid` + (on ? "" : " (set lid spots in the Planner)") : "") + "." +
+      (issues.length ? " " + issues.join(" ") : "");
+    root.dataset.meshes = String(group.children.length);
+    fit();
+  };
+  sel.onchange = () => { selectedCase = sel.value; build(); };
+  root.querySelector<HTMLButtonElement>("#p3-fit")!.onclick = fit;
+  const ro = new ResizeObserver(() => { resize(); });
+  ro.observe(host);
+  resize();
+  build();
+
+  // Clean up when the tab host is cleared.
+  const mo = new MutationObserver(() => {
+    if (root.isConnected) return;
+    mo.disconnect(); ro.disconnect(); controls.dispose();
+    if (current) disposeGroup(current);
+    mats.dispose(); renderer.dispose();
+  });
+  mo.observe(el, { childList: true });
+}

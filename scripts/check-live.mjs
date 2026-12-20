@@ -46,6 +46,12 @@ const bins = await p.locator("#grid g.bin").count();
 const checks = await p.textContent("#layout-issues");
 console.log("planner:", bins, "bins;", checks);
 if (bins !== 2 || !checks?.includes("No problems")) throw new Error("planner check failed");
+
+await p.click('button[data-tab="preview"]');
+const note = await p.locator("#p3-note").textContent({ timeout: 30000 });
+const canvas3d = await p.locator("#p3-view canvas").isVisible();
+console.log("3d:", note, "canvas", canvas3d);
+if (!note?.includes("2 bins") || !canvas3d) throw new Error("3d check failed");
 await b.close();
 if (bad) throw new Error(`${bad} About links failed`);
 console.log("live check ok");
