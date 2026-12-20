@@ -1,5 +1,6 @@
 // GU-01: the Guided shell, GU-02: step 1 Cases, GU-06: step 4 Export. Run with PW_PORT=4196 after npm run -s build.
 import { expect, test, type Page } from "@playwright/test";
+import { reloadFresh } from "./reload";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -166,7 +167,7 @@ test("a 120 chosen for a lid survives a reload", async ({ page }) => {
   await g.locator("fieldset.where").getByLabel("Left spot on 320 #1").check();
   await page.evaluate(() => (window as any).sortimo.store.flush());
   await page.goto("#guided");
-  await page.reload();
+  await reloadFresh(page);
   await expect(page.locator("#guided fieldset.where").getByLabel("Left spot on 320 #1")).toBeChecked();
 });
 
@@ -436,7 +437,7 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   await seedBins(page);
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases[0].placements.push({ binId: "b2", version: 1, x: 2, y: 0, rot: 0 }); }); s.store.flush(); });
   await page.goto("#guided/bins");
-  await page.reload();
+  await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
   await expect(g.locator(".bin-group h3")).toHaveText([/330 #1/, /320 #1/]);
   await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
@@ -467,7 +468,7 @@ test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, on
   await page.goto("#guided/cases");
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases = [{ id: "a", kind: "120", placements: [] }, { id: "b", kind: "320", placements: [] }]; }); s.store.flush(); });
   await page.goto("#guided/layout");
-  await page.reload();
+  await reloadFresh(page);
   const g = page.locator("#guided .step-layout");
   await expect(g.locator("#gl-title")).toHaveText("Fill the T-BOXX 120");
   await expect(g.locator("#gl-fill")).toHaveText("0 of 17.5 filled");
@@ -494,7 +495,7 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
     p.cases = [{ id: "a", kind: "120", placements: [{ binId: "h1", version: 1, x: 0, y: 0, rot: 180 }] }];
   }); s.store.flush(); });
   await page.goto("#guided/bins");
-  await page.reload();
+  await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
   await expect(g.locator(".ep-card")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
   await expect(g.locator(".ep-card svg.ep-mini")).toHaveCount(4);
@@ -526,7 +527,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
     p.cases = [{ id: "a", kind: "120", placements: [{ binId: "h1", version: 1, x: 0, y: 0, rot: 180 }] }];
   }); s.store.flush(); });
   await page.goto("#guided/layout");
-  await page.reload();
+  await reloadFresh(page);
   const g = page.locator("#guided .step-layout");
   await expect(g.locator("#gl-edit")).toBeHidden(); // nothing selected yet
   await g.locator("#grid g.bin").first().click();

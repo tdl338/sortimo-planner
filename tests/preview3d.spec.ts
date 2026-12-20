@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
 });
 
 test("3D tab: empty state, then a 320 with bins and a 120 on its lid", async ({ page }) => {
@@ -176,7 +177,7 @@ const loadSeed = async (page: import("@playwright/test").Page) => {
     localStorage.setItem("sortimo-planner/project", JSON.stringify(doc));
   }, seed);
   await page.goto("./#preview");
-  await page.reload(); // the store reads localStorage on load
+  await reloadFresh(page); // the store reads localStorage on load
   await expect(page.locator("#p3-view canvas")).toBeVisible();
 };
 
@@ -372,7 +373,7 @@ test("3D plan panel: a project with no bins says so and the Export button is off
     localStorage.setItem("sortimo-planner/project", JSON.stringify({ schemaVersion: 2, name: "Empty", settings: { bedX: 256, bedY: 256 }, library: [], cases: [{ id: "c1", kind: "320", placements: [] }] }));
   });
   await page.goto("./#preview");
-  await page.reload();
+  await reloadFresh(page);
   const panel = page.locator("#p3-plan");
   await expect(panel.locator("#p3-print-empty")).toBeVisible();
   await expect(panel.locator("#p3-export")).toBeDisabled();
