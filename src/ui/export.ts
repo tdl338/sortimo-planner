@@ -1,11 +1,12 @@
 // Export tab (E-01, E-02): renders the chosen bins through the shared
 // RenderClient queue with per-bin status, elapsed time and cancel, then
-// packs them as STL files in a zip or as one 3MF. The run lives at module
+// packs them as STL files in a zip or as one 3MF per case. The run lives at module
 // level so it keeps going when the person switches tabs.
 import type { JobStatus, RenderClient } from "../render/client.ts";
 import { toDefines } from "../model/bin.ts";
 import { sameSpec } from "../model/library.ts";
 import { store } from "../state.ts";
+import type { CaseInstance, Project } from "../model/project.ts";
 import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { binTint, TINTS } from "./bin-draw.ts";
@@ -17,6 +18,19 @@ import { safeName, uniqueNames, zip } from "../export/zip.ts";
 import { estimateMs, fmtApprox, remainingMs } from "../export/estimate.ts";
 
 const ENTRY = "sortimo_bin_v1.3.scad";
+
+/** The queue rows a case holds, with how many copies of each it has. */
+export function rowsOfCase(p: Project, c: CaseInstance, rows: Row[]): { row: Row; n: number }[] {
+  const out: { row: Row; n: number }[] = [];
+  for (const pl of c.placements) {
+    const spec = p.library.find((b) => b.id === pl.binId)?.versions.find((v) => v.n === pl.version)?.spec;
+    const row = rows.find((r) => r.item.key === `${pl.binId}@${pl.version}`) ?? (spec && rows.find((r) => sameSpec(r.item.spec, spec)));
+    if (!row) continue;
+    const hit = out.find((o) => o.row === row);
+    if (hit) hit.n++; else out.push({ row, n: 1 });
+  }
+  return out;
+}
 
 type RowStatus = "idle" | "queued" | "rendering" | "done" | "failed" | "cancelled";
 interface Row {
@@ -180,13 +194,30 @@ async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: stri
     blob = await zip(done.map((r, i) => ({ name: names[i]!, data: new Uint8Array(r.stl!) })));
     name = base + ".zip";
   } else {
+    // X-6 "One 3MF per case": each case's bins in their own 3MF, with that case's copies. Bins
+    // picked but not placed go in one more file. With a single group it is one .3mf as before;
+    // with more, the 3MFs come in one zip, since a click can only start one download.
     const { parseStl, threeMf } = await import("../export/threemf.ts");
-    blob = await threeMf(done.map((r) => ({
-      name: r.item.name,
-      mesh: parseStl(r.stl!),
-      copies: state.copies ? Math.max(1, r.item.placed) : 1,
-    })), store.project.name);
-    name = base + ".3mf";
+    const p = store.project;
+    const groups = p.cases.map((c) => ({ title: caseLabel(p, c), objs: rowsOfCase(p, c, done) })).filter((g) => g.objs.length);
+    const loose = done.filter((r) => !groups.some((g) => g.objs.some((o) => o.row === r)));
+    if (loose.length) groups.push({ title: "not placed", objs: loose.map((row) => ({ row, n: Math.max(1, row.item.placed) })) });
+    const mf = (objs: { row: Row; n: number }[], title: string) => threeMf(objs.map((o) => ({
+      name: o.row.item.name,
+      mesh: parseStl(o.row.stl!),
+      copies: state.copies ? o.n : 1,
+    })), title);
+    if (groups.length === 1) {
+      blob = await mf(groups[0]!.objs, p.name);
+      name = base + ".3mf";
+    } else {
+      const names = uniqueNames(groups.map((g) => `${safeName(p.name)}_${safeName(g.title)}.3mf`));
+      const files = await Promise.all(groups.map(async (g, i) => ({ name: names[i]!, data: new Uint8Array(await (await mf(g.objs, `${p.name} · ${g.title}`)).arrayBuffer()) })));
+      blob = await zip(files);
+      name = `${base}_3mf.zip`;
+      const parts = [`${groups.length} 3MF files (${groups.map((g) => g.title).join(", ")})`, `${done.length} bin${done.length > 1 ? "s" : ""}`, `${(blob.size / 1024).toFixed(0)} KB`];
+      return { blob, name, note: parts.join(", ") + "." };
+    }
   }
   const parts = [`${done.length} bin${done.length > 1 ? "s" : ""}`, `${(blob.size / 1024).toFixed(0)} KB`];
   const note = parts.join(", ") + "."

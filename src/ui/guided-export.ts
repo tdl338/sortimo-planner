@@ -4,29 +4,15 @@
 // the rows and the file packing are the Export tab's (export.ts): both views show one run.
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel } from "../model/layout.ts";
-import { sameSpec } from "../model/library.ts";
-import type { CaseInstance, Project } from "../model/project.ts";
 import { store } from "../state.ts";
 import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, labelCards, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
-import { exportQueue as q, type QueueRow } from "./export.ts";
+import { exportQueue as q, rowsOfCase, type QueueRow } from "./export.ts";
 import { fmtApprox } from "../export/estimate.ts";
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const FINISHED = new Set(["done", "failed", "cancelled"]);
 
-/** The queue rows a case holds, with how many copies of each it has. */
-export function rowsOfCase(p: Project, c: CaseInstance, rows: QueueRow[]): { row: QueueRow; n: number }[] {
-  const out: { row: QueueRow; n: number }[] = [];
-  for (const pl of c.placements) {
-    const spec = p.library.find((b) => b.id === pl.binId)?.versions.find((v) => v.n === pl.version)?.spec;
-    const row = rows.find((r) => r.item.key === `${pl.binId}@${pl.version}`) ?? (spec && rows.find((r) => sameSpec(r.item.spec, spec)));
-    if (!row) continue;
-    const hit = out.find((o) => o.row === row);
-    if (hit) hit.n++; else out.push({ row, n: 1 });
-  }
-  return out;
-}
 
 /** EX-01: what the bins of a case still cost to render. A bin shared with an earlier case counts there, once. */
 const caseMs = (items: { row: QueueRow }[]) => items.reduce((t, i) => t + q.rowMs(i.row), 0);

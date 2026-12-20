@@ -3,7 +3,7 @@
 // test puts it. Run with PW_PORT=4196 after `vite build`.
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 /** A 330 holding Big (2 x 2) and a 320 holding Small (1 x 1) and Wide (1 x 2): By case runs Big, Small, Wide; Small first runs Small, Wide, Big. */
 const seed = (page: Page) => page.evaluate(() => {
@@ -123,11 +123,22 @@ test("EX-05, EX-06: pause holds the next bin, the zip downloads during the run, 
   await expect(page.locator("#export-3mf-note")).toHaveText("ready");
   await expect(page.locator("#export-zip-note")).toHaveText("3 ready");
   await expect(page.locator("#export-pause")).toBeDisabled();
+  // X-6 "One 3MF per case": two cases, so a zip with one 3MF each, holding only that case's bins.
+  await expect(page.locator("#export-3mf")).toHaveText("One 3MF per case");
   const [m] = await Promise.all([page.waitForEvent("download"), page.click("#export-3mf")]);
-  expect(m.suggestedFilename()).toBe("Garage_kit_bins.3mf");
-  const model = execFileSync("unzip", ["-p", (await m.path())!, "3D/3dmodel.model"]).toString();
-  expect(model.match(/<object /g)?.length).toBe(3);
-  expect(readFileSync((await m.path())!).length).toBeGreaterThan(200);
+  expect(m.suggestedFilename()).toBe("Garage_kit_bins_3mf.zip");
+  const zipPath = (await m.path())!;
+  expect(execFileSync("unzip", ["-Z1", zipPath]).toString().trim().split("\n")).toEqual(["Garage_kit_330_1.3mf", "Garage_kit_320_1.3mf"]);
+  await expect(page.locator("#export-note")).toContainText("2 3MF files (330 #1, 320 #1)");
+  const objects = (file: string) => {
+    const tmp = `test-results/ex06-${file}`;
+    writeFileSync(tmp, execFileSync("unzip", ["-p", zipPath, file]));
+    const model = execFileSync("unzip", ["-p", tmp, "3D/3dmodel.model"]).toString();
+    return model.match(/<object /g)?.length;
+  };
+  expect(objects("Garage_kit_330_1.3mf")).toBe(1);
+  expect(objects("Garage_kit_320_1.3mf")).toBe(2);
+  expect(readFileSync(zipPath).length).toBeGreaterThan(200);
 });
 
 test("EX-06: the print bed summary has an Edit that opens the two fields", async ({ page }) => {

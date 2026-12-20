@@ -310,8 +310,9 @@ test("the queue runs by case, the zip is there mid-run, Pause holds the next bin
   await expect(g.locator("#gx-3mf-note")).toHaveText("ready");
 
   const [mf] = await Promise.all([page.waitForEvent("download"), g.locator("#gx-3mf").click()]);
-  expect(mf.suggestedFilename()).toBe("Garage_kit_bins.3mf");
-  expect(execFileSync("unzip", ["-Z1", (await mf.path())!]).toString()).toContain("3D/3dmodel.model");
+  // X-6: one 3MF per case, in one zip when there is more than one case.
+  expect(mf.suggestedFilename()).toBe("Garage_kit_bins_3mf.zip");
+  expect(execFileSync("unzip", ["-Z1", (await mf.path())!]).toString().trim().split("\n").every((n) => n.endsWith(".3mf"))).toBe(true);
 
   // The Export tab shows the same run.
   await page.locator('#mode-switch button[data-mode="free"]').click();

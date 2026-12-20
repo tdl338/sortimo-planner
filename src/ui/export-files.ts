@@ -1,5 +1,5 @@
 // EX-05, EX-06: the run controls (Pause / Resume, By case / Small first) and the Files panel (STL zip
-// any time, 3MF when all are done, print bed with Edit, magnets) that both views of the export queue
+// any time, 3MF per case when all are done, print bed with Edit, magnets) that both views of the export queue
 // draw: the guided Export step (GU-06, ids "gx-…") and the Export tab (ids "export-…"). The markup is
 // built here with an id prefix; each view keeps its own redraw and click handling. Nothing in here
 // imports the queue, so it stays free of a cycle with export.ts.
@@ -28,7 +28,7 @@ export function filesRowsHtml(p: string, todo: QueueRow[], f: RunFlags): string 
   const all = todo.length > 0 && ready === todo.length;
   return `
       <div class="file-row"><button type="button" class="primary" id="${p}-zip" ${ready ? "" : "disabled"}>STL per bin (.zip)</button><span class="muted" id="${p}-zip-note">${ready} ready</span></div>
-      <div class="file-row"><button type="button" class="primary" id="${p}-3mf" ${all ? "" : "disabled"}>All bins, one .3mf</button><span class="muted" id="${p}-3mf-note">${all ? "ready" : todo.length ? `unlocks when all are done · ${ready} of ${todo.length}` : "no bins"}</span></div>
+      <div class="file-row"><button type="button" class="primary" id="${p}-3mf" ${all ? "" : "disabled"}>One 3MF per case</button><span class="muted" id="${p}-3mf-note">${all ? "ready" : todo.length ? `unlocks when all are done · ${ready} of ${todo.length}` : "no bins"}</span></div>
       <label class="sub"><input type="checkbox" id="${p}-copies" ${f.copies ? "checked" : ""}> In the 3MF, one copy per placed bin</label>`;
 }
 
