@@ -52,9 +52,9 @@ test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", asy
   expect(a).toBeTruthy();
   expect(c).toBeTruthy();
 
-  // The lid is the real outer size, 358 x 444 mm.
-  expect(lid[3] - lid[0]).toBeCloseTo(358, 1);
-  expect(lid[4] - lid[1]).toBeCloseTo(444, 1);
+  // The lid is the real outer size, landscape: 444 wide x 358 deep (A15).
+  expect(lid[3] - lid[0]).toBeCloseTo(444, 1);
+  expect(lid[4] - lid[1]).toBeCloseTo(358, 1);
 
   const eps = 0.01;
   for (const s of [a, c]) {
@@ -63,10 +63,16 @@ test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", asy
     expect(s[1]).toBeGreaterThanOrEqual(lid[1] - eps);
     expect(s[4]).toBeLessThanOrEqual(lid[4] + eps);
     expect(s[2]).toBeGreaterThanOrEqual(lid[5] - eps); // stands on the lid, not in it
-    // Turned 90 degrees: the long side (the 5 cells) now runs along the lid's 358 side.
-    expect(s[3] - s[0]).toBeGreaterThan(s[4] - s[1]);
+    // Turned with the lid: the long side (the 5 cells) runs along the lid's 358 side (y).
+    expect(s[4] - s[1]).toBeGreaterThan(s[3] - s[0]);
   }
-  // One behind the other along the 444 side: their Y ranges do not overlap.
-  const [first, second] = a[1] < c[1] ? [a, c] : [c, a];
-  expect(first[4]).toBeLessThanOrEqual(second[1] + eps);
+  // Side by side along the 444 side: their X ranges do not overlap, spot 0 on the left.
+  expect(a[3]).toBeLessThanOrEqual(c[0] + eps);
+
+  // The handle is on the bottom (front) long edge: in front of the case wall, centered, and
+  // not at the back.
+  const handle = b["handle"]!;
+  expect(handle, "handle is in the scene").toBeTruthy();
+  expect(handle[4]).toBeLessThan(0);
+  expect((handle[0] + handle[3]) / 2).toBeCloseTo((lid[0] + lid[3]) / 2, 0);
 });
