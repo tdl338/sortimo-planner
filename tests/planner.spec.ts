@@ -32,6 +32,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   await page.mouse.up();
   p = await project(page);
   expect(p.cases[0]!.placements[1]).toMatchObject({ x: 1, y: 0 });
+  await expect(page.locator("#sel-place")).toHaveText("D\u2013F, 2\u20133"); // I-04: the plan's own labels (rows from the hinge)
   await expect(page.locator("#layout-issues")).toContainText("overlaps");
   await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
 

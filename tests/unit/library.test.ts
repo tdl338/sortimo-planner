@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN } from "../../src/model/bin.ts";
 import { newProject } from "../../src/model/project.ts";
-import { addBin, addVersion, copiesBehind, copyName, specChanges, latest, placementsBehind, placeText, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
+import { planPlace } from "../../src/model/cases.ts";
+import { addBin, addVersion, copiesBehind, copyName, specChanges, latest, placementsBehind, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
 
 test("versions auto-number with optional note (W-02)", () => {
   const p = newProject();
@@ -53,14 +54,18 @@ test("copiesBehind lists place and fit per copy; updatePlacements only moves cho
   const n = addVersion(p, "b1", { ...DEFAULT_BIN, footprintX: 2, height: "H95" });
   const c = copiesBehind(p, "b1", n);
   assert.deepEqual(c.map((x) => [x.key, x.place, x.fits, x.maxMm]), [
-    ["a:0", "row 4, cols 3\u20134", false, 63.5],
-    ["a:1", "rows 1\u20132, cols 1\u20132", false, 63.5],
-    ["b:0", "row 1, cols 1\u20132", true, 95.5],
+    ["a:0", "C, 3\u20134", false, 63.5],
+    ["a:1", "E\u2013F, 1\u20132", false, 63.5],
+    ["b:0", "F, 1\u20132", true, 95.5],
   ]);
   assert.equal(updatePlacements(p, "b1", n, new Set(["b:0"])), 1);
   assert.deepEqual(p.cases.map((x) => x.placements.map((q) => q.version)), [[1, 1], [n]]);
   assert.equal(copiesBehind(p, "b1", n).length, 2);
-  assert.equal(placeText({ x: 3, y: 3, w: 1, h: 1 }), "row 4, col 4");
+  // I-04: the plan's own labels; y counts from the handle, rows are named from the hinge.
+  assert.equal(planPlace("320", { x: 3, y: 3, w: 1, h: 1 }), "C, 4");
+  assert.equal(planPlace("120", { x: 0.5, y: 3, w: 2, h: 2 }), "A\u2013B, 1\u20132");
+  assert.equal(planPlace("120", { x: 0, y: 0, w: 1.5, h: 3 }), "C\u2013E, 1/2\u20131");
+  assert.equal(planPlace("320", { x: 0, y: 0, w: 8, h: 6 }), "A\u2013F, 1\u20138");
 });
 
 test("specChanges names what moved; copyName numbers separate bins (VR-01)", () => {

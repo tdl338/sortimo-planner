@@ -101,10 +101,10 @@ test("update dialog lists each copy by case with place and fit; only checked cop
   const copies = page.locator(".upd-copy");
   await expect(copies).toHaveCount(3);
   await expect(page.locator(".upd-case legend")).toHaveText(["320 #1 · T-BOXX 320", "330 #1 · T-BOXX 330"]);
-  await expect(copies.nth(0)).toContainText("row 4, cols 3\u20134");
+  await expect(copies.nth(0)).toContainText("C, 3\u20134");
   await expect(copies.nth(0).locator(".chip")).toHaveText("too tall here");
-  await expect(copies.nth(1)).toContainText("rows 2\u20133, col 6");
-  await expect(copies.nth(2)).toContainText("row 1, cols 1\u20132");
+  await expect(copies.nth(1)).toContainText("D\u2013E, 6");
+  await expect(copies.nth(2)).toContainText("F, 1\u20132");
   await expect(copies.nth(2).locator(".chip")).toHaveText("fits \u00b7 max 95.5");
 
   // Select none / all drive the count and the button.

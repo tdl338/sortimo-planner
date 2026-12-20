@@ -61,3 +61,25 @@ export function lidSpotCenters(kind: CaseKind = "320"): { cx: number; cy: number
   const lid = OUTER_MM[kind], small = OUTER_MM["120"];
   return [-1, 1].map((s) => ({ cx: (s * lid.x) / 4, cy: 0, sx: small.x, sy: small.y }));
 }
+
+/** Row names as the plan draws them: A is the hinge (back) row, at the top. */
+export const ROW_NAMES = "ABCDEF";
+/** Column names as the plan draws them: 1..8, and for the 120 "1/2" for its half column, then 1..3. */
+export function columnNames(kind: CaseKind): string[] {
+  const c = CASES[kind];
+  return Array.from({ length: Math.ceil(c.cellsX) }, (_, i) => (c.halfColumn === "left" ? (i === 0 ? "1/2" : String(i)) : String(i + 1)));
+}
+export const rowNames = (kind: CaseKind): string[] => Array.from({ length: CASES[kind].cellsY }, (_, i) => ROW_NAMES[i]!);
+
+/**
+ * I-04: "A\u2013B, 1\u20132": the plan's own row and column names a rect covers. The rect is in cells, x from
+ * the left (the 120's half column is x 0-0.5) and y from the handle; rows are named from the hinge.
+ */
+export function planPlace(kind: CaseKind, r: { x: number; y: number; w: number; h: number }): string {
+  const c = CASES[kind], half = c.halfColumn === "left", e = 1e-6;
+  const x0 = (i: number) => (half ? (i === 0 ? 0 : 0.5 + (i - 1)) : i), x1 = (i: number) => (half ? 0.5 + i : i + 1);
+  const cols = columnNames(kind).filter((_, i) => x1(i) > r.x + e && x0(i) < r.x + r.w - e);
+  const rows = rowNames(kind).filter((_, j) => c.cellsY - j > r.y + e && c.cellsY - 1 - j < r.y + r.h - e);
+  const span = (a: string[]) => (a.length === 0 ? "off the grid" : a.length === 1 ? a[0]! : `${a[0]}\u2013${a[a.length - 1]}`);
+  return `${span(rows)}, ${span(cols)}`;
+}

@@ -2,7 +2,7 @@
 // 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
-import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
+import { CASES, CELL_MM, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, moveStep, nearestLanding, overlaps, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
@@ -136,7 +136,7 @@ export function mountPlanner(host: HTMLElement) {
       const where = (n: number) => { const u = usedIn(n); return u.length === 0 ? "not placed" : [...new Set(u)].map((c) => `${u.filter((x) => x === c).length}× ${c}`).join(", "); };
       const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
       const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><b>v${v.n}</b> · ${esc(when(v.createdAt))}${v.note ? ` · ${esc(v.note)}` : ""} · ${heightMm(v.spec.height)} mm · ${esc(where(v.n))}</li>`).join("") : "";
-      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at (${pl.x}, ${pl.y}) · ${pl.rot}°${inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}` : ""}</p>
+      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at <span id="sel-place">${planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) })}</span> · ${pl.rot}°${inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}` : ""}</p>
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         <div class="row">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
         <button class="ghost" id="edit">Open v${pl.version} in Workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>

@@ -3,7 +3,8 @@
 // top-left, so a caller turns mm into screen px with one scale (px per mm). Fixed-pixel strokes and
 // text are divided by that scale. No DOM here: the functions return SVG markup strings, so they run
 // in the unit tests as well as in the browser. Neutral grays only, no product colors or artwork (A11).
-import { CELL_MM, CASES, HALF_STRIP_HAS_NODE_COLUMN, OUTER_MM, lidSpotCenters, nodeLines, type CaseKind } from "../model/cases.ts";
+import { CELL_MM, CASES, HALF_STRIP_HAS_NODE_COLUMN, OUTER_MM, columnNames, lidSpotCenters, nodeLines, rowNames, type CaseKind } from "../model/cases.ts";
+export { ROW_NAMES, columnNames, rowNames } from "../model/cases.ts";
 
 // --- Not measured: named so they are easy to change (spec "Not measured") -----------------------------
 /** Outer corner radius of the shell and the lid, mm. */
@@ -37,7 +38,6 @@ export const SHADOW_BAND_MM = 3;                      // inner shadow on the hin
 export const TICK_STEP_MM = CELL_MM / 2;              // wall ticks every half cell
 export const TICK_FULL_MM = 6, TICK_HALF_MM = 3.5, TICK_GAP_MM = 1.5;
 export const COORD_PX = 10;                           // coordinate text, screen px
-export const ROW_NAMES = "ABCDEF";
 
 /** Colors: neutral grays from the spec. */
 export const COL = {
@@ -76,12 +76,6 @@ export function latticeNodes(kind: CaseKind): { xs: number[]; ys: number[] } {
 }
 
 /** Column names left to right: "1".."8", or "1/2","1","2","3" on the 120. Row names top (hinge) to bottom. */
-export function columnNames(kind: CaseKind): string[] {
-  const c = CASES[kind];
-  const n = Math.ceil(c.cellsX);
-  return Array.from({ length: n }, (_, i) => (c.halfColumn === "left" ? (i === 0 ? "1/2" : String(i)) : String(i + 1)));
-}
-export const rowNames = (kind: CaseKind): string[] => Array.from({ length: CASES[kind].cellsY }, (_, i) => ROW_NAMES[i]!);
 
 const f = (n: number) => String(+n.toFixed(2));
 const rect = (x: number, y: number, w: number, h: number, attrs: string, rx = 0) =>

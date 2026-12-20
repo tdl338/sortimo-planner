@@ -1,7 +1,7 @@
 // Library bins with auto-numbered versions (W-01, W-02). Placements point at
 // one version; saving a new version never moves them unless asked to.
 import { EDGE_LABEL, heightMm, withDefaults, type BinSpec } from "./bin.ts";
-import { CASES, type CaseKind } from "./cases.ts";
+import { CASES, planPlace, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
 import type { LibraryBin, Project } from "./project.ts";
 
@@ -87,21 +87,11 @@ export interface BehindCopy {
   caseKind: CaseKind;
   /** Version the copy uses now. */
   version: number;
-  /** Where it sits: "rows 4–6, cols 3–4" (1-based cells it covers). */
+  /** Where it sits, in the plan's own labels: "A–B, 1–2" (I-04). */
   place: string;
   /** Height of v(n) against the case limit. */
   fits: boolean;
   maxMm: number;
-}
-
-/** "rows 4–6, cols 3–4": the cells a rect covers, 1-based; a half cell counts as the cell it enters. */
-export function placeText(r: { x: number; y: number; w: number; h: number }): string {
-  const span = (a: number, len: number) => {
-    const lo = Math.floor(a + 1e-6) + 1, hi = Math.ceil(a + len - 1e-6);
-    return lo >= hi ? `${lo}` : `${lo}\u2013${hi}`;
-  };
-  const rows = span(r.y, r.h), cols = span(r.x, r.w);
-  return `${/\u2013/.test(rows) ? "rows" : "row"} ${rows}, ${/\u2013/.test(cols) ? "cols" : "col"} ${cols}`;
 }
 
 /** Copies of binId still on a version other than n, with their place and whether v(n) fits the case's height limit. */
@@ -115,7 +105,7 @@ export function copiesBehind(p: Project, binId: string, n: number): BehindCopy[]
     const maxMm = CASES[c.kind].maxBinHeightMm;
     out.push({
       key: `${c.id}:${i}`, caseId: c.id, caseKind: c.kind, version: q.version,
-      place: placeText({ x: q.x, y: q.y, ...footprint(next ?? old!, q.rot) }),
+      place: planPlace(c.kind, { x: q.x, y: q.y, ...footprint(next ?? old!, q.rot) }),
       fits: !next || heightMm(next.height) <= maxMm + 1e-6, maxMm,
     });
   });
