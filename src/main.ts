@@ -2,6 +2,7 @@ import "./style.css";
 import { RenderClient } from "./render/client.ts";
 import { mountWorkshop } from "./ui/workshop.ts";
 import { mountPlaceholder } from "./ui/placeholder.ts";
+import { DEFAULT_BIN, toDefines } from "./model/bin.ts";
 
 const client = new RenderClient();
 
@@ -40,5 +41,5 @@ const poll = setInterval(() => {
   }
 }, 250);
 
-// Test hook (Playwright smoke test): render a BinSpec and get STL bytes back.
-(window as unknown as { sortimo: unknown }).sortimo = { client };
+// Test hook for the Playwright smoke test (tests/smoke.spec.ts).
+(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, DEFAULT_BIN };
