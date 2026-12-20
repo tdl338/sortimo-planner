@@ -38,6 +38,9 @@ const poll = setInterval(() => {
   if (client.generator) {
     engine.textContent = `Engine ready · generator ${client.generator.slice(0, 7)}`;
     clearInterval(poll);
+  } else if (client.setupError) {
+    engine.textContent = `Engine failed to load: ${client.setupError}`;
+    clearInterval(poll);
   }
 }, 250);
 

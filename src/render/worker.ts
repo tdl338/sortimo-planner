@@ -28,7 +28,10 @@ const setup = (async () => {
   return { manifest, factory, wasmBinary, files, fonts };
 })();
 
-setup.then((s) => post({ type: "ready", generator: s.manifest.generator.commit }));
+setup.then(
+  (s) => post({ type: "ready", generator: s.manifest.generator.commit }),
+  (e) => post({ type: "error", message: String(e) }),
+);
 
 self.onmessage = async ({ data }: MessageEvent<RenderRequest>) => {
   if (data.type !== "render") return;

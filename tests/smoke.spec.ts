@@ -32,6 +32,12 @@ test("workshop UI renders the default bin and offers a download", async ({ page 
   await expect(page.locator("#status")).toContainText("Done in");
 });
 
+test("a missing engine file shows a load error instead of hanging", async ({ page }) => {
+  await page.route("**/vendor/openscad/openscad.wasm", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.goto("#workshop");
+  await expect(page.locator("#engine")).toContainText("Engine failed to load", { timeout: 30_000 });
+});
+
 test("cancel stops a running render and the next one still works", async ({ page }) => {
   await page.goto("#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });

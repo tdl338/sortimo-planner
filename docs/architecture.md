@@ -154,7 +154,7 @@ column on the LEFT. Cell pitch 52 mm.
 
 | Input | Pin | How it gets into `public/` |
 |---|---|---|
-| Generator | `vendor/sortimo` submodule → tdl338/Sortimo branch `planner-generator` (fork; the features are not upstream). **Until it is pushed** (T15), `SORTIMO_GENERATOR_DIR` points the build at a local checkout. | `scripts/build-manifest.mjs` copies `sortimo_bin_v1.3.scad` + `lib/` |
+| Generator | `vendor/sortimo` submodule → tdl338/Sortimo (fork) branch `planner-generator`, pinned to `211fe91`. Fork, not RAMilewski upstream: the features are not upstream and upstream PRs are on hold (lead, 2026-12-19). `SORTIMO_GENERATOR_DIR` overrides it for local testing. | `scripts/build-manifest.mjs` copies `sortimo_bin_v1.3.scad` + `lib/` |
 | BOSL2 | `vendor/BOSL2` submodule, BelfrySCAD/BOSL2 pinned to a commit. The desktop library used for fit tests is BOSL 2.0.743. | Same script. Copies every `.scad` except tests/examples/tutorials. Not trimmed: the measured gain was small, and an untested code path could hit a dropped file. |
 | OpenSCAD WASM | `OpenSCAD-2025.03.25.wasm24456-WebAssembly-web.zip`, sha256 pinned in `scripts/fetch-openscad.mjs` | Downloaded and verified at build time. Not committed (9 MB). |
 | Font | Liberation Sans Regular, committed (350 KB) | Already in `public/fonts/` |
@@ -187,5 +187,6 @@ use is a later step.
 - The planner grid UI, the workshop + library + versions UI, the Three.js
   preview, the export queue UI + zip/3MF, save/share, and the Pages workflow:
   separate board tasks.
-- The submodule URL for the generator: fork vs upstream (asked the lead).
+- Decided: the generator submodule is the tdl338/Sortimo fork, not upstream (lead, 2026-12-19). Upstream PRs are on hold.
+- An About page with the OpenSCAD source link (GPL). Today only `COPYING` and `SOURCE.txt` ship next to the wasm.
 - Whether a newer WASM build (threads, newer manifold) is worth building ourselves.

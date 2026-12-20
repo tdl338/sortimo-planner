@@ -25,6 +25,7 @@ export class RenderClient {
   private nextId = 1;
   private listeners = new Set<Listener>();
   generator: string | null = null;
+  setupError: string | null = null;
 
   constructor() { this.spawn(); }
 
@@ -72,6 +73,7 @@ export class RenderClient {
 
   private onMessage(m: WorkerMessage) {
     if (m.type === "ready") { this.generator = m.generator; return; }
+    if (m.type === "error") { this.setupError = m.message; return; }
     const p = this.running;
     if (!p || p.job.id !== m.id) return;
     if (m.type === "log") { this.listeners.forEach((fn) => fn(m.id, "rendering", m.line)); return; }

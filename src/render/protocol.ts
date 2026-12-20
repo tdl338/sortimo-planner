@@ -7,5 +7,6 @@ export interface RenderRequest {
 }
 export type WorkerMessage =
   | { type: "ready"; generator: string }
+  | { type: "error"; message: string }
   | { type: "log"; id: number; line: string }
   | { type: "done"; id: number; ok: boolean; stl?: ArrayBuffer; ms: number; setupMs: number; exitCode: number | string; logs: string[] };
