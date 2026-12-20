@@ -49,9 +49,27 @@ test("workshop UI renders the default bin and offers a download", async ({ page,
   await expect(page.locator("#viewer canvas")).toBeVisible();
   await expect(page.locator("#details")).not.toHaveAttribute("open", "");
   await expect(page.locator("#log")).not.toContainText("Could not initialize localization");
-  // WebKit worker stacks are too small for the generator: renders fall back to
-  // the page thread there (T30); every other engine stays on the worker.
-  expect(await page.evaluate(() => (window as any).sortimo.client.onPage)).toBe(browserName === "webkit");
+  // Generator c500814 (T34) fits WebKit's small worker stack: every engine,
+  // WebKit too, renders in the worker. The page-thread fallback (T30) stays as a safety net.
+  void browserName;
+  expect(await page.evaluate(() => (window as any).sortimo.client.onPage)).toBe(false);
+});
+
+test("the heaviest bin renders in the worker, not on the page thread (T34)", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("#workshop");
+  await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
+  const r = await page.evaluate(async () => {
+    const { client, toDefines, DEFAULT_BIN } = (window as any).sortimo;
+    // 8x6 with every feature on: label slot, all four scoops, stacking lip, 8 x 6 zones, H95.
+    const spec = { ...DEFAULT_BIN, footprintX: 8, footprintY: 6, height: "H95", zonesX: "1,1,1,1,1,1,1,1", zonesY: "1,1,1,1,1,1",
+      labelText: "Huge", labelStyle: "slot", scoopFront: true, scoopBack: true, scoopLeft: true, scoopRight: true, stackingLip: true };
+    const res = await client.render("sortimo_bin_v1.3.scad", toDefines(spec)).result;
+    return { ok: res.ok, code: res.exitCode, bytes: res.stl?.byteLength ?? 0, onPage: client.onPage };
+  });
+  expect(r.ok, `exit ${r.code}`).toBe(true);
+  expect(r.bytes).toBeGreaterThan(1000);
+  expect(r.onPage).toBe(false);
 });
 
 test("a missing engine file shows a load error instead of hanging", async ({ page }) => {
