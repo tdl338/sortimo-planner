@@ -57,6 +57,13 @@ test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", asy
   expect(lid[4] - lid[1]).toBeCloseTo(358, 1);
 
   const eps = 0.01;
+  // The lid ends flush with the box edges, no overhang (A16).
+  const shell = b["shell"]!;
+  expect(shell, "case shell is in the scene").toBeTruthy();
+  for (const k of [0, 1, 3, 4]) expect(lid[k]).toBeCloseTo(shell[k]!, 1);
+  // Handle stands out in front of the box.
+  expect(b["handle"]![4]).toBeLessThanOrEqual(shell[1] + eps);
+
   for (const s of [a, c]) {
     expect(s[0]).toBeGreaterThanOrEqual(lid[0] - eps);
     expect(s[3]).toBeLessThanOrEqual(lid[3] + eps);

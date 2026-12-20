@@ -34,17 +34,21 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
     g.add(mesh);
     return mesh;
   };
-  box(W + 2 * WALL, D + 2 * WALL, FLOOR, -WALL, -WALL, -FLOOR, mats.shell);
-  box(WALL, D + 2 * WALL, H, -WALL, -WALL, 0, mats.shell);
-  box(WALL, D + 2 * WALL, H, W, -WALL, 0, mats.shell);
-  box(W, WALL, H, 0, -WALL, 0, mats.shell);
-  box(W, WALL, H, 0, D, 0, mats.shell);
+  // A case with a lid (320/330) is drawn at its real outer size, so the lid ends flush with the
+  // box edges (A16); the walls take up the difference between the grid and the outer size.
+  const o = c.lidSpots > 0 ? OUTER_MM[inst.kind] : null;
+  const wx = o ? (o.x - W) / 2 : WALL, wy = o ? (o.y - D) / 2 : WALL;
+  box(W + 2 * wx, D + 2 * wy, FLOOR, -wx, -wy, -FLOOR, mats.shell).name = "shell"; // floor = outer footprint
+  box(wx, D + 2 * wy, H, -wx, -wy, 0, mats.shell);
+  box(wx, D + 2 * wy, H, W, -wy, 0, mats.shell);
+  box(W, wy, H, 0, -wy, 0, mats.shell).name = "front-wall";
+  box(W, wy, H, 0, D, 0, mats.shell);
   if (c.handleEdge === "front") {
     // Carrying handle on the near (front) long wall: a bar on two posts, standing out from the wall.
     const hw = 2.5 * CELL_MM, hx = (W - hw) / 2, out = 14, hz = H * 0.55, hh = 16;
-    box(hw, out, hh, hx, -WALL - out, hz, mats.handle).name = "handle";
-    box(10, out, hh + 14, hx, -WALL - out, hz - 14, mats.handle);
-    box(10, out, hh + 14, hx + hw - 10, -WALL - out, hz - 14, mats.handle);
+    box(hw, out, hh, hx, -wy - out, hz, mats.handle).name = "handle";
+    box(10, out, hh + 14, hx, -wy - out, hz - 14, mats.handle);
+    box(10, out, hh + 14, hx + hw - 10, -wy - out, hz - 14, mats.handle);
   }
 
   const ids = p.library.map((b) => b.id);
@@ -128,7 +132,7 @@ export function mountPreview(el: HTMLElement) {
         <button id="p3-fit">Fit to view</button></div>
       <p class="muted hint" id="p3-note"></p>
       <div id="p3-view" class="viewer3d"></div>
-      <p class="muted hint">Drag to orbit, scroll to zoom. The lid is drawn at its real outer size (444 x 358 mm, landscape). The 320/330 handle is on the near long edge. Cases are simple boxes drawn to the grid, not to real outer sizes. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
+      <p class="muted hint">Drag to orbit, scroll to zoom. The 320/330 handle is on the near long edge. The 320/330 box and lid are drawn at the real outer size (444 x 358 mm), flush; the 120 is drawn to its grid. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
     </section>`;
   const sel = root.querySelector<HTMLSelectElement>("#p3-case")!;
   const note = root.querySelector<HTMLElement>("#p3-note")!;
@@ -201,7 +205,7 @@ export function mountPreview(el: HTMLElement) {
     // Bounding boxes of the lid, the 120s on it and the handle, [minX, minY, minZ, maxX, maxY, maxZ] in mm,
     // so tests can check the 120s sit inside the lid.
     const bounds: Record<string, number[]> = {};
-    for (const name of ["lid", "lid-0", "lid-1", "handle"]) {
+    for (const name of ["lid", "lid-0", "lid-1", "handle", "shell"]) {
       const o = group.getObjectByName(name);
       if (!o) continue;
       const b = new THREE.Box3().setFromObject(o);
