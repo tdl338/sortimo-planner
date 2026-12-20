@@ -3,7 +3,7 @@
 // top-left, so a caller turns mm into screen px with one scale (px per mm). Fixed-pixel strokes and
 // text are divided by that scale. No DOM here: the functions return SVG markup strings, so they run
 // in the unit tests as well as in the browser. Neutral grays only, no product colors or artwork (A11).
-import { CELL_MM, CASES, OUTER_MM, lidSpotCenters, type CaseKind } from "../model/cases.ts";
+import { CELL_MM, CASES, HALF_STRIP_HAS_NODE_COLUMN, OUTER_MM, lidSpotCenters, nodeLines, type CaseKind } from "../model/cases.ts";
 
 // --- Not measured: named so they are easy to change (spec "Not measured") -----------------------------
 /** Outer corner radius of the shell and the lid, mm. */
@@ -12,11 +12,8 @@ export const SHELL_RADIUS = 18;
 export const HANDLE_W = 180, HANDLE_H = 9;
 /** Grip line inside the handle, mm. */
 export const GRIP_W = 164, GRIP_H = 2;
-/**
- * The 120's node columns (assumed): none at x = 0 inside the half strip, so the first column is at the
- * half cell and the ribs run on from there to the left wall.
- */
-export const HALF_STRIP_HAS_NODE_COLUMN = false;
+/** The 120's node columns are assumed: see HALF_STRIP_HAS_NODE_COLUMN in model/cases.ts (one place). */
+export { HALF_STRIP_HAS_NODE_COLUMN } from "../model/cases.ts";
 /**
  * Grid origin: wall margins from the outer top-left to the first cell, mm. NOT measured: assumed equal
  * on both sides (the grid centered in the outline). Change a value here if a real case differs.
@@ -72,12 +69,10 @@ export const gridMm = (kind: CaseKind) => ({ gw: CASES[kind].cellsX * CELL_MM, g
 
 /** Node columns (x) and rows (y) of the floor lattice, mm from the grid origin. */
 export function latticeNodes(kind: CaseKind): { xs: number[]; ys: number[] } {
-  const { gw, gh } = gridMm(kind), half = CASES[kind].halfColumn === "left";
-  const xs: number[] = [], ys: number[] = [];
-  // 120: node columns at the cell boundaries 26, 78, 130, 182 (none at x = 0, assumed).
-  for (let x = half && !HALF_STRIP_HAS_NODE_COLUMN ? CELL_MM / 2 : 0; x <= gw + 0.01; x += CELL_MM) xs.push(x);
-  for (let y = 0; y <= gh + 0.01; y += CELL_MM) ys.push(y);
-  return { xs, ys };
+  // 120: node columns at 26, 78, 130, 182 (none at x = 0, assumed). Rows are counted from the
+  // front in the model and from the top (back) here.
+  const { gh } = gridMm(kind), n = nodeLines(kind);
+  return { xs: n.xs.map((x) => x * CELL_MM), ys: n.ys.map((y) => gh - y * CELL_MM).sort((a, b) => a - b) };
 }
 
 /** Column names left to right: "1".."8", or "1/2","1","2","3" on the 120. Row names top (hinge) to bottom. */

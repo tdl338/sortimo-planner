@@ -6,7 +6,7 @@
 // pixels are written as px / pxPerMm millimeters.
 import { heightMm, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
 import { CELL_MM } from "../model/cases.ts";
-import { rotatedEdge, type Rot } from "../model/layout.ts";
+import { halfStripSides, rotatedEdge, type Rot } from "../model/layout.ts";
 
 export interface MmRect { x: number; y: number; w: number; h: number }
 export interface BinDrawOpts {
@@ -109,12 +109,7 @@ export function landingRings(spec: Pick<BinSpec, "footprintX" | "footprintY">, r
 }
 
 /** Screen edges (back = hinge/top, front = handle/bottom) along which a 1.5 / 2.5 bin has its half strip. */
-export function halfStripSides(spec: Pick<BinSpec, "footprintX" | "footprintY">, rot: Rot): Edge[] {
-  const sides: Edge[] = [];
-  if (frac(spec.footprintX) > 0.01) sides.push(rotatedEdge("right", rot));
-  if (frac(spec.footprintY) > 0.01) sides.push(rotatedEdge("back", rot));
-  return sides;
-}
+export { halfStripSides };
 
 /** A base ring as an SVG rounded square outline centered on (cx, cy). */
 const ringEl = (cx: number, cy: number, color: string) => {

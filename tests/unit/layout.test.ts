@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
 import { newProject, type CaseInstance, type Project } from "../../src/model/project.ts";
-import { caseIssues, findFreeSpot, footprint, lidIssues } from "../../src/model/layout.ts";
+import { LANDING_RULE, caseIssues, findFreeSpot, footprint, freeSpotFor, landsOk, lidIssues, moveStep, type Rot } from "../../src/model/layout.ts";
+import type { CaseKind } from "../../src/model/cases.ts";
 
 function proj(bins: Record<string, Partial<BinSpec>>, cases: CaseInstance[]): Project {
   const p = newProject();
@@ -51,11 +52,46 @@ test("missing library version is blocked", () => {
   assert.match(caseIssues(proj({ a: {} }, [c]), c)[0]!.message, /v2 is not in the library/);
 });
 
-test("findFreeSpot fills front-left first and returns null when full", () => {
-  const c: CaseInstance = { id: "c", kind: "120", placements: [at("a", 0, 0)] };
-  const p = proj({ a: { footprintX: 3.5, footprintY: 4.5 } }, [c]);
-  assert.deepEqual(findFreeSpot(p.library, c, 1, 0.5), { x: 0, y: 4.5 });
-  assert.equal(findFreeSpot(p.library, c, 1, 1), null);
+test("findFreeSpot fills front-left first on valid landings and returns null when full", () => {
+  const c: CaseInstance = { id: "c", kind: "120", placements: [at("a", 0.5, 0)] };
+  const p = proj({ a: { footprintX: 3, footprintY: 4.5 } }, [c]);
+  assert.deepEqual(caseIssues(p, c), []);
+  // 1 x 0.5: as is it cannot land (its ring row would be at y 4.5); turned 90° it fills the half strip,
+  // its half on the left so its ring column sits on the first node column (PL-02).
+  assert.equal(findFreeSpot(p.library, c, { footprintX: 1, footprintY: 0.5 }, 0), null);
+  assert.deepEqual(findFreeSpot(p.library, c, { footprintX: 1, footprintY: 0.5 }, 180), { x: 0.5, y: 4.5 });
+  assert.deepEqual(freeSpotFor(p.library, c, { footprintX: 1, footprintY: 0.5 }), { x: 0, y: 0, rot: 90 });
+  assert.equal(freeSpotFor(p.library, c, { footprintX: 1, footprintY: 1 }), null);
+});
+
+test("PL-01 landing rule: one table, both rule values", () => {
+  const one = { footprintX: 1, footprintY: 1 }, wide = { footprintX: 1.5, footprintY: 2 }, deep = { footprintX: 1, footprintY: 2.5 };
+  type Row = [CaseKind, typeof one, Rot, number, number, boolean];
+  const rows: Row[] = [
+    ["320", one, 0, 0, 0, true], ["320", one, 0, 0.5, 0, false], ["320", one, 0, 0, 0.5, false], ["320", one, 90, 3, 2, true],
+    // 1.5 x 2: half strip on the right at 0°, on the left at 180°; 90° makes it 2 x 1.5 with the strip at the back.
+    ["320", wide, 0, 2, 0, true], ["320", wide, 0, 2.5, 0, false], ["320", wide, 180, 2.5, 0, true], ["320", wide, 180, 2, 0, false],
+    ["320", wide, 90, 0, 0, true], ["320", wide, 270, 0, 0.5, true], ["320", wide, 270, 0, 0, false],
+    ["320", deep, 0, 0, 0, true], ["320", deep, 180, 0, 0.5, true], ["320", deep, 180, 0, 0, false],
+    // 120: node columns at 0.5, 1.5, 2.5, 3.5 (none at 0, assumed).
+    ["120", one, 0, 0.5, 0, true], ["120", one, 0, 0, 0, false], ["120", one, 0, 1, 0, false], ["120", one, 0, 2.5, 4, true],
+    ["120", wide, 180, 0, 0, true], ["120", wide, 0, 0, 0, false], ["120", wide, 0, 0.5, 0, true], ["120", wide, 0, 1.5, 0, true], ["120", wide, 0, 2, 0, false],
+  ];
+  for (const [kind, spec, rot, x, y, ok] of rows) {
+    assert.equal(landsOk(kind, spec, rot, x, y, "nodes"), ok, `${kind} ${spec.footprintX}x${spec.footprintY} rot ${rot} at ${x},${y}`);
+    assert.equal(landsOk(kind, spec, rot, x, y, "half-cell"), true);
+  }
+  assert.equal(landsOk("320", one, 0, 0.25, 0, "half-cell"), false);
+  assert.equal(LANDING_RULE, "nodes");
+  assert.equal(moveStep("nodes"), 1);
+  assert.equal(moveStep("half-cell"), 0.5);
+});
+
+test("PL-01: an old layout off the nodes is named in the checks", () => {
+  const c: CaseInstance = { id: "c", kind: "320", placements: [at("a", 0.5, 0)] };
+  const issues = caseIssues(proj({ a: {} }, [c]), c);
+  assert.equal(issues.length, 1);
+  assert.match(issues[0]!.message, /off the floor nodes/);
 });
 
 test("lid spots: only 120s, each on one spot, none on a 120 (P-01, P-02)", () => {

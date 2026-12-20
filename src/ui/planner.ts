@@ -3,7 +3,7 @@
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, inside, overlaps, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, freeSpotFor, inside, landsOk, moveStep, nearestLanding, overlaps, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
@@ -235,7 +235,14 @@ export function mountPlanner(host: HTMLElement) {
   const withCase = (fn: (c: CaseInstance, p: Project) => void) => store.update((p) => { const c = current(p); if (c) fn(c, p); });
 
   function rotate() {
-    withCase((c) => { const pl = c.placements[selected!]; if (pl) pl.rot = (((pl.rot + 90) % 360) as Rot); });
+    withCase((c, p) => {
+      const pl = c.placements[selected!], s = pl && specOf(p.library, pl);
+      if (!pl || !s) return;
+      pl.rot = (((pl.rot + 90) % 360) as Rot);
+      // PL-01: a turn can take the rings off the nodes (or out of the case); land on the nearest valid spot.
+      const r = rectOf(p.library, pl)!;
+      if (!landsOk(c.kind, s, pl.rot, pl.x, pl.y) || !inside(r, c.kind)) { const n = nearestLanding(c.kind, s, pl.rot, pl.x, pl.y); if (n) Object.assign(pl, n); }
+    });
   }
   function remove() {
     withCase((c) => { c.placements.splice(selected!, 1); selected = null; });
@@ -243,8 +250,8 @@ export function mountPlanner(host: HTMLElement) {
   function duplicate() {
     withCase((c, p) => {
       const pl = c.placements[selected!];
-      const r = pl && rectOf(p.library, pl);
-      const spot = r && findFreeSpot(p.library, c, r.w, r.h);
+      const s = pl && specOf(p.library, pl);
+      const spot = s && findFreeSpot(p.library, c, s, pl.rot);
       if (pl && spot) { c.placements.push({ ...pl, ...spot }); selected = c.placements.length - 1; }
       else setNote("No free spot for a copy in this case.");
     });
@@ -254,11 +261,8 @@ export function mountPlanner(host: HTMLElement) {
     withCase((c, p) => {
       const b = p.library.find((x) => x.id === binId)!;
       const v = b.versions[b.versions.length - 1]!;
-      for (const rot of [0, 90] as Rot[]) {
-        const f = footprint(v.spec, rot);
-        const spot = findFreeSpot(p.library, c, f.w, f.h);
-        if (spot) { c.placements.push({ binId, version: v.n, rot, ...spot }); selected = c.placements.length - 1; return; }
-      }
+      const spot = freeSpotFor(p.library, c, v.spec);
+      if (spot) { c.placements.push({ binId, version: v.n, ...spot }); selected = c.placements.length - 1; return; }
       setNote(`${b.name} does not fit in the free space of this case.`);
     });
   }
@@ -327,7 +331,7 @@ export function mountPlanner(host: HTMLElement) {
 
   // --- PL-05: drag a size or a library card onto the case ----------------------
   let dropSrc: { size?: [number, number]; bin?: string } | null = null;
-  let dropAt: { x: number; y: number; valid: boolean } | null = null;
+  let dropAt: { x: number; y: number; rot: Rot; valid: boolean } | null = null;
   host.addEventListener("dragstart", (ev) => {
     const t = ev.target as HTMLElement;
     const size = t.closest<HTMLElement>("[data-size]"), card = t.closest<HTMLElement>("li.lib-card[data-bin]");
@@ -344,36 +348,43 @@ export function mountPlanner(host: HTMLElement) {
     return b ? b.versions[b.versions.length - 1]!.spec : null;
   };
   function clearDrop() { dropAt = null; svg.querySelector("#drop-ghost")?.remove(); }
-  /** The spot under the pointer, or the nearest free one within 1.5 cells; blocked (red) otherwise. */
-  function dropSpot(ev: DragEvent, w: number, h: number) {
+  /**
+   * The spot under the pointer, or the nearest free valid landing within 1.5 cells (PL-01), trying the bin
+   * as it is and turned 180° (which moves a half strip across: PL-02 in the 120), then 90°/270°.
+   * Blocked (red) otherwise.
+   */
+  function dropSpot(ev: DragEvent, spec: { footprintX: number; footprintY: number }) {
     const p = store.project, inst = current(p)!, c = CASES[inst.kind], at = toCells(ev as unknown as PointerEvent);
-    const hx = snapHalf(at.x - w / 2), hy = snapHalf(at.y - h / 2);
     const taken = inst.placements.map((pl) => rectOf(p.library, pl)).filter((r): r is NonNullable<typeof r> => !!r);
-    const ok = (x: number, y: number) => { const r = { x, y, w, h }; return inside(r, inst.kind) && !taken.some((t) => overlaps(r, t)); };
-    if (ok(hx, hy)) return { x: hx, y: hy, valid: true };
-    let best: { x: number; y: number; d: number } | null = null;
-    for (let y = 0; y + h <= c.cellsY + 1e-6; y += 0.5)
-      for (let x = 0; x + w <= c.cellsX + 1e-6; x += 0.5) {
-        const d = Math.hypot(x - hx, y - hy);
-        if (d <= 1.5 && (!best || d < best.d) && ok(x, y)) best = { x, y, d };
-      }
-    if (best) return { x: best.x, y: best.y, valid: true };
-    return { x: Math.min(Math.max(hx, 0), c.cellsX - w), y: Math.min(Math.max(hy, 0), c.cellsY - h), valid: false };
+    let best: { x: number; y: number; rot: Rot; d: number } | null = null;
+    for (const rot of [0, 180, 90, 270] as Rot[]) {
+      const { w, h } = footprint(spec, rot), hx = at.x - w / 2, hy = at.y - h / 2;
+      for (let y = 0; y + h <= c.cellsY + 1e-6; y += 0.5)
+        for (let x = 0; x + w <= c.cellsX + 1e-6; x += 0.5) {
+          const d = Math.hypot(x - hx, y - hy) + (rot % 180 ? 0.3 : rot ? 0.05 : 0); // prefer the bin as dragged
+          if (d > 1.5 || (best && d >= best.d)) continue;
+          const r = { x, y, w, h };
+          if (landsOk(inst.kind, spec, rot, x, y) && !taken.some((t) => overlaps(r, t))) best = { x, y, rot, d };
+        }
+    }
+    if (best) return { x: best.x, y: best.y, rot: best.rot, valid: true };
+    const { w, h } = footprint(spec, 0);
+    return { x: Math.min(Math.max(snapHalf(at.x - w / 2), 0), c.cellsX - w), y: Math.min(Math.max(snapHalf(at.y - h / 2), 0), c.cellsY - h), rot: 0 as Rot, valid: false };
   }
   svg.addEventListener("dragover", (ev) => {
     const spec = dropSpec(), inst = current(store.project);
     if (!spec || !inst) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
-    const f = footprint(spec, 0), sp = dropSpot(ev, f.w, f.h);
-    if (dropAt && dropAt.x === sp.x && dropAt.y === sp.y && dropAt.valid === sp.valid) return;
+    const sp = dropSpot(ev, spec), f = footprint(spec, sp.rot);
+    if (dropAt && dropAt.x === sp.x && dropAt.y === sp.y && dropAt.rot === sp.rot && dropAt.valid === sp.valid) return;
     dropAt = sp;
     const c = CASES[inst.kind], S = CELL_MM, rect = { x: sp.x * S, y: (c.cellsY - sp.y - f.h) * S, w: f.w * S, h: f.h * S };
     const o = outlineOf(rect), ppm = drawnPpm;
     const label = sp.valid ? "Fits · drop here" : "No room here";
     const tag = `<text x="${o.x + o.w / 2}" y="${o.y + o.h / 2}" font-size="${12 / ppm}" font-weight="600" fill="${sp.valid ? "#15803D" : "#B91C1C"}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
     svg.querySelector("#drop-ghost")?.remove();
-    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}">${ghostSvg(spec, rect, 0, sp.valid, ppm)}${tag}</g>`);
+    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm)}${tag}</g>`);
   });
   svg.addEventListener("dragleave", (ev) => { if (!svg.contains(ev.relatedTarget as Node)) clearDrop(); });
   svg.addEventListener("drop", (ev) => {
@@ -387,7 +398,7 @@ export function mountPlanner(host: HTMLElement) {
     withCase((c, p) => {
       const b = p.library.find((x) => x.id === binId);
       if (!b) return;
-      c.placements.push({ binId, version: b.versions[b.versions.length - 1]!.n, rot: 0, x: at.x, y: at.y });
+      c.placements.push({ binId, version: b.versions[b.versions.length - 1]!.n, rot: at.rot, x: at.x, y: at.y });
       selected = c.placements.length - 1;
     });
   });
@@ -422,9 +433,10 @@ export function mountPlanner(host: HTMLElement) {
     if (!pl || (pl.x === nx && pl.y === ny)) return;
     drag.moved = true;
     withCase((c, p) => {
-      const q = c.placements[drag!.i]!, r = rectOf(p.library, q)!, k = CASES[c.kind];
-      q.x = Math.min(Math.max(0, nx), k.cellsX - r.w);
-      q.y = Math.min(Math.max(0, ny), k.cellsY - r.h);
+      const q = c.placements[drag!.i]!, s = specOf(p.library, q);
+      // PL-01: snap to the nearest landing on the floor nodes.
+      const n = s && nearestLanding(c.kind, s, q.rot, nx, ny);
+      if (n) { q.x = n.x; q.y = n.y; }
     });
   });
   const end = () => { const was = drag?.moved; drag = null; if (was) render(); };
@@ -433,11 +445,19 @@ export function mountPlanner(host: HTMLElement) {
 
   svg.addEventListener("keydown", (ev) => {
     if (selected === null) return;
-    const step: Record<string, [number, number]> = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, 0.5], ArrowDown: [0, -0.5] };
+    const k = moveStep(); // PL-01: one node pitch
+    const step: Record<string, [number, number]> = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, k], ArrowDown: [0, -k] };
     if (step[ev.key]) {
       ev.preventDefault();
       const [dx, dy] = step[ev.key]!;
-      withCase((c) => { const pl: Placement | undefined = c.placements[selected!]; if (pl) { pl.x += dx; pl.y += dy; } });
+      withCase((c, p) => {
+        const pl: Placement | undefined = c.placements[selected!], s = pl && specOf(p.library, pl);
+        if (!pl || !s) return;
+        const x = pl.x + dx, y = pl.y + dy, f = footprint(s, pl.rot);
+        // Refused at a wall or off the nodes; an old off-node bin may step back onto them.
+        if (inside({ x, y, ...f }, c.kind) && landsOk(c.kind, s, pl.rot, x, y)) { pl.x = x; pl.y = y; }
+        else { const n = nearestLanding(c.kind, s, pl.rot, x, y); if (n && !landsOk(c.kind, s, pl.rot, pl.x, pl.y)) Object.assign(pl, n); }
+      });
     } else if (ev.key === "r" || ev.key === "R") rotate();
     else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); remove(); }
   });

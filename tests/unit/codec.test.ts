@@ -86,8 +86,9 @@ test("schema 1 project is turned 90 degrees into the landscape 320/330 (A15)", (
     [4, 2, 90],   // 2 x 1 at (2,3) -> 1 x 2 at (8 - 3 - 1, 2)
     [0, 0, 180],  // 1 x 2 at (0,6) -> 2 x 1 at (8 - 6 - 2, 0)
   ]);
-  // Every bin is still inside the case and nothing overlaps: the layout is just turned.
-  assert.deepEqual(projectIssues(p), []);
+  // Every bin is still inside the case and nothing overlaps: the layout is just turned. The old 120's
+  // 1 x 1 at x 0 is the one problem left, named by the landing rule (PL-01: no node column at x 0).
+  assert.deepEqual(projectIssues(p).map((i) => [i.caseId, i.message]), [["c1", "Small is off the floor nodes: its base rings would not sit on the grid."]]);
   // Bins keep their meaning: the same footprint, turned; the label edge turns with the bin.
   assert.deepEqual(rectOf(p.library, c.placements[2]!), { x: 4, y: 2, w: 1, h: 2 });
   // 330 with a rot 180 bin: (3,4) 3x4 -> (8 - 4 - 4, 3) = (0,3) as 4 x 3, rot 270.

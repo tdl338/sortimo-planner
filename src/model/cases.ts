@@ -18,6 +18,21 @@ export interface CaseDef {
   handleEdge?: "front";
 }
 
+/**
+ * The 120's node columns (assumed, PL-01): none at x = 0 inside the half strip, so the first column is at
+ * the half cell. The drawn lattice (case-draw.ts) and the landing rule (layout.ts) both read this.
+ */
+export const HALF_STRIP_HAS_NODE_COLUMN = false;
+
+/** Floor node columns (x) and rows (y), in cells from the grid's front-left corner. */
+export function nodeLines(kind: CaseKind): { xs: number[]; ys: number[] } {
+  const c = CASES[kind], xs: number[] = [], ys: number[] = [];
+  if (c.halfColumn === "left" && HALF_STRIP_HAS_NODE_COLUMN) xs.push(0);
+  for (let x = c.halfColumn === "left" ? 0.5 : 0; x <= c.cellsX + 1e-6; x += 1) xs.push(x);
+  for (let y = 0; y <= c.cellsY + 1e-6; y += 1) ys.push(y);
+  return { xs, ys };
+}
+
 export const CASES: Record<CaseKind, CaseDef> = {
   "320": { kind: "320", name: "T-BOXX 320", cellsX: 8, cellsY: 6, maxBinHeightMm: 63.5, lidSpots: 2, handleEdge: "front" },
   "330": { kind: "330", name: "T-BOXX 330", cellsX: 8, cellsY: 6, maxBinHeightMm: 95.5, lidSpots: 2, handleEdge: "front" },

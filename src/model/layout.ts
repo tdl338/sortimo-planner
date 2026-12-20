@@ -4,7 +4,7 @@
 // left (D-04), which is just the first 1.5 cells of x, so no special case is
 // needed beyond the 0.5 grid.
 import { checkBin, heightMm, type BinSpec, type Edge } from "./bin.ts";
-import { CASES } from "./cases.ts";
+import { CASES, nodeLines, type CaseKind } from "./cases.ts";
 import type { CaseInstance, LibraryBin, Placement, Project } from "./project.ts";
 
 export type Rot = Placement["rot"];
@@ -24,6 +24,53 @@ export function footprint(spec: Pick<BinSpec, "footprintX" | "footprintY">, rot:
   return rot === 90 || rot === 270 ? { w: spec.footprintY, h: spec.footprintX } : { w: spec.footprintX, h: spec.footprintY };
 }
 
+// --- PL-01 landing rule (Q39 is open: this is its default) --------------------------
+/**
+ * Where a bin may sit. "nodes": its base rings land on floor nodes, so the full-cell part sits on whole
+ * node lines and a 1.5/2.5 bin's half strip lies past them (PL-01). "half-cell": anywhere on the 0.5 grid.
+ * Switching the whole app is this one line.
+ */
+export type LandingRule = "nodes" | "half-cell";
+export const LANDING_RULE: LandingRule = "nodes";
+/** Arrow-key step, cells: one node pitch under "nodes". */
+export const moveStep = (rule: LandingRule = LANDING_RULE) => (rule === "nodes" ? 1 : 0.5);
+
+const frac = (v: number) => v - Math.floor(v + 1e-6);
+type Foot = Pick<BinSpec, "footprintX" | "footprintY">;
+
+/** Edges (as placed, after rot) that carry a 1.5/2.5 bin's half strip. Unrotated it is on the right and the back. */
+export function halfStripSides(spec: Foot, rot: Rot): Edge[] {
+  const sides: Edge[] = [];
+  if (frac(spec.footprintX) > 0.01) sides.push(rotatedEdge("right", rot));
+  if (frac(spec.footprintY) > 0.01) sides.push(rotatedEdge("back", rot));
+  return sides;
+}
+
+/** True when a bin of this spec, turned rot, may sit with its front-left corner at (x, y). Ignores walls and other bins. */
+export function landsOk(kind: CaseKind, spec: Foot, rot: Rot, x: number, y: number, rule: LandingRule = LANDING_RULE): boolean {
+  if (!onHalfGrid(x) || !onHalfGrid(y)) return false;
+  if (rule === "half-cell") return true;
+  const { w, h } = footprint(spec, rot), sides = halfStripSides(spec, rot), n = nodeLines(kind);
+  const x0 = x + (sides.includes("left") ? frac(w) : 0), y0 = y + (sides.includes("front") ? frac(h) : 0);
+  const on = (v: number, lines: number[]) => lines.some((l) => Math.abs(l - v) < 1e-6);
+  // Every ring line of the full-cell part: x0, x0 + 1, ... and y0, y0 + 1, ...
+  for (let i = 0; i <= Math.floor(w + 1e-6); i++) if (!on(x0 + i, n.xs)) return false;
+  for (let j = 0; j <= Math.floor(h + 1e-6); j++) if (!on(y0 + j, n.ys)) return false;
+  return true;
+}
+
+/** The valid landing nearest (x, y) inside the case, or null. Other bins are not considered (drag shows overlaps). */
+export function nearestLanding(kind: CaseKind, spec: Foot, rot: Rot, x: number, y: number): { x: number; y: number } | null {
+  const c = CASES[kind], { w, h } = footprint(spec, rot);
+  let best: { x: number; y: number; d: number } | null = null;
+  for (let yy = 0; yy + h <= c.cellsY + EPS; yy += 0.5)
+    for (let xx = 0; xx + w <= c.cellsX + EPS; xx += 0.5) {
+      const d = Math.hypot(xx - x, yy - y);
+      if ((!best || d < best.d - EPS) && landsOk(kind, spec, rot, xx, yy)) best = { x: xx, y: yy, d };
+    }
+  return best && { x: best.x, y: best.y };
+}
+
 export function specOf(lib: LibraryBin[], p: Pick<Placement, "binId" | "version">): BinSpec | undefined {
   return lib.find((b) => b.id === p.binId)?.versions.find((v) => v.n === p.version)?.spec;
 }
@@ -41,24 +88,23 @@ export function inside(r: Rect, kind: CaseInstance["kind"]): boolean {
   return r.x >= -EPS && r.y >= -EPS && r.x + r.w <= c.cellsX + EPS && r.y + r.h <= c.cellsY + EPS;
 }
 
-/** A free spot for this spec in the case, trying 0° then 90°. */
-export function freeSpotFor(lib: LibraryBin[], inst: CaseInstance, spec: BinSpec): { x: number; y: number; rot: Rot } | null {
-  for (const rot of [0, 90] as Rot[]) {
-    const f = footprint(spec, rot);
-    const spot = findFreeSpot(lib, inst, f.w, f.h);
+/** A free spot for this spec in the case, trying 0°, 90°, 180° and 270° (180° moves a half strip across). */
+export function freeSpotFor(lib: LibraryBin[], inst: CaseInstance, spec: Foot): { x: number; y: number; rot: Rot } | null {
+  for (const rot of [0, 90, 180, 270] as Rot[]) {
+    const spot = findFreeSpot(lib, inst, spec, rot);
     if (spot) return { ...spot, rot };
   }
   return null;
 }
 
-/** First free spot for a w x h rect, scanning front-left to back-right in 0.5 steps. */
-export function findFreeSpot(lib: LibraryBin[], inst: CaseInstance, w: number, h: number, skip = -1): { x: number; y: number } | null {
-  const c = CASES[inst.kind];
+/** First free valid landing for spec turned rot, scanning front-left to back-right in 0.5 steps. */
+export function findFreeSpot(lib: LibraryBin[], inst: CaseInstance, spec: Foot, rot: Rot, skip = -1): { x: number; y: number } | null {
+  const c = CASES[inst.kind], { w, h } = footprint(spec, rot);
   const taken = inst.placements.flatMap((p, i) => (i === skip ? [] : [rectOf(lib, p)].filter((r): r is Rect => !!r)));
   for (let y = 0; y + h <= c.cellsY + EPS; y += 0.5)
     for (let x = 0; x + w <= c.cellsX + EPS; x += 0.5) {
       const r = { x, y, w, h };
-      if (!taken.some((t) => overlaps(r, t))) return { x, y };
+      if (landsOk(inst.kind, spec, rot, x, y) && !taken.some((t) => overlaps(r, t))) return { x, y };
     }
   return null;
 }
@@ -75,6 +121,8 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
     if (!s) return out.push({ level: "block", message: `${name} v${p.version} is not in the library.`, ...at });
     const r = rects[i]!;
     if (!onHalfGrid(p.x) || !onHalfGrid(p.y)) out.push({ level: "block", message: `${name} is not on the half-cell grid.`, ...at });
+    else if (!landsOk(inst.kind, s, p.rot, p.x, p.y))
+      out.push({ level: "block", message: `${name} is off the floor nodes: its base rings would not sit on the grid.`, ...at });
     if (!inside(r, inst.kind)) out.push({ level: "block", message: `${name} (${r.w} x ${r.h}) sticks out of the ${CASES[inst.kind].name}.`, ...at });
     for (let j = 0; j < i; j++) {
       const o = rects[j];
