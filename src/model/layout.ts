@@ -75,7 +75,8 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
     }
     const max = CASES[inst.kind].maxBinHeightMm;
     if (heightMm(s.height) > max + EPS)
-      out.push({ level: "warn", message: `${name} is ${heightMm(s.height)} mm tall; the ${CASES[inst.kind].name} takes ${max} mm.`, ...at });
+      out.push({ level: "warn", message: `${name} is ${heightMm(s.height)} mm tall; the ${CASES[inst.kind].name} takes ${max} mm.`, ...at });    const bed = checkBin(s, project.settings).find((x) => x.code === "bed");
+    if (bed) out.push({ level: "warn", message: `${name}: ${bed.message}`, ...at });
   });
   return out;
 }

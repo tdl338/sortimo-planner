@@ -113,3 +113,9 @@ form.card-form { margin-top:12px; }
 form.card-form .card-actions { grid-column:1/-1; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .actions progress { width:120px; }
 form.bin [hidden] { display:none; }
+
+/* Print bed field + workshop size line (WS-08/09) */
+.bed-field input { width: 5.5em; }
+.size-line { margin: 0 0 .5rem; }
+.size-line.warn #size-mm, .bed-warn { color: var(--warn, #b45309); }
+.bed-warn { font-size: .85em; }

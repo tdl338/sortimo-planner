@@ -6,6 +6,7 @@ import type { JobStatus, RenderClient } from "../render/client.ts";
 import { toDefines } from "../model/bin.ts";
 import { sameSpec } from "../model/library.ts";
 import { store } from "../state.ts";
+import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { cacheKey, exportItems, type ExportItem } from "../export/items.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
@@ -188,13 +189,14 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
     root.innerHTML = `
       <h2>Export</h2>
       ${state.rows.length ? `
+      <p class="bed-line">${bedFieldHtml("export-bed")}</p>
       <p class="muted">Renders each bin once, in your browser, one at a time. A big bin can take about a minute.</p>
       <table class="export-table">
         <tr><th></th><th>Bin</th><th>Size</th><th>Placed</th><th>Status</th><th></th></tr>
         ${state.rows.map((r) => `
         <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
           <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || busy ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
-          <td>${esc(r.item.name)}</td>
+          <td>${esc(r.item.name)}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
           <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
           <td>${r.item.placed || "not placed"}</td>
           <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>
@@ -222,6 +224,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
       ` : `<p class="muted" id="export-empty">No bins yet. Make bins in the Bin workshop or the Planner first.</p>`}`;
   };
 
+  wireBedField(root);
   root.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.dataset.pick) {

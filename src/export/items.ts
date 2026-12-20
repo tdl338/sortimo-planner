@@ -13,6 +13,7 @@ export interface ExportItem {
   spec: BinSpec;
   placed: number;         // copies placed across all cases
   blocked: string | null; // a checkBin block message, or null
+  bedWarn: string | null; // does not fit the project's print bed (G-06)
 }
 
 export function exportItems(p: Project): ExportItem[] {
@@ -25,8 +26,10 @@ export function exportItems(p: Project): ExportItem[] {
   const add = (binName: string, k: string, n: number, spec: BinSpec, count: number) => {
     const same = rows.find((r) => sameSpec(r.spec, spec));
     if (same) { same.placed += count; return; }
-    const block = checkBin(spec).find((i) => i.level === "block");
-    rows.push({ key: k, name: `${binName} v${n}`, file: `${safeName(binName)}_v${n}`, spec, placed: count, blocked: block?.message ?? null });
+    const issues = checkBin(spec, p.settings);
+    const block = issues.find((i) => i.level === "block");
+    const bed = issues.find((i) => i.code === "bed");
+    rows.push({ key: k, name: `${binName} v${n}`, file: `${safeName(binName)}_v${n}`, spec, placed: count, blocked: block?.message ?? null, bedWarn: bed?.message ?? null });
   };
   for (const b of p.library) for (const v of b.versions) {
     const k = `${b.id}@${v.n}`;

@@ -172,3 +172,26 @@ test("warnings that already existed in v1.3 stay warnings (saved bins stay expor
   assert.ok(codes({ ...DEFAULT_BIN, zonesY: "1,1,1,1,1,1" }).includes("warn/divider-under-label"));
   assert.ok(!codes({ ...DEFAULT_BIN, zonesY: "1,1" }).includes("warn/divider-under-label"));
 });
+
+test("footprint cap 6 x 8 (G-05): 8x6 and 6x8 pass, 7x7 and 8x8 blocked", () => {
+  const cap = (x: number, y: number) => checkBin({ ...DEFAULT_BIN, footprintX: x, footprintY: y }).some((i) => i.code === "footprint-cap");
+  assert.equal(cap(8, 6), false);
+  assert.equal(cap(6, 8), false);
+  assert.equal(cap(7, 7), true);
+  assert.equal(cap(8, 8), true);
+});
+
+test("bed warning (G-06): 6x4 on 256x256 warns, fits after a bigger bed", () => {
+  const spec = { ...DEFAULT_BIN, footprintX: 6, footprintY: 4 };
+  const w = checkBin(spec, { bedX: 256, bedY: 256 }).find((i) => i.code === "bed");
+  assert.equal(w?.message, "About 312 x 208 mm does not fit the 256 x 256 mm print bed.");
+  assert.ok(!checkBin(spec, { bedX: 320, bedY: 256 }).some((i) => i.code === "bed"));
+});
+
+test("a placed bin too big for the bed shows in the planner checks (G-06)", async () => {
+  const { caseIssues } = await import("../../src/model/layout.ts");
+  const spec = { ...DEFAULT_BIN, footprintX: 6, footprintY: 4 };
+  const project: any = { settings: { bedX: 256, bedY: 256 }, library: [{ id: "b", name: "Big", versions: [{ n: 1, spec }] }], cases: [] };
+  const inst: any = { id: "c", kind: "320", placements: [{ binId: "b", version: 1, x: 0, y: 0, rot: 0 }] };
+  assert.ok(caseIssues(project, inst).some((i) => i.level === "warn" && i.message.includes("does not fit the 256 x 256 mm print bed")));
+});

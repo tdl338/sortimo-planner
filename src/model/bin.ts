@@ -277,6 +277,9 @@ export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
 }
 
 /** Checks the generator can't do (it doesn't know the case or the printer), plus its own asserts and WARNINGs. */
+/** Largest bin is 8 x 6 cells (G-05): the short side may be at most 6. */
+export const MAX_SHORT_CELLS = 6;
+
 export function checkBin(spec: BinSpec, ctx: CheckContext = {}): Issue[] {
   const s = withDefaults(spec);
   const out: Issue[] = [];
@@ -285,6 +288,8 @@ export function checkBin(spec: BinSpec, ctx: CheckContext = {}): Issue[] {
     if (!(v >= 0.5 && v <= 8 && half(v)))
       out.push({ level: "block", code: "footprint", message: `Footprint ${axis} must be 0.5 to 8 in 0.5 steps (got ${v}).` });
   }
+  if (Math.min(s.footprintX, s.footprintY) > MAX_SHORT_CELLS)
+    out.push({ level: "block", code: "footprint-cap", message: `Footprint ${s.footprintX} x ${s.footprintY} is too big: one side must be ${MAX_SHORT_CELLS} cells or less; the largest bin is 8 x 6.` });
   const hmm = heightMm(s.height);
   const min = minHeightMm(s);
   if (hmm < min)

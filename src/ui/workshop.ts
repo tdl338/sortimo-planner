@@ -1,8 +1,9 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
+import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
-import { CASES, type CaseKind } from "../model/cases.ts";
+import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
@@ -64,6 +65,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <p id="upd-text"></p>
       <div class="row"><button class="primary" value="update" id="upd-yes">Update them</button><button class="ghost" value="keep" id="upd-no">Keep their versions</button></div>
     </form></dialog>
+    <p class="size-line" id="size-line"><span id="size-mm"></span> · ${bedFieldHtml("ws-bed")}</p>
     <form class="bin" id="bin-form">
       <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
       <label>Footprint X (cells)<input name="footprintX" type="number" min="0.5" max="8" step="0.5" value="${spec.footprintX}"></label>
@@ -159,7 +161,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     form.querySelectorAll<HTMLElement>("[data-slot]").forEach((e) => (e.hidden = !slot));
     (form.elements.namedItem("scoopRadius") as HTMLInputElement).disabled = !(spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight);
     (form.elements.namedItem("lipHeight") as HTMLInputElement).disabled = !spec.stackingLip;
-    const issues = checkBin(spec, { caseKind });
+    const { bedX, bedY } = store.project.settings;
+    const issues = checkBin(spec, { caseKind, bedX, bedY });
+    const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM;
+    const fitsBed = (fx <= bedX && fy <= bedY) || (fy <= bedX && fx <= bedY);
+    $("size-mm").textContent = `${fx} × ${fy} mm · ${fitsBed ? "fits" : "does not fit"} print bed ${bedX} × ${bedY}`;
+    $("size-line").classList.toggle("warn", !fitsBed);
     issuesEl.replaceChildren(...issues.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
     renderBtn.disabled = issues.some((i) => i.level === "block");
     libState();
@@ -189,7 +196,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   $<HTMLSelectElement>("ver-pick").onchange = (ev) => { if (eb) openInWorkshop(eb.id, Number((ev.target as HTMLSelectElement).value)); remount(); };
 
   $<HTMLButtonElement>("save-new").onclick = () => {
-    read();
+  read();
     const id = newId("bin");
     store.update((p) => addBin(p, id, defaultName(), spec, noteIn.value.trim() || undefined));
     editing = { binId: id, version: 1 };
@@ -220,6 +227,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     remount();
   };
   form.oninput = read;
+  wireBedField(el, read);
   read();
 
   renderBtn.onclick = async () => {
