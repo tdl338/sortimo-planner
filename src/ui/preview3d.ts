@@ -154,7 +154,7 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats, mode: Vie
       g.position.set(mx + dx + cx + w120 / 2, my + cy + d120 / 2, z0 + FLOOR);
       g.name = `lid-${i}`;
       root.add(g);
-      anchors.push({ text: `${caseLabel(p, small)} · ${side.toLowerCase()} spot`, kind: "spot", caseId: small.id, pos: new THREE.Vector3(mx + dx + cx, my + cy - d120 / 2, z0 + FLOOR + k.maxBinHeightMm + 4) });
+      anchors.push({ text: `${caseLabel(p, small)} · ${side.toLowerCase()} spot`, kind: "spot", caseId: small.id, pos: new THREE.Vector3(mx + dx + cx, my + cy + d120 / 2, z0 + FLOOR + k.maxBinHeightMm + 4) });
       if (mode === "exploded" && !hooked) {
         hooked = true;
         anchors.push({ text: "Hook under the 120", kind: "hook", pos: new THREE.Vector3(mx + dx + cx - w120 / 2, my + cy, z0) });
@@ -207,7 +207,7 @@ export function mountPreview(el: HTMLElement) {
       <p class="muted hint" id="p3-note"></p>
       <p class="muted hint" id="p3-summary"></p>
       <div id="p3-view" class="viewer3d"><div class="p3-labels" id="p3-labels"></div></div>
-      <p class="muted hint">Drag to orbit, scroll to zoom, click a case to select it. The whole project is shown: each 320/330 with its lid and the 120s on it is one stack, and the stacks stand side by side. Exploded lifts the lid and the 120s; Closed puts the lid flush; Side by side lays the box, its lid and the 120s out on the floor. The 320/330 handle is on the near long edge. Boxes and lids are drawn at the real outer size (444 x 358 mm); the 120 is drawn to its grid. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
+      <p class="muted hint">Drag to orbit, scroll to zoom, click a case to select it. The whole project is shown: each 320/330 with its lid and the 120s on it is one stack, and the stacks stand side by side. Exploded lifts the lid and the 120s; Closed puts the lid flush; Side by side puts the lid, with its 120s on it, beside the box. The 320/330 handle is on the near long edge. Boxes and lids are drawn at the real outer size (444 x 358 mm); the 120 is drawn to its grid. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
     </section>`;
   const sel = root.querySelector<HTMLSelectElement>("#p3-case")!;
   const note = root.querySelector<HTMLElement>("#p3-note")!;
