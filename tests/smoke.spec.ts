@@ -31,6 +31,7 @@ test("workshop UI renders the default bin and offers a download", async ({ page 
   await expect(page.locator("#download")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#status")).toContainText("Done in");
   await expect(page.locator("#result")).toContainText("STL ready");
+  await expect(page.locator("#viewer canvas")).toBeVisible();
   await expect(page.locator("#details")).not.toHaveAttribute("open", "");
   await expect(page.locator("#log")).not.toContainText("Could not initialize localization");
 });

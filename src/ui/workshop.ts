@@ -3,6 +3,9 @@
 import { DEFAULT_BIN, checkBin, toDefines, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
+import type { StlViewer } from "./stl-viewer.ts";
+
+let viewer: StlViewer | null = null;
 
 // OpenSCAD WASM always prints this; it only means translations are not bundled.
 const HARMLESS = [/^Could not initialize localization/];
@@ -44,6 +47,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     </div>
     <div class="result" id="result" hidden>
       <strong id="result-title"></strong>
+      <div class="viewer" id="viewer" hidden></div>
       <a class="button primary" id="download" hidden>Download STL</a>
     </div>
     <details class="log-details" id="details" hidden>
@@ -88,6 +92,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     cancelBtn.hidden = false;
     download.hidden = true;
     result.hidden = true;
+    $("viewer").hidden = true;
     result.className = "result";
     details.hidden = false;
     details.open = false;
@@ -108,6 +113,16 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       download.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
       download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;
       download.hidden = false;
+      const viewerEl = $("viewer");
+      viewerEl.hidden = false;
+      try {
+        viewer?.dispose();
+        const { createStlViewer } = await import("./stl-viewer.ts");
+        viewer = createStlViewer(viewerEl);
+        viewer.show(r.stl);
+      } catch (e) {
+        viewerEl.textContent = `Preview unavailable (${(e as Error).message}); the STL download still works.`;
+      }
       resultTitle.textContent = `STL ready: ${spec.footprintX} x ${spec.footprintY} cells${spec.labelText ? `, label "${spec.labelText}"` : ""}`;
       result.classList.add("ok");
       result.hidden = false;
