@@ -12,24 +12,33 @@ export interface ExportItem {
   file: string;           // "Screws_v2" (no extension)
   spec: BinSpec;
   placed: number;         // copies placed across all cases
+  cases: string[];        // ids of the cases that use it, in project order (EX-02); empty = not placed
   blocked: string | null; // a checkBin block message, or null
   bedWarn: string | null; // does not fit the project's print bed (G-06)
 }
 
 export function exportItems(p: Project): ExportItem[] {
   const placed = new Map<string, number>();
+  const inCases = new Map<string, string[]>();
   for (const c of p.cases) for (const q of c.placements) {
     const k = `${q.binId}@${q.version}`;
     placed.set(k, (placed.get(k) ?? 0) + 1);
+    const ids = inCases.get(k) ?? [];
+    if (!ids.includes(c.id)) inCases.set(k, [...ids, c.id]);
   }
   const rows: ExportItem[] = [];
   const add = (binName: string, k: string, n: number, spec: BinSpec, count: number) => {
     const same = rows.find((r) => sameSpec(r.spec, spec));
-    if (same) { same.placed += count; return; }
+    const ids = inCases.get(k) ?? [];
+    if (same) {
+      same.placed += count;
+      same.cases = p.cases.map((c) => c.id).filter((id) => same.cases.includes(id) || ids.includes(id));
+      return;
+    }
     const issues = checkBin(spec, p.settings);
     const block = issues.find((i) => i.level === "block");
     const bed = issues.find((i) => i.code === "bed");
-    rows.push({ key: k, name: `${binName} v${n}`, file: `${safeName(binName)}_v${n}`, spec, placed: count, blocked: block?.message ?? null, bedWarn: bed?.message ?? null });
+    rows.push({ key: k, name: `${binName} v${n}`, file: `${safeName(binName)}_v${n}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null });
   };
   for (const b of p.library) for (const v of b.versions) {
     const k = `${b.id}@${v.n}`;

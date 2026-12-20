@@ -116,6 +116,8 @@ test("exportItems: placed versions first with counts, equal specs merged, unplac
     ["Big v1", "Big_v1", 2, false],
     ["Spare v1", "Spare_v1", 0, true],
   ]);
+  // EX-02: which cases use each bin; "Big" is in both and is still one row, "Spare" in none.
+  assert.deepEqual(rows.map((r) => r.cases), [["c1"], ["c1", "c2"], []]);
 });
 
 test("cacheKey changes with generator and defines", () => {
