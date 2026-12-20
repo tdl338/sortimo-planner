@@ -311,13 +311,13 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
       <p class="bed-line">${bedFieldHtml("export-bed")}</p>
       <p class="muted">Renders each bin once, in your browser, one at a time. A big bin can take about a minute.</p>
       ${failedBanner()}
-      <table class="export-table">
+      <div class="export-scroll"><table class="export-table">
         <tr><th></th><th>Bin</th><th>Size</th><th>Placed</th><th>Status</th><th>Progress</th><th></th></tr>
         ${groups().map((g) => `
         <tr class="case-group" data-group="${esc(g.id)}"><th colspan="7" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span></th></tr>
         ${g.rows.map(rowHtml).join("")}
         ${g.shared.map((r) => sharedHtml(r, g.id)).join("")}`).join("")}
-      </table>
+      </table></div>
       <fieldset class="export-format" ${busy ? "disabled" : ""}>
         <legend>Format</legend>
         <label><input type="radio" name="fmt" value="zip" ${state.format === "zip" ? "checked" : ""}> One STL per bin, in a zip</label>

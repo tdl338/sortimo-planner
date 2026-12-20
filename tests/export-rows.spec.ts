@@ -54,7 +54,7 @@ test("export rows: grouped by case, shared bin once, progress and download per r
   await page.click("#export-start");
   const tape = page.locator('tr[data-row="b@1"]');
   const banner = page.locator("#export-banner");
-  await expect(banner).toContainText("Tape v1 did not render. Retry it, or carry on.");
+  await expect(banner).toContainText("Tape v1 did not render. Retry it, or carry on.", { timeout: 180_000 }); // first render waits for a cold engine
   await expect(tape).toHaveAttribute("data-status", "failed");
   await expect(tape.locator("[data-retry]")).toBeVisible();
   // The queue keeps going: Pens is still ahead of us when the banner shows, and finishes.

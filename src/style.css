@@ -300,3 +300,4 @@ li.lib-card[hidden] { display:none; }
 .banner { margin:8px 0; padding:8px 12px; border-radius:6px; border:1px solid var(--line); font-size:13px; }
 .banner p { margin:2px 0; }
 .banner.bad { border-color:var(--bad); background:#fbeeed; color:var(--bad); }
+.export-scroll { overflow-x:auto; }
