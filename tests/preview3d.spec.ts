@@ -140,3 +140,148 @@ test("3D tab: all cases stand side by side, view modes, labels, click selects", 
   await expect(labels.filter({ hasText: "T-BOXX 330 #1 · selected" })).toHaveCount(1);
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-all.png" });
 });
+
+// ---- AS-03 / AS-05 ------------------------------------------------------------------------------
+const spec = (o: Record<string, unknown>) => ({
+  footprintX: 1, footprintY: 1, height: "H63", zonesX: "1", zonesY: "1", dividerHeight: 100, label: true, labelEdge: "back",
+  labelTextFacing: "auto", labelHeight: 10, labelText: "", textSize: 8, magnets: true, ...o,
+});
+const lib = (id: string, name: string, tint: string, o: Record<string, unknown>) => ({ id, name, tint, versions: [{ n: 1, spec: spec(o), createdAt: "2026-01-01" }] });
+const seed = {
+  schemaVersion: 2, name: "Seed", settings: { bedX: 256, bedY: 256 },
+  library: [
+    lib("b-fast", "Fasteners", "green", { footprintX: 2, footprintY: 1, zonesX: "1,1", labelEdge: "back" }),
+    lib("b-tools", "Tools", "orange", { footprintX: 3, footprintY: 2, zonesX: "1,2", zonesY: "1", labelEdge: "left", dividerHeight: 60 }),
+    lib("b-bare", "Bare", "purple", { footprintX: 2, footprintY: 2, label: false, zonesX: "1,1,1", zonesY: "1,1" }),
+  ],
+  cases: [
+    { id: "c320", kind: "320", lidSpots: ["c120a", null], placements: [
+      { binId: "b-fast", version: 1, x: 0, y: 0, rot: 0 },
+      { binId: "b-fast", version: 1, x: 3, y: 0, rot: 90 },
+      { binId: "b-fast", version: 1, x: 5, y: 0, rot: 180 },
+      { binId: "b-tools", version: 1, x: 0, y: 2, rot: 0 },
+      { binId: "b-tools", version: 1, x: 4, y: 2, rot: 270 },
+      { binId: "b-bare", version: 1, x: 6, y: 2, rot: 0 },
+    ] },
+    { id: "c120a", kind: "120", placements: [] },
+    { id: "c330", kind: "330", placements: [] },
+    { id: "c120b", kind: "120", placements: [] },
+  ],
+};
+type Detail = { name: string; tint: string; color: string; shelfEdge: string | null; dividers: { axis: "x" | "y"; at: number; h: number }[]; w: number; d: number; h: number };
+const loadSeed = async (page: import("@playwright/test").Page) => {
+  // The page flushes its own (empty) project on pagehide, which would overwrite the seed; stop that for this reload.
+  await page.evaluate((doc) => {
+    (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
+    localStorage.setItem("sortimo-planner/project", JSON.stringify(doc));
+  }, seed);
+  await page.goto("./#preview");
+  await page.reload(); // the store reads localStorage on load
+  await expect(page.locator("#p3-view canvas")).toBeVisible();
+};
+
+test("3D stack panel: stacks, lid spots, select a card highlights the case, add a 120 and a case", async ({ page }) => {
+  await loadSeed(page);
+  const pv = page.locator(".preview3d"), panel = page.locator("#p3-stacks");
+  const sel = async () => JSON.parse((await pv.getAttribute("data-selection"))!) as { id: string; size: number[] };
+
+  // Three stacks: 320 with a 120 on its left lid spot, the 330, and the loose 120.
+  await expect(panel.locator("h3")).toHaveText(["Stack 1", "Stack 2", "Stack 3"]);
+  await expect(panel.locator("[data-p3-card]")).toHaveCount(4);
+  await expect(panel.getByText("On its lid · 2 spots")).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "T-BOXX 320 #1", exact: false }).first()).toContainText("8 × 6 · H63 · 6 bins");
+  await expect(panel.locator('[data-p3-card="c330"]')).toContainText("8 × 6 · H95 · 0 bins");
+  await expect(panel.locator('[data-p3-card="c120a"]')).toContainText("T-BOXX 120 #1 · left spot");
+  await expect(panel.locator('[data-p3-card="c120a"]')).toContainText("3.5 × 5 · H63 · 0 bins · hooked on");
+  await expect(panel.getByRole("button", { name: /Right spot · add a 120/ })).toHaveCount(2); // the 320 (left is used) and the 330
+  await expect(panel.getByRole("button", { name: /Left spot · add a 120/ })).toHaveCount(1);  // the 330 only
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-panel.png" });
+
+  // The 320 holds a 120 on its lid, so it is the starting selection; cards mark it.
+  expect((await sel()).id).toBe("c320");
+  await expect(panel.locator('[data-p3-card="c320"]')).toHaveAttribute("aria-pressed", "true");
+
+  // Select the 330 from its card: highlighted in 3D (blue outline round its 450 x 364 box, label), dropdown follows.
+  await panel.locator('[data-p3-card="c330"]').click();
+  await expect(pv).toHaveAttribute("data-selection", /"id":"c330"/);
+  const s330 = await sel();
+  expect(s330.size[0]).toBeCloseTo(444 + 6, 0);
+  await expect(panel.locator('[data-p3-card="c330"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.locator('[data-p3-card="c320"]')).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("#p3-case")).toHaveValue("c330");
+  await expect(page.locator(".p3-label.is-selected")).toHaveText("T-BOXX 330 #1 · selected");
+  await expect(page.locator(".p3-label.is-selected")).toHaveCount(1);
+
+  // The 120 on the lid: its card selects it, and the outline is the 120's (much narrower than the 330).
+  await panel.locator('[data-p3-card="c120a"]').click();
+  await expect(page.locator(".p3-label.is-selected")).toHaveText("120 #1 · left spot · selected");
+  expect((await sel()).size[0]).toBeLessThan(250);
+
+  // Right spot · add a 120: a new 120 hooks onto the 320's right spot and is selected.
+  await panel.getByRole("button", { name: /Right spot · add a 120/ }).first().click();
+  await expect(panel.locator('[data-p3-card].is-selected')).toContainText("T-BOXX 120 #3 · right spot");
+  await expect(panel.locator('[data-p3-card].is-selected')).toContainText("hooked on");
+  await expect(pv).toHaveAttribute("data-stacks", "3"); // on a lid: no new stack
+  await expect(page.locator("#p3-summary")).toHaveText("5 cases in 3 stacks, exploded.");
+  await expect(page.locator("#p3-case option")).toHaveCount(5);
+  const lids = await page.evaluate(() => (window as unknown as { sortimo: { store: { project: { cases: { lidSpots: (string | null)[] }[] } } } }).sortimo.store.project.cases[0]!.lidSpots);
+  expect(lids[0]).toBe("c120a");
+  expect(lids[1]).toBeTruthy();
+  await expect(panel.getByRole("button", { name: /Right spot · add a 120/ })).toHaveCount(1); // the 330's is left
+
+  // + Add case: pick a kind; it becomes a stack of its own and is selected.
+  await panel.getByRole("button", { name: "+ Add case" }).click();
+  await expect(panel.locator("[data-p3-add]")).toHaveText(["T-BOXX 320", "T-BOXX 330", "T-BOXX 120"]);
+  await panel.locator('[data-p3-add="330"]').click();
+  await expect(pv).toHaveAttribute("data-stacks", "4");
+  await expect(panel.locator("h3")).toHaveText(["Stack 1", "Stack 2", "Stack 3", "Stack 4"]);
+  await expect(panel.locator('[data-p3-card].is-selected')).toContainText("T-BOXX 330 #2");
+  await expect(page.locator(".p3-label.is-selected")).toHaveText("T-BOXX 330 #2 · selected");
+  await expect(panel.locator("[data-p3-add]")).toHaveCount(0); // the chooser closes
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-added.png" });
+});
+
+test("3D bins: dividers and the label shelf on the real, rotated edge; tints match the plan", async ({ page }) => {
+  await loadSeed(page);
+  const pv = page.locator(".preview3d");
+  const all = JSON.parse((await pv.getAttribute("data-bin-detail"))!) as Record<string, Detail[]>;
+  const d = Object.fromEntries(all["c320"]!.map((x) => [x.name, x]));
+  expect(Object.keys(d).length).toBe(6);
+
+  // Fasteners 2 x 1, one divider across X, shelf on the back; turned 0 / 90 / 180 the shelf follows (counter-clockwise).
+  expect(d["bin-0"]!.shelfEdge).toBe("back");
+  expect(d["bin-1"]!.shelfEdge).toBe("left");
+  expect(d["bin-2"]!.shelfEdge).toBe("front");
+  expect(d["bin-0"]!.dividers.map((v) => v.axis)).toEqual(["x"]);          // a wall across the long side
+  expect(d["bin-1"]!.dividers.map((v) => v.axis)).toEqual(["y"]);          // turned 90: the wall now runs along x
+  expect(d["bin-2"]!.dividers.map((v) => v.axis)).toEqual(["x"]);
+  expect(Math.abs(d["bin-0"]!.dividers[0]!.at)).toBeLessThan(0.01);        // 1:1 is the middle
+  // The footprint turned with it: 2 x 1 cells is 102 x 50 mm, and 50 x 102 when turned.
+  expect(d["bin-0"]!.w).toBeCloseTo(102, 0); expect(d["bin-0"]!.d).toBeCloseTo(50, 0);
+  expect(d["bin-1"]!.w).toBeCloseTo(50, 0); expect(d["bin-1"]!.d).toBeCloseTo(102, 0);
+
+  // Tools 3 x 2, zones 1:2 along x (the divider sits left of the middle), label on the left; turned 270: left -> back.
+  expect(d["bin-3"]!.shelfEdge).toBe("left");
+  expect(d["bin-3"]!.dividers).toHaveLength(1);
+  expect(d["bin-3"]!.dividers[0]!.at).toBeLessThan(-5);
+  expect(d["bin-4"]!.shelfEdge).toBe("back");
+  expect(d["bin-4"]!.dividers[0]!.axis).toBe("y");
+  expect(d["bin-4"]!.dividers[0]!.at).toBeGreaterThan(5);                  // turned 270: that divider moves to the +y side
+  // divider height 60 %: lower than the bin
+  expect(d["bin-3"]!.dividers[0]!.h).toBeLessThan(d["bin-3"]!.h * 0.7);
+  expect(d["bin-0"]!.dividers[0]!.h).toBeGreaterThan(d["bin-0"]!.h * 0.9 - 3);
+
+  // No label: no shelf. 3 x 2 zones: two dividers across x, one along.
+  expect(d["bin-5"]!.shelfEdge).toBeNull();
+  expect(d["bin-5"]!.dividers.map((v) => v.axis).sort()).toEqual(["x", "x", "y"]);
+
+  // Tints are the plan's colors for the same library bin.
+  expect(d["bin-0"]!.tint).toBe("green"); expect(d["bin-0"]!.color).toBe("#DBEFE2");
+  expect(d["bin-3"]!.tint).toBe("orange"); expect(d["bin-3"]!.color).toBe("#FBE6D0");
+  expect(d["bin-5"]!.tint).toBe("purple"); expect(d["bin-5"]!.color).toBe("#EBE0F4");
+  await page.goto("./#planner");
+  for (const c of ["#DBEFE2", "#FBE6D0", "#EBE0F4"]) await expect(page.locator(`#grid .bin-draw path[fill="${c}"]`).first()).toBeAttached();
+  await page.goto("./#preview");
+  await expect(page.locator("#p3-view canvas")).toBeVisible();
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-bins.png" });
+});
