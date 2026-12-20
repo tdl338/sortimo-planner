@@ -35,3 +35,10 @@ test("sameSpec ignores key order; removeBin refuses placed bins", () => {
   p.cases[0]!.placements = [];
   assert.equal(removeBin(p, "b1"), true);
 });
+
+test("sameSpec treats a field an old save lacks as its default (T37)", () => {
+  const { scoopFront, scoopRadius, dividerLabels, ...old } = DEFAULT_BIN;
+  void scoopFront; void scoopRadius; void dividerLabels;
+  assert.ok(sameSpec(old as never, DEFAULT_BIN));
+  assert.ok(!sameSpec(old as never, { ...DEFAULT_BIN, scoopFront: true }));
+});

@@ -1,6 +1,6 @@
 // Project document (S-01 save/share). schemaVersion first: share links and
 // saved files outlive the code, so every load goes through migrate().
-import type { BinSpec } from "./bin.ts";
+import { withDefaults, type BinSpec } from "./bin.ts";
 import type { CaseKind } from "./cases.ts";
 import { footprint, specOf } from "./layout.ts";
 
@@ -64,7 +64,20 @@ function v1ToV2(d: Record<string, unknown>): Project {
 export function migrate(doc: unknown): Project {
   const d = doc as { schemaVersion?: number };
   if (!d || typeof d !== "object") throw new Error("Not a project file.");
-  if (d.schemaVersion === SCHEMA_VERSION) return d as Project;
-  if (d.schemaVersion === 1) return v1ToV2(d as Record<string, unknown>);
+  if (d.schemaVersion === SCHEMA_VERSION) return fillSpecs(d as Project);
+  if (d.schemaVersion === 1) return fillSpecs(v1ToV2(d as Record<string, unknown>));
   throw new Error(`Unsupported project schemaVersion ${d.schemaVersion}.`);
+}
+
+/**
+ * Bins saved before a BinSpec field existed lack it. Every way in (file, share link, autosave) goes
+ * through migrate(), so the missing fields get the generator defaults here, once.
+ */
+function fillSpecs(p: Project): Project {
+  if (Array.isArray(p.library))
+    for (const b of p.library)
+      if (Array.isArray(b?.versions))
+        for (const v of b.versions)
+          if (v?.spec && typeof v.spec === "object") v.spec = withDefaults(v.spec);
+  return p;
 }
