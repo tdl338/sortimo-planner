@@ -151,7 +151,13 @@ export function mountPlanner(host: HTMLElement) {
     svg.style.maxWidth = `${Math.round(W * MAX_PX_PER_MM)}px`;
     const ppm = drawnPpm = measurePpm(W);
     svg.dataset.lod = lodFor(ppm);
-    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · hinge at top${c.handleEdge ? ", handle at the bottom" : ""}` + outdatedNote(p, inst);
+    // PL-10: name, grid, height class, fill count, then a legend line.
+    const hClass = c.maxBinHeightMm >= 90 ? "H95" : "H63";
+    const filled = inst.placements.reduce((a, pl) => { const r = rectOf(p.library, pl); return a + (r ? r.w * r.h : 0); }, 0);
+    const total = c.cellsX * c.cellsY, n = inst.placements.length;
+    $("board-title").innerHTML = `<b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} x ${c.cellsY} cells · ${hClass} · <span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>` +
+      ` · hinge at top${c.handleEdge ? ", handle at the bottom" : ""}${esc(outdatedNote(p, inst))}` +
+      `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones · ${n} bin${n === 1 ? "" : "s"}</div>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
     svg.innerHTML = caseLayersSvg(inst.kind, ppm) +

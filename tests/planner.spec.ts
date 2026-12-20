@@ -69,6 +69,9 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
   await page.click('[data-add-case="320"]');
   await expect(page.locator("#board-title")).toContainText("8 x 6 cells");
   await expect(page.locator("#board-title")).toContainText("handle at the bottom");
+  await expect(page.locator("#board-title")).toContainText("H63");
+  await expect(page.locator("#fill")).toHaveText(/ of 48 cells filled$/);
+  await expect(page.locator("#legend")).toContainText("label bar");
   // The shell is the real 444 x 358 outline; the handle sits inside it, in the bottom (handle side) margin, below the floor well (T42).
   const grid = (await page.locator("#grid rect.case").boundingBox())!;
   expect(grid.width).toBeGreaterThan(grid.height);
