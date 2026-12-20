@@ -3,12 +3,13 @@
 import { store } from "../state.ts";
 import { newProject, type Project } from "../model/project.ts";
 import { decodeShare, encodeShare, FILE_EXT, isEmpty, parseProject, SHARE_PREFIX, toFileText } from "../model/codec.ts";
-import { START_HASH } from "./onboarding.ts";
+import { rememberRecent, START_HASH } from "./onboarding.ts";
 import { safeName } from "../export/zip.ts";
 
 /** Replaces the project after asking, when there is work to lose. */
 export function replaceProject(next: Project, what: string): boolean {
   if (!isEmpty(store.project) && !confirm(`Replace "${store.project.name}" with ${what}? Save it as a file first if you want to keep it.`)) return false;
+  rememberRecent(store.project); // I-17: onboarding offers it as Recent
   store.replace(next);
   return true;
 }

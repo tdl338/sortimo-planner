@@ -36,7 +36,6 @@ test("New confirms, then returns to onboarding; the Recent card reopens the proj
   }));
   await page.evaluate(() => (window as any).sortimo.store.flush());
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sortimo-planner/project")!).edited)).toBeGreaterThan(0);
-  const saved = await page.evaluate(() => localStorage.getItem("sortimo-planner/project")!);
 
   let asked = 0;
   page.on("dialog", (d) => { asked++; void d.dismiss(); });
@@ -47,14 +46,10 @@ test("New confirms, then returns to onboarding; the Recent card reopens the proj
   page.on("dialog", (d) => void d.accept());
   await page.locator("#project-new").click();
   await expect(page.locator("#onboarding")).toBeVisible();
-  await expect(page.locator("#onb-recent")).toHaveCount(0);
-
-  // Seed through the store: a reload would let pagehide autosave the empty project over it.
-  await page.evaluate((s) => { const st = (window as any).sortimo.store; st.replace(JSON.parse(s)); st.flush(); }, saved);
-  await page.evaluate(() => { location.hash = "#planner"; });
-  await page.evaluate(() => { location.hash = "#start"; });
+  // I-17: the project New replaced is offered as Recent, in the row beside Design a bin / Open a file.
   const card = page.locator("#onb-recent");
-  await expect(card).toContainText("Recent · Garage kit · 2 cases · edited");
+  await expect(card).toHaveText(/^\s*Recent\s+Garage kit\s+· 2 cases · edited (just now|\d+ min ago|today)\s*$/);
+  await expect(page.locator("#onb-open + input + #onb-recent")).toBeVisible();
   await card.click();
   await expect(page).toHaveURL(/#planner$/);
   await expect(page.locator("#project-name")).toHaveValue("Garage kit");
