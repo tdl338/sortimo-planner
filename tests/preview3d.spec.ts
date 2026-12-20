@@ -83,3 +83,60 @@ test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", asy
   expect(handle[4]).toBeLessThan(0);
   expect((handle[0] + handle[3]) / 2).toBeCloseTo((lid[0] + lid[3]) / 2, 0);
 });
+
+// AS-01 / AS-02: the whole project in one scene, view modes, click to select.
+test("3D tab: all cases stand side by side, view modes, labels, click selects", async ({ page }) => {
+  await page.goto("./#planner");
+  await page.click('[data-add-case="320"]');
+  await page.click('[data-add-case="330"]');
+  await page.click('[data-add-case="120"]');
+  await page.click('[data-add-case="120"]');
+  await page.locator("[data-case]").first().click();
+  await page.click('#lid .cd-spot[data-spot="0"]'); await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
+
+  await page.goto("./#preview");
+  const pv = page.locator(".preview3d");
+  await expect(page.locator("#p3-view canvas")).toBeVisible();
+  // 320 (with 120 #1 on its lid), 330, and the free-standing 120 #2: three stacks.
+  await expect(pv).toHaveAttribute("data-stacks", "3");
+  await expect(pv).toHaveAttribute("data-mode", "exploded");
+  await expect(page.locator("#p3-summary")).toHaveText("4 cases in 3 stacks, exploded.");
+  const labels = page.locator(".p3-label");
+  await expect(labels.filter({ hasText: "Hook under the 120" })).toHaveCount(1);
+  await expect(labels.filter({ hasText: "Right spot · free" })).toHaveCount(2); // the 320 and the empty 330
+  await expect(labels.filter({ hasText: "120 #1 · left spot" })).toHaveCount(1);
+  await expect(labels.filter({ hasText: "T-BOXX 320 #1 · selected" })).toHaveCount(1);
+  await expect(labels.filter({ hasText: "T-BOXX 330 #1" })).toHaveCount(1);
+  const bounds = async () => JSON.parse((await pv.getAttribute("data-bounds"))!) as Record<string, number[]>;
+  const ex = await bounds();
+  expect(ex["lid"]![2]).toBeCloseTo(63.5 + 4 + 90, 1); // lifted 90 above the box top
+  expect(ex["lid-0"]![2]).toBeGreaterThanOrEqual(ex["lid"]![5]! - 0.01);
+
+  await page.getByRole("button", { name: "Closed" }).click();
+  await expect(pv).toHaveAttribute("data-mode", "closed");
+  await expect(labels.filter({ hasText: "Hook under the 120" })).toHaveCount(0);
+  await expect(labels.filter({ hasText: "Right spot · free" })).toHaveCount(2); // the 320 and the empty 330
+  const cl = await bounds();
+  expect(cl["lid"]![2]).toBeCloseTo(63.5 + 4, 1); // flush on the box
+
+  await page.getByRole("button", { name: "Side by side" }).click();
+  await expect(pv).toHaveAttribute("data-mode", "side");
+  const sb = await bounds();
+  expect(sb["lid"]![0]).toBeGreaterThan(sb["shell"]![3]!); // lid beside the box, not over it
+  expect(sb["lid"]![2]).toBeLessThan(0.01 + 0);             // on the floor
+  await expect(labels.filter({ hasText: "320 lid" })).toHaveCount(1);
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-side.png" });
+
+  await page.getByRole("button", { name: "Exploded" }).click();
+  await expect(page.getByRole("button", { name: "Exploded" })).toHaveAttribute("aria-pressed", "true");
+
+  // Click the 330 in the scene: it becomes the selected case.
+  const centers = JSON.parse((await pv.getAttribute("data-case-centers"))!) as Record<string, [number, number]>;
+  const id330 = await page.locator("#p3-case option", { hasText: "330 #1" }).getAttribute("value");
+  const [x, y] = centers[id330!]!;
+  await page.locator("#p3-view canvas").click({ position: { x, y } });
+  await expect(page.locator("#p3-note")).toContainText("330 #1: 0 bins");
+  await expect(page.locator("#p3-case")).toHaveValue(id330!);
+  await expect(labels.filter({ hasText: "T-BOXX 330 #1 · selected" })).toHaveCount(1);
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-all.png" });
+});
