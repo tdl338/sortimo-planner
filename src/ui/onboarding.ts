@@ -1,9 +1,31 @@
 // ON-01: first-visit onboarding. Shown only with no saved project and no #hash.
 import { store } from "../state.ts";
-import { parseProject } from "../model/codec.ts";
+import { isEmpty, parseProject } from "../model/codec.ts";
+import { migrate, type Project } from "../model/project.ts";
 import { HOWTO_HASH } from "./howto.ts";
 
 const KEY = "sortimo-planner/project";
+/** `#start` always shows this screen ("New" lands here). */
+export const START_HASH = "start";
+
+/** The autosaved project if it has work in it, else null. */
+function recentProject(): Project | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const p = migrate(JSON.parse(raw));
+    return isEmpty(p) ? null : p;
+  } catch { return null; }
+}
+
+export function when(ms: number | undefined, now = Date.now()): string {
+  if (!ms) return "earlier";
+  const min = Math.floor(Math.max(0, now - ms) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  if (min < 1440) return `${Math.floor(min / 60)} h ago`;
+  return `${Math.floor(min / 1440)} d ago`;
+}
 
 /** True on a first visit: nothing saved in this browser yet. */
 export function isFirstVisit(): boolean {
@@ -11,9 +33,13 @@ export function isFirstVisit(): boolean {
 }
 
 export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
+  const recent = recentProject();
+  const n = recent?.cases.length ?? 0;
   el.innerHTML = `
     <section class="panel about" id="onboarding">
       <h2>Plan your Sortimo bins</h2>
+      ${recent ? `<button class="panel" id="onb-recent" style="display:block;width:100%;text-align:left;cursor:pointer">
+        <strong>Recent</strong> · <span id="onb-recent-name"></span> · ${n} case${n === 1 ? "" : "s"} · edited ${when(recent.edited)}</button>` : ""}
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin:16px 0">
         <div class="panel" style="flex:1;min-width:220px">
           <h3>Guided</h3>
@@ -37,6 +63,10 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
     </section>`;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
   // Until the guided flow (GU-01) lands, Guided opens the Planner.
+  if (recent) {
+    $("onb-recent-name").textContent = recent.name;
+    $("onb-recent").onclick = () => { store.replace(recent); go("planner"); };
+  }
   $("onb-guided").onclick = () => go("planner");
   $("onb-free").onclick = () => go("planner");
   $("onb-bin").onclick = () => go("workshop");

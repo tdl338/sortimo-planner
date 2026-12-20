@@ -25,6 +25,7 @@ class Store {
   /** Mutate the project in place, then notify and autosave. */
   update(fn: (p: Project) => void) {
     fn(this.project);
+    this.project.edited = Date.now();
     for (const l of this.listeners) l(this.project);
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => this.flush(), 300);
@@ -32,6 +33,7 @@ class Store {
   /** Writes the autosave now (also on pagehide, so a quick close keeps the last edit). */
   flush() {
     clearTimeout(this.saveTimer);
+    this.project.edited ??= Date.now();
     try {
       localStorage.setItem(KEY, JSON.stringify(this.project));
     } catch (e) {
