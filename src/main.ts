@@ -7,6 +7,8 @@ import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
 import { HOWTO_HASH, mountHowto } from "./ui/howto.ts";
 import { isFirstVisit, START_HASH, mountOnboarding } from "./ui/onboarding.ts";
+import { GUIDED_HASH, isGuidedHash, mountGuided, mountModeSwitch, stepFromHash } from "./ui/guided.ts";
+import type { Step } from "./state.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
@@ -30,7 +32,8 @@ const view = document.getElementById("view")!;
 
 function show(id: string) {
   const tab = TABS.find((t) => t.id === id) ?? TABS[1];
-  current = tab.id;
+  current = lastFree = tab.id;
+  store.setUi({ mode: "free" });
   for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab.id));
   view.replaceChildren();
   tab.mount(view);
@@ -45,7 +48,20 @@ for (const t of TABS) {
   tabs.append(b);
 }
 let current = "workshop";
-const remount = () => show(current);
+let lastFree = ""; // the free-canvas tab the switch returns to
+const remount = () => (store.ui.mode === "guided" ? showGuided(stepFromHash(location.hash.slice(1)) ?? store.ui.step) : show(current));
+
+/** GU-01: each step hosts an existing view until GU-02..06 build the real ones. */
+const STEP_TAB: Record<Step, string> = { cases: "planner", layout: "planner", bins: "workshop", export: "export" };
+function showGuided(step: Step) {
+  store.setUi({ mode: "guided", step });
+  for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", "false");
+  view.replaceChildren();
+  mountGuided(view, step, (s, body) => TABS.find((t) => t.id === STEP_TAB[s])!.mount(body), (h) => { location.hash = "#" + h; });
+}
+mountModeSwitch(document.getElementById("mode-switch")!, (mode) => {
+  location.hash = mode === "guided" ? "#" + GUIDED_HASH + "/" + store.ui.step : "#" + (lastFree || "planner");
+});
 mountProjectBar(document.getElementById("projectbar")!, remount);
 
 /** #p=<code> opens a shared project (S-01), then drops the code from the URL. */
@@ -67,6 +83,7 @@ async function route() {
     mountOnboarding(view, (id) => { location.hash = "#" + id; });
     return;
   }
+  if (isGuidedHash(hash)) { showGuided(stepFromHash(hash) ?? store.ui.step); return; }
   show(hash || "workshop");
 }
 void route();

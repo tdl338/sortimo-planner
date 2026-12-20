@@ -2,6 +2,7 @@
 import { store } from "../state.ts";
 import { isEmpty, parseProject } from "../model/codec.ts";
 import { migrate, type Project } from "../model/project.ts";
+import { GUIDED_HASH } from "./guided.ts";
 import { HOWTO_HASH } from "./howto.ts";
 
 const KEY = "sortimo-planner/project";
@@ -62,12 +63,11 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
       <p id="onb-msg" class="muted" role="alert"></p>
     </section>`;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
-  // Until the guided flow (GU-01) lands, Guided opens the Planner.
   if (recent) {
     $("onb-recent-name").textContent = recent.name;
     $("onb-recent").onclick = () => { store.replace(recent); go("planner"); };
   }
-  $("onb-guided").onclick = () => go("planner");
+  $("onb-guided").onclick = () => { store.setUi({ step: "cases" }); go(GUIDED_HASH); };
   $("onb-free").onclick = () => go("planner");
   $("onb-bin").onclick = () => go("workshop");
   const file = $<HTMLInputElement>("onb-file");
