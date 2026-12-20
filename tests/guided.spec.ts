@@ -484,3 +484,30 @@ test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, on
   await expect(g.locator("#gl-fill")).toHaveText("0 of 48 filled");
   await expect(g.locator("#grid g.bin")).toHaveCount(0);
 });
+
+test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned half bin, same picker in the workshop", async ({ page }) => {
+  await page.goto("#guided/cases");
+  await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => {
+    p.library = [{ id: "h1", name: "Spare parts", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: { ...s.DEFAULT_BIN, footprintX: 1.5, footprintY: 3, label: true, labelEdge: "back" } }] }];
+    p.cases = [{ id: "a", kind: "120", placements: [{ binId: "h1", version: 1, x: 0, y: 0, rot: 180 }] }];
+  }); s.store.flush(); });
+  await page.goto("#guided/bins");
+  await page.reload();
+  const g = page.locator("#guided .step-bins");
+  await expect(g.locator(".ep-card")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
+  await expect(g.locator(".ep-card svg.ep-mini")).toHaveCount(4);
+  await expect(g.locator('.ep-card[data-edge="back"] input')).toBeChecked();
+  await expect(g.locator(".ep-rotated")).toContainText("Rotated to fit.");
+  await expect(g.locator(".ep-rotated")).toContainText("turned 180°");
+  await g.locator('.ep-card[data-edge="front"]').click();
+  await expect(g.locator('.ep-card[data-edge="front"] input')).toBeChecked();
+  await expect(g.locator("#gb-status")).toContainText("Changed from v1");
+  // The workshop uses the same picker, with the note for this bin.
+  await g.locator("#gb-more").click();
+  await expect(page).toHaveURL(/#workshop$/);
+  const w = page.locator("#bin-form");
+  await expect(w.locator(".ep-card")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
+  await expect(w.locator(".ep-rotated")).toContainText("turned 180°");
+  await w.locator('.ep-card[data-edge="left"]').click();
+  await expect(w.locator('input[name="labelEdge"][value="left"]')).toBeChecked();
+});

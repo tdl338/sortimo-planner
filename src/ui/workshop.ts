@@ -12,6 +12,7 @@ import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview } from "./bin-preview.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
+import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
 let viewer: StlViewer | null = null;
 let preview: BinPreview | null = null;
@@ -124,7 +125,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </fieldset>
       <fieldset class="grp"><legend>Label</legend>
         <label class="check wide"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
-        <div class="wide"><span class="lbl">Label edge</span><div class="seg" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label><input type="radio" name="labelEdge" value="${e}"${spec.labelEdge === e ? " checked" : ""}><span>${edgeText(e)}</span></label>`).join("")}</div></div>
+        <div class="wide"><span class="lbl">Label edge</span>${edgePickerHtml("labelEdge", spec.labelEdge, { rotated: eb ? rotatedNote(store.project, eb.id, spec) : "" })}</div>
         <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
         <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
         <label>Label text<input name="labelText" maxlength="40"></label>

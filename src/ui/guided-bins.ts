@@ -4,7 +4,7 @@
 // bin is used in more than one case, and "Save and next bin" with a save dialog: a new version
 // (copies updated) or a separate bin.
 import { CASES, CELL_MM } from "../model/cases.ts";
-import { EDGE_LABEL, heightMm, type BinSpec, type Edge } from "../model/bin.ts";
+import { heightMm, type BinSpec, type Edge } from "../model/bin.ts";
 import { caseLabel, rectOf } from "../model/layout.ts";
 import { addBin, addVersion, copyName, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { LibraryBin, Project } from "../model/project.ts";
@@ -12,10 +12,9 @@ import { newId, store } from "../state.ts";
 import { binSvg, binTint } from "./bin-draw.ts";
 import { caseGeom, caseLayersSvg } from "./case-draw.ts";
 import { openInWorkshop } from "./workshop.ts";
+import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-const EDGES: Edge[] = ["back", "front", "left", "right"];
-const edgeName = (e: Edge) => EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase());
 
 let current: string | null = null; // library bin id
 const done = new Set<string>();
@@ -77,7 +76,7 @@ function renderStep(el: HTMLElement) {
           <label>Front to back <input name="zy" type="number" min="1" max="8" value="${zones(spec.zonesY)}"></label></fieldset>
         <fieldset><legend>Label</legend>
           <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
-          <div class="seg" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}${spec.label ? "" : " disabled"}><span>${edgeName(e)}</span></label>`).join("")}</div>
+          ${edgePickerHtml("edge", spec.labelEdge, { disabled: !spec.label, rotated: rotatedNote(p, bin.id, spec) })}
           <label>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(bin.name)}"${spec.label ? "" : " disabled"}></label></fieldset>
         <fieldset><legend>Height</legend>
           <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${spec.height === h ? " checked" : ""}><span>${h}</span></label>`).join("")}${typeof spec.height === "number" ? `<span class="muted"> custom ${spec.height} mm</span>` : ""}</div></fieldset>
