@@ -62,6 +62,15 @@ export function lidSpotCenters(kind: CaseKind = "320"): { cx: number; cy: number
   return [-1, 1].map((s) => ({ cx: (s * lid.x) / 4, cy: 0, sx: small.x, sy: small.y }));
 }
 
+/** "H63" or "H95": the bin height class a case takes (G-04 limit; the planner header and the guided kind cards show it). */
+export const heightClass = (kind: CaseKind): "H63" | "H95" => (CASES[kind].maxBinHeightMm >= 90 ? "H95" : "H63");
+
+/** "8 × 6 cells · H63 bins": one line about a case kind, read from the model (I-11). A kind that hooks onto a lid says so. */
+export function kindSubtitle(kind: CaseKind): string {
+  const c = CASES[kind], hosts = Object.values(CASES).filter((d) => d.lidSpots > 0).map((d) => d.kind).join("/");
+  return `${c.cellsX} × ${c.cellsY} cells · ${heightClass(kind)} bins${c.lidSpots === 0 && hosts ? ` · sits on a ${hosts} lid` : ""}`;
+}
+
 /** Row names as the plan draws them: A is the hinge (back) row, at the top. */
 export const ROW_NAMES = "ABCDEF";
 /** Column names as the plan draws them: 1..8, and for the 120 "1/2" for its half column, then 1..3. */

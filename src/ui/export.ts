@@ -274,7 +274,7 @@ function rowHtml(r: Row): string {
         <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
           <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
           <td>${swatch(r.item.key)}${esc(r.item.name)}${others.length ? ` <span class="muted also">also in ${esc(others.map(caseTitle).join(", "))}</span>` : ""}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
-          <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
+          <td>${r.item.spec.footprintX} × ${r.item.spec.footprintY}</td>
           <td class="est muted">${rowMs(r) ? fmtApprox(rowMs(r)) : ""}</td>
           <td>${r.item.placed || "not placed"}</td>
           <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>
