@@ -85,8 +85,8 @@ export function binDetails(input: Partial<BinSpec>): BinDetails {
     return alongX ? { min: [a0, p0, z0], max: [a1, p1, z1] } : { min: [p0, a0, z0], max: [p1, a1, z1] };
   };
   if (s.label) {
-    const top = g.body - g.drop - 1;
-    out.shelf = edgeBox(s.labelEdge, s.labelHeight, top - 1.2, top);
+    const top = g.shelfTop;
+    out.shelf = edgeBox(s.labelEdge, g.shelfDepth, top - 1.2, top);
     if (g.slot) {
       const len = Math.max(...CARD_LENGTHS.filter((l) => l <= g.cardMax));
       const T = s.cardThickness + 1.1;

@@ -56,19 +56,27 @@ function buildBin(s: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE.Gr
     for (const at of dividerCenters(s.zonesX, cx)) part(`divider-${k++}`, T, d0 - 2 * T, dh, at, 0, BIN_FLOOR_MM, tint.divider);
     for (const at of dividerCenters(s.zonesY, cy)) part(`divider-${k++}`, w0 - 2 * T, T, dh, 0, at, BIN_FLOOR_MM, tint.divider);
   }
-  // Label shelf: a ledge along the label edge, as deep as the plan's band, flush with the bin top.
+  // Label shelf, from the generator's own numbers (geometry(): depth = label_height, top face 1 mm under the rim,
+  // lowered by the card frame for a slot). It is the generator's wedge: full depth at its top face, a sliver at the bottom.
   if (s.label) {
     const along = s.labelEdge === "back" || s.labelEdge === "front";
-    const depth = Math.max(4, Math.min(s.labelHeight, (along ? d0 : w0) / 2 - T));
-    const len = (along ? w0 : d0) - 2 * T, th = 2.5, z = geo.body - th;
-    const sign = s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1;
-    const off = ((along ? d0 : w0) / 2 - T - depth / 2) * sign;
-    const sh = along ? part("shelf", len, depth, th, 0, off, z, tint.shelf) : part("shelf", depth, len, th, off, 0, z, tint.shelf);
-    // the dark card face on the wall side of the shelf
-    const face = 0.8, fo = ((along ? d0 : w0) / 2 - T - face / 2) * sign;
-    if (along) part("label-face", len, face, depth + 2, 0, fo, z - 2, mats.label);
-    else part("label-face", face, len, depth + 2, fo, 0, z - 2, mats.label);
+    const depth = geo.shelfDepth, top = geo.shelfTop;
+    const len = (along ? w0 : d0) - 2 * T;
+    const wall = (along ? d0 : w0) / 2 - T;                 // the label wall's inner face, measured from the bin center
+    // Profile in (inward distance, z), extruded along the edge, then laid out for the back edge (+y) and turned to its edge.
+    const prof = new THREE.Shape([new THREE.Vector2(0, top - depth), new THREE.Vector2(0, top), new THREE.Vector2(-depth, top)]);
+    const wedge = new THREE.ExtrudeGeometry(prof, { depth: len, bevelEnabled: false });
+    wedge.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -len / 2, 1, 0, 0, wall, 0, 1, 0, 0, 0, 0, 0, 1));
+    const sh = new THREE.Mesh(wedge, tint.shelf);
+    sh.name = "shelf";
+    sh.rotation.z = (({ back: 0, left: 90, front: 180, right: 270 } as const)[s.labelEdge] * Math.PI) / 180;
     sh.userData.edge = s.labelEdge;
+    sh.userData.depth = depth; sh.userData.top = top;
+    g.add(sh);
+    // the dark card face on the wall side of the shelf
+    const face = 0.8, fo = (wall - face / 2) * (s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1);
+    if (along) part("label-face", len, face, depth + 2, 0, fo, top - depth - 2, mats.label);
+    else part("label-face", face, len, depth + 2, fo, 0, top - depth - 2, mats.label);
   }
   g.rotation.z = (rot * Math.PI) / 180;
   g.userData.tint = tint.name;
@@ -123,9 +131,12 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
     if (!o.name.startsWith("bin-") || !o.userData.tint) return;
     const bb = new THREE.Box3().setFromObject(o), bc = bb.getCenter(new THREE.Vector3());
     const shelf = o.getObjectByName("shelf");
-    let edge: string | null = null;
+    let edge: string | null = null, shelfDepth: number | null = null, shelfTop: number | null = null;
     if (shelf) {
-      const c = new THREE.Box3().setFromObject(shelf).getCenter(new THREE.Vector3()).sub(bc);
+      const sb = new THREE.Box3().setFromObject(shelf), c = sb.getCenter(new THREE.Vector3()).sub(bc);
+      // measured from the drawn mesh: how far it reaches in from its wall, and its top face
+      const sz = sb.getSize(new THREE.Vector3());
+      shelfDepth = r2(Math.abs(c.x) > Math.abs(c.y) ? sz.x : sz.y); shelfTop = r2(sb.max.z);
       edge = Math.abs(c.x) > Math.abs(c.y) ? (c.x > 0 ? "right" : "left") : (c.y > 0 ? "back" : "front");
     }
     const dividers: { axis: "x" | "y"; at: number; h: number }[] = [];
@@ -136,7 +147,7 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
       dividers.push(ds.x < ds.y ? { axis: "x", at: r2(dc.x - bc.x), h: r2(db.max.z) } : { axis: "y", at: r2(dc.y - bc.y), h: r2(db.max.z) });
     });
     const size = bb.getSize(new THREE.Vector3());
-    o.userData.detail = { tint: o.userData.tint, color: o.userData.color, shelfEdge: edge, dividers, w: r2(size.x), d: r2(size.y), h: r2(size.z) };
+    o.userData.detail = { tint: o.userData.tint, color: o.userData.color, shelfEdge: edge, shelfDepth, shelfTop, dividers, w: r2(size.x), d: r2(size.y), h: r2(size.z) };
   });
   return g;
 }

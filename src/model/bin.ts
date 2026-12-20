@@ -170,6 +170,8 @@ export interface Geometry {
   slot: boolean;      // a card frame is actually built
   cardMax: number;    // longest card the label edge could take
   drop: number;       // how far the shelf is lowered (0 unless the slot is built)
+  shelfDepth: number; // label shelf: how far it reaches in from the label wall (generator label_height; 0 without a label)
+  shelfTop: number;   // label shelf: z of its top face, 1 mm under the rim (and lowered by drop for a slot); the generator's height - 1 - drop
   divTop: number;
 }
 
@@ -182,6 +184,8 @@ export function geometry(s: BinSpec): Geometry {
   return {
     total, body, cardMax, slot,
     drop: slot ? s.cardThickness + 0.3 + 0.8 : 0,
+    shelfDepth: s.label ? s.labelHeight : 0,
+    shelfTop: body - 1 - (slot ? s.cardThickness + 0.3 + 0.8 : 0),
     divTop: s.label ? Math.min((body * s.dividerHeight) / 100, body - 1) : (body * s.dividerHeight) / 100,
     cavityAt: (z) => [
       TOP * s.footprintX - TAPER - WALLS + (TAPER * (z - FLOOR)) / (body - FLOOR),
