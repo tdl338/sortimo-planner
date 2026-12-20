@@ -69,6 +69,16 @@ export class RenderClient {
     }
   }
 
+  /** J-04: after a failed engine load (a file did not fetch), start over with a fresh worker, so Retry can recover
+   * once the network is back. Only call it when nothing is rendering. */
+  restart() {
+    this.worker.terminate();
+    this.generator = null;
+    this.setupError = null;
+    this.pageRender = null;
+    this.spawn();
+  }
+
   private spawn() {
     this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => this.onMessage(data);

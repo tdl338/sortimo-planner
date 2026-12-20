@@ -125,6 +125,7 @@ async function runExport(client: RenderClient, only?: Row[]) {
     if (r && st === "rendering" && r.status !== "rendering") { r.status = "rendering"; r.started = performance.now(); changed(); }
   });
   try {
+    if (client.setupError) client.restart(); // J-04: a failed engine load is tried again, not repeated
     const generator = await waitForEngine(client);
     state.starting = false;
     void evictOtherGenerators(generator);

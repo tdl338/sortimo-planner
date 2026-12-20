@@ -106,14 +106,17 @@ void route();
 addEventListener("hashchange", () => void route());
 
 const engine = document.getElementById("engine")!;
+// J-04: keeps watching after a failed load, since Retry restarts the engine; the line changes only when the state does.
+let engineState = "loading";
 const poll = setInterval(() => {
+  const now = client.generator ? "ready" : client.setupError ? `failed:${client.setupError}` : "loading";
+  if (now === engineState) return;
+  engineState = now;
   if (client.generator) {
     engine.textContent = `Engine ready · generator ${client.generator.slice(0, 7)}`;
     clearInterval(poll);
-  } else if (client.setupError) {
-    engine.textContent = `Engine failed to load: ${client.setupError}`;
-    clearInterval(poll);
-  }
+  } else if (client.setupError) engine.textContent = `Engine failed to load: ${client.setupError}. Retry a bin to try again, or reload the page.`;
+  else engine.textContent = "Loading engine…";
 }, 250);
 
 // Test hook for the Playwright smoke test (tests/smoke.spec.ts).
