@@ -44,7 +44,7 @@ export function libCardsHtml(p: Project, o: CardOpts): string {
     const acts = !o.actions ? "" : `<span class="row">
         <button class="ghost" data-place="${b.id}"${o.inst ? "" : " disabled"}>Place</button>
         <button class="ghost" data-edit="${b.id}">Edit</button>${o.removable?.(b) ? `<button class="x" title="Remove from library" data-del-bin="${b.id}">×</button>` : ""}</span>`;
-    return `<li class="lib-card${b.id === o.activeId ? " on" : ""}" data-bin="${b.id}" data-name="${esc(b.name.toLowerCase())}">
+    return `<li class="lib-card${b.id === o.activeId ? " on" : ""}"${o.actions ? ' draggable="true"' : ""} data-bin="${b.id}" data-name="${esc(b.name.toLowerCase())}">
       ${binThumb(b)}
       <div class="lib-body">
         <div class="lib-name">${esc(b.name)} <span class="chip ver">v${v.n}</span> ${chip}</div>
