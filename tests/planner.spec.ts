@@ -7,6 +7,8 @@ test.beforeEach(async ({ page }) => {
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  // The engine badge changes the header height when it finishes loading; wait for it so the grid does not shift under a drag.
+  await expect(page.locator("#engine")).not.toContainText("Loading", { timeout: 60_000 });
 });
 
 test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
@@ -67,13 +69,16 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
   await page.click('[data-add-case="320"]');
   await expect(page.locator("#board-title")).toContainText("8 x 6 cells");
   await expect(page.locator("#board-title")).toContainText("handle at the bottom");
+  // The shell is the real 444 x 358 outline; the handle sits inside it, in the bottom (handle side) margin, below the floor well (T42).
   const grid = (await page.locator("#grid rect.case").boundingBox())!;
   expect(grid.width).toBeGreaterThan(grid.height);
-  expect(grid.width / grid.height).toBeCloseTo(8 / 6, 2);
+  expect(grid.width / grid.height).toBeCloseTo(444 / 358, 2);
+  const well = (await page.locator("#grid .cd-well rect").first().boundingBox())!;
   const handle = (await page.locator("#grid .handle").boundingBox())!;
-  expect(handle.y).toBeGreaterThanOrEqual(grid.y + grid.height - 1); // below the case: the front, bottom long edge
+  expect(handle.y).toBeGreaterThanOrEqual(well.y + well.height - 1); // below the well, on the handle side
+  expect(handle.y + handle.height).toBeLessThanOrEqual(grid.y + grid.height + 1); // still inside the shell
   expect(handle.x + handle.width / 2).toBeCloseTo(grid.x + grid.width / 2, 0); // centered
-  expect(handle.width).toBeLessThan(grid.width); // a handle, not the whole edge
+  expect(handle.width / grid.width).toBeCloseTo(180 / 444, 2); // a handle, not the whole edge
 
   // Four 4 x 3 bins fill it exactly: 8 across, 6 deep.
   await page.fill('#quick-add input[name="x"]', "4");
@@ -92,4 +97,82 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
   await page.click('[data-add-case="120"]');
   await expect(page.locator("#board-title")).toContainText("3.5 x 5 cells");
   await expect(page.locator("#grid .handle")).toHaveCount(0);
+});
+
+test("case drawing is in mm: bins sit on the 14 / 23 mm grid origin at 52 mm per cell, with pointer hits in cells (T42)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.click('[data-add-case="320"]');
+  await page.fill('#quick-add input[name="x"]', "2");
+  await page.fill('#quick-add input[name="y"]', "1");
+  await page.click("#quick-add button");
+  const svg = page.locator("#grid");
+  await expect(svg).toHaveAttribute("viewBox", "0 0 444 358");
+  await expect(page.locator("#grid g.bins")).toHaveAttribute("transform", "translate(14 23)");
+  // Measure the svg and the first bin in one frame, so a layout change between two calls cannot skew them.
+  const m = await page.evaluate(() => {
+    const r = (e: Element) => { const q = e.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height }; };
+    return { svg: r(document.querySelector("#grid")!), bin: r(document.querySelector("#grid g.bin rect")!) };
+  });
+  const ppm = m.svg.w / 444;
+  expect(m.svg.w).toBeGreaterThanOrEqual(770); // fluid and wide enough for the ribs at 1280
+  expect(ppm).toBeGreaterThanOrEqual(1.6);
+  await expect(svg).toHaveAttribute("data-lod", "full");
+  // The first 2 x 1 bin is the bottom-left: 14 mm in from the left, 104 mm wide, its bottom edge at 23 + 312 mm (1.5 mm gap each side).
+  expect((m.bin.x - m.svg.x) / ppm).toBeCloseTo(14 + 1.5, 0);
+  expect(m.bin.w / ppm).toBeCloseTo(2 * 52 - 3, 0);
+  expect((m.bin.y + m.bin.h - m.svg.y) / ppm).toBeCloseTo(23 + 312 - 1.5, 0);
+  const b = { x: m.bin.x, y: m.bin.y, width: m.bin.w, height: m.bin.h };
+  // Drag it one full cell right (52 mm): the pointer is converted back to cells.
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 52 * ppm, cy, { steps: 4 });
+  await page.mouse.up();
+  const pr = await project(page);
+  expect(pr.cases[0]!.placements[0]).toMatchObject({ x: 1, y: 0 });
+});
+
+test("level of detail follows the drawn size: ribs + coordinates, rings only, plain cell lines (T42)", async ({ page }) => {
+  await page.click('[data-add-case="320"]');
+  const lod = async (w: number) => {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect.poll(async () => (await page.locator("#grid").boundingBox())!.width / 444).toBeGreaterThan(0);
+    return page.locator("#grid").getAttribute("data-lod");
+  };
+  expect(await lod(1280)).toBe("full");
+  await expect(page.locator("#grid .cd-ribs")).toHaveCount(1);
+  await expect(page.locator("#grid .cd-coords text")).toHaveCount(8 + 6);
+  await expect.poll(() => lod(700)).toBe("mid"); // stacked column: about 620 px wide = 1.4 px/mm
+  await expect(page.locator("#grid .cd-ribs")).toHaveCount(0);
+  await expect(page.locator("#grid .cd-rings")).toHaveCount(1);
+  await expect(page.locator("#grid .cd-coords")).toHaveCount(0);
+  await expect.poll(() => lod(390)).toBe("plain"); // phone: under 0.9 px/mm
+  await expect(page.locator("#grid .cd-rings")).toHaveCount(0);
+  await expect(page.locator("#grid text")).toHaveCount(0);
+  await expect.poll(() => lod(1280)).toBe("full"); // and back
+});
+
+test("120 is drawn upright with its half strip on the left, coordinates 1/2,1,2,3 and rows A-E; lid map shows both spots", async ({ page }) => {
+  await page.click('[data-add-case="120"]');
+  await expect(page.locator("#grid")).toHaveAttribute("viewBox", "0 0 205 357");
+  await expect(page.locator("#grid .cd-half")).toHaveCount(1);
+  await expect(page.locator("#grid .cd-coords text")).toHaveText(["1/2", "1", "2", "3", "A", "B", "C", "D", "E"]);
+  await page.click('[data-add-case="320"]');
+  await expect(page.locator(".lidmap .cd-spot")).toHaveCount(2);
+  await expect(page.locator(".lidmap")).toContainText("Left spot");
+  await expect(page.locator(".lidmap .cd-spot.filled")).toHaveCount(0);
+});
+
+test("screenshots of a 320 and a 120 at 1920 (T42)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  for (const kind of ["320", "120"]) {
+    await page.click(`[data-add-case="${kind}"]`);
+    await page.fill('#quick-add input[name="x"]', kind === "320" ? "3" : "1");
+    await page.fill('#quick-add input[name="y"]', kind === "320" ? "2" : "1.5");
+    await page.click("#quick-add button");
+    await page.waitForTimeout(150);
+    const shot = await page.locator("#grid").screenshot({ path: `test-results/case-${kind}-1920.png` });
+    await info.attach(`case-${kind}-1920.png`, { body: shot, contentType: "image/png" });
+    await page.screenshot({ path: `test-results/planner-${kind}-1920-page.png` });
+  }
 });

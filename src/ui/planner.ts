@@ -2,16 +2,16 @@
 // 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm, type Edge } from "../model/bin.ts";
-import { CASES, type CaseKind } from "../model/cases.ts";
+import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
 import { openInWorkshop } from "./workshop.ts";
+import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
-const S = 64; // px per cell in the SVG
-const PAD = 14;
-const HANDLE_W = 2.5 * S, HANDLE_H = 12; // the handle on the bottom edge of a 320/330, px in the SVG
+const MAX_PX_PER_MM = 2.6; // the case never draws bigger than this, so a 120 does not fill a tall screen
+const DEFAULT_PX_PER_MM = 1.9; // used while the grid has no width yet (hidden tab)
 const SVGNS = "http://www.w3.org/2000/svg";
 const EDGE_ORDER: Edge[] = ["right", "back", "left", "front"]; // counter-clockwise, seen from above
 
@@ -82,7 +82,8 @@ export function mountPlanner(host: HTMLElement) {
     if (inst && CASES[inst.kind].lidSpots) {
       const smalls = p.cases.filter((c) => c.kind === "120");
       const spots = inst.lidSpots ?? [null, null];
-      lid.innerHTML = `<h3>Lid spots</h3>` + ["Left half", "Right half"].map((name, i) => `
+      const lidNames = spots.map((id) => { const c = id && smalls.find((x) => x.id === id); return c ? caseLabel(p, c) : null; });
+      lid.innerHTML = `<h3>Lid spots</h3><svg class="lidmap" viewBox="0 0 444 358" role="img" aria-label="Lid with two 120 spots">${lidSpotsSvg(lidNames, 0.5)}</svg>` + ["Left half", "Right half"].map((name, i) => `
         <label>${name}<select data-lid="${i}"><option value="">(empty)</option>
         ${smalls.map((s) => `<option value="${s.id}"${spots[i] === s.id ? " selected" : ""}>${esc(caseLabel(p, s))}</option>`).join("")}
         </select></label>`).join("") + (smalls.length ? "" : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
@@ -120,27 +121,38 @@ export function mountPlanner(host: HTMLElement) {
       (inst ? `<li class="ok">No problems in ${esc(caseLabel(p, inst))}.</li>` : "");
   };
 
+  /** px per mm the grid is drawn at right now (viewBox is in mm, the width follows the column). */
+  let drawnPpm = 0;
+  const measurePpm = (W: number) => (svg.clientWidth > 0 ? svg.clientWidth / W : DEFAULT_PX_PER_MM);
+
   function drawGrid(p: Project, inst: CaseInstance | undefined, issues: ReturnType<typeof projectIssues>) {
     if (!inst) {
       svg.setAttribute("viewBox", "0 0 300 80");
+      svg.style.removeProperty("max-width");
       svg.innerHTML = `<text x="150" y="44" text-anchor="middle" class="empty">Add a case to start.</text>`;
       $("board-title").textContent = "";
+      drawnPpm = 0;
       return;
     }
     const c = CASES[inst.kind];
-    const W = c.cellsX * S, H = c.cellsY * S;
-    // The handle hangs off the bottom (front) long edge of a 320/330 (A15, Q35); room for it below the case.
-    const handleRoom = c.handleEdge ? HANDLE_H + 4 : 0;
-    svg.setAttribute("viewBox", `${-PAD} ${-PAD} ${W + 2 * PAD} ${H + 2 * PAD + handleRoom}`);
-    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · back at top${c.handleEdge ? ", handle at the bottom" : ""}`;
-    // Cell lines: whole cells, except the 120 whose 1.5 column sits on the left (D-04).
-    const major = (x: number) => (c.halfColumn === "left" ? x === 0 || (x - 1.5) % 1 === 0 && x >= 1.5 : x % 1 === 0);
-    let g = `<rect class="case" x="0" y="0" width="${W}" height="${H}" rx="6"/>`;
-    if (c.handleEdge) g += `<rect class="handle" x="${W / 2 - HANDLE_W / 2}" y="${H + 2}" width="${HANDLE_W}" height="${HANDLE_H}" rx="${HANDLE_H / 2}"><title>Handle</title></rect>`;
-    for (let x = 0.5; x < c.cellsX; x += 0.5) g += `<line class="${major(x) ? "cell" : "half"}" x1="${x * S}" y1="0" x2="${x * S}" y2="${H}"/>`;
-    for (let y = 0.5; y < c.cellsY; y += 0.5) g += `<line class="${y % 1 === 0 ? "cell" : "half"}" x1="0" y1="${y * S}" x2="${W}" y2="${y * S}"/>`;
+    // One <svg> per case: viewBox in mm, origin at the outer top-left (spec "Units"). The width is fluid;
+    // the cap keeps a tall 120 from filling the screen.
+    const { W, H, gx, gy } = caseGeom(inst.kind);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.style.maxWidth = `${Math.round(W * MAX_PX_PER_MM)}px`;
+    const ppm = drawnPpm = measurePpm(W);
+    svg.dataset.lod = lodFor(ppm);
+    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · hinge at top${c.handleEdge ? ", handle at the bottom" : ""}`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
+    svg.innerHTML = caseLayersSvg(inst.kind, ppm) +
+      `<g class="bins" transform="translate(${gx} ${gy})">${binsSvg(p, inst, bad, warn)}</g>`;
+  }
+
+  /** Simple bin rects in mm inside the grid group (origin = grid top-left). The new bin look is bin-draw.ts. */
+  function binsSvg(p: Project, inst: CaseInstance, bad: Set<number | undefined>, warn: Set<number | undefined>): string {
+    const c = CASES[inst.kind], S = CELL_MM, gap = 1.5;
+    let g = "";
     inst.placements.forEach((pl, i) => {
       const r = rectOf(p.library, pl);
       const s = specOf(p.library, pl);
@@ -148,18 +160,18 @@ export function mountPlanner(host: HTMLElement) {
       const x = r.x * S, y = (c.cellsY - r.y - r.h) * S, w = r.w * S, h = r.h * S;
       const name = p.library.find((b) => b.id === pl.binId)?.name ?? "";
       const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
-      g += `<g class="${cls}" data-i="${i}"><rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="5"/>`;
+      g += `<g class="${cls}" data-i="${i}"><rect x="${x + gap}" y="${y + gap}" width="${w - 2 * gap}" height="${h - 2 * gap}" rx="4"/>`;
       if (s.label) {
-        const e = rotatedEdge(s.labelEdge, pl.rot), t = 7;
-        const [lx, ly, lw, lh] = e === "back" ? [x + 4, y + 4, w - 8, t] : e === "front" ? [x + 4, y + h - 4 - t, w - 8, t]
-          : e === "left" ? [x + 4, y + 4, t, h - 8] : [x + w - 4 - t, y + 4, t, h - 8];
-        g += `<rect class="label" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="2"/>`;
+        const e = rotatedEdge(s.labelEdge, pl.rot), t = 5.5, m = 3;
+        const [lx, ly, lw, lh] = e === "back" ? [x + m, y + m, w - 2 * m, t] : e === "front" ? [x + m, y + h - m - t, w - 2 * m, t]
+          : e === "left" ? [x + m, y + m, t, h - 2 * m] : [x + w - m - t, y + m, t, h - 2 * m];
+        g += `<rect class="label" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="1.5"/>`;
       }
-      const fs = Math.max(9, Math.min(14, w / 6));
+      const fs = Math.max(7.3, Math.min(11.4, w / 6));
       g += `<text x="${x + w / 2}" y="${y + h / 2}" font-size="${fs}" text-anchor="middle">${esc(s.labelText || name)}</text>`;
-      g += `<text class="dim" x="${x + w / 2}" y="${y + h / 2 + fs + 2}" font-size="${fs * 0.8}" text-anchor="middle">${r.w}x${r.h} · ${heightMm(s.height)}mm</text></g>`;
+      g += `<text class="dim" x="${x + w / 2}" y="${y + h / 2 + fs + 1.5}" font-size="${fs * 0.8}" text-anchor="middle">${r.w}x${r.h} · ${heightMm(s.height)}mm</text></g>`;
     });
-    svg.innerHTML = g;
+    return g;
   }
 
   // --- actions -------------------------------------------------------------
@@ -240,9 +252,9 @@ export function mountPlanner(host: HTMLElement) {
   // --- drag on the grid ------------------------------------------------------
   let drag: { i: number; dx: number; dy: number; moved: boolean } | null = null;
   const toCells = (ev: PointerEvent) => {
-    const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
-    const c = CASES[current(store.project)!.kind];
-    return { x: pt.x / S, y: c.cellsY - pt.y / S };
+    const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse()); // mm, outer top-left
+    const k = current(store.project)!.kind, c = CASES[k], { gx, gy } = caseGeom(k);
+    return { x: (pt.x - gx) / CELL_MM, y: c.cellsY - (pt.y - gy) / CELL_MM };
   };
   svg.addEventListener("pointerdown", (ev) => {
     const g = (ev.target as Element).closest<SVGGElement>("g.bin");
@@ -287,6 +299,15 @@ export function mountPlanner(host: HTMLElement) {
     else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); remove(); }
   });
 
-  const unsub = store.subscribe(() => { if (!el.isConnected || !svg.isConnected) return unsub(); render(); });
+  // The detail level follows the drawn size: redraw when the width changes the px per mm (window resize, a tab shown).
+  const ro = new ResizeObserver(() => {
+    const inst = current(store.project);
+    if (!inst || !svg.isConnected) return;
+    const ppm = measurePpm(caseGeom(inst.kind).W);
+    if (Math.abs(ppm - drawnPpm) > 0.02 * drawnPpm || lodFor(ppm) !== svg.dataset.lod) render();
+  });
+  ro.observe(svg);
+
+  const unsub = store.subscribe(() => { if (!el.isConnected || !svg.isConnected) { ro.disconnect(); return unsub(); } render(); });
   render();
 }

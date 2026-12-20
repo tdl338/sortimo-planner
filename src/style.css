@@ -40,8 +40,15 @@ a.button.primary { background:var(--accent); color:#fff; border-radius:6px; padd
 .viewer canvas { display:block; touch-action:none; }
 
 /* Planner */
-.planner-cols { display:grid; grid-template-columns: 220px minmax(0,1fr) 260px; gap:18px; align-items:start; }
-@media (max-width: 900px) { .planner-cols { grid-template-columns: 1fr; } }
+/* The case drawing needs >= ~770 px (1.6 px/mm on a 444 mm case) for ribs and coordinates, so below 1400 px
+   the two sidebars share one column beside it; under 900 px everything stacks. */
+.planner-cols { display:grid; grid-template-columns: minmax(220px,260px) minmax(0,1fr); grid-template-areas: "cases board" "library board"; grid-template-rows: auto 1fr; gap:0 18px; align-items:start; }
+.planner-cols > .cases { grid-area:cases; }
+.planner-cols > .board { grid-area:board; }
+.planner-cols > .library { grid-area:library; }
+@media (min-width: 1400px) { .planner-cols { grid-template-columns: 220px minmax(0,1fr) 260px; grid-template-areas: "cases board library"; grid-template-rows: auto; } }
+@media (max-width: 900px) { .planner-cols { grid-template-columns: 1fr; grid-template-areas: "cases" "board" "library"; grid-template-rows: auto; } }
+.lidmap { display:block; width:100%; max-width:240px; margin:2px 0 6px; }
 .planner h3 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 6px; }
 .planner ul { list-style:none; padding:0; margin:0; }
 .planner li { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3px 0; }
@@ -54,13 +61,12 @@ button.x { background:none; border:0; font-size:18px; color:var(--muted); cursor
 .quick-add { display:flex; gap:6px; align-items:flex-end; margin-top:8px; }
 .quick-add input { width:56px; }
 .planner .row { display:flex; gap:6px; flex-wrap:wrap; }
-#grid { width:100%; max-height:78vh; display:block; outline:none; user-select:none; touch-action:none; }
-#grid .case { fill:#fafaf8; stroke:#555; stroke-width:2; }
-#grid .handle { fill:#8c9298; stroke:#555; stroke-width:1.5; }
-#grid .cell { stroke:#c9ccc6; stroke-width:1.2; }
-#grid .half { stroke:#e6e8e3; stroke-width:1; stroke-dasharray:3 4; }
+/* One <svg> per case, viewBox in mm; the width follows the column (planner.ts caps it at 2.6 px/mm). */
+#grid { width:100%; height:auto; display:block; margin:0 auto; overflow:visible; outline:none; user-select:none; touch-action:none; }
+#grid:focus-visible { outline:2px solid var(--accent); outline-offset:6px; }
 #grid .empty { fill:var(--muted); font-size:14px; }
 #grid g.bin { cursor:grab; }
+#grid g.bin rect, #grid g.bin path { vector-effect:non-scaling-stroke; }
 #grid g.bin rect:first-child { fill:#d9e9df; stroke:var(--accent); stroke-width:1.5; }
 #grid g.bin.sel rect:first-child { stroke-width:3.5; }
 #grid g.bin.warn rect:first-child { fill:#fbf1d9; stroke:#a86b00; }
