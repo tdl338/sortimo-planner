@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_BIN } from "../../src/model/bin.ts";
+import { newProject } from "../../src/model/project.ts";
+import { addBin, addVersion, latest, placementsBehind, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
+
+test("versions auto-number with optional note (W-02)", () => {
+  const p = newProject();
+  const b = addBin(p, "b1", "Screws", DEFAULT_BIN);
+  assert.equal(latest(b).n, 1);
+  assert.equal(addVersion(p, "b1", { ...DEFAULT_BIN, labelText: "M3" }, "add label"), 2);
+  assert.equal(addVersion(p, "b1", { ...DEFAULT_BIN, labelText: "M4" }), 3);
+  assert.deepEqual(b.versions.map((v) => [v.n, v.note]), [[1, undefined], [2, "add label"], [3, undefined]]);
+});
+
+test("placed bins stay on their version until updated (W-01)", () => {
+  const p = newProject();
+  addBin(p, "b1", "Screws", DEFAULT_BIN);
+  p.cases.push({ id: "c", kind: "320", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }, { binId: "b1", version: 1, x: 1, y: 0, rot: 0 }] });
+  const n = addVersion(p, "b1", { ...DEFAULT_BIN, magnets: false });
+  assert.equal(placementsBehind(p, "b1", n), 2);
+  assert.equal(p.cases[0]!.placements[0]!.version, 1);
+  assert.equal(updatePlacements(p, "b1", n), 2);
+  assert.equal(placementsBehind(p, "b1", n), 0);
+});
+
+test("sameSpec ignores key order; removeBin refuses placed bins", () => {
+  const { magnets, ...rest } = DEFAULT_BIN;
+  assert.ok(sameSpec(DEFAULT_BIN, { magnets, ...rest }));
+  assert.ok(!sameSpec(DEFAULT_BIN, { ...DEFAULT_BIN, textSize: 9 }));
+  const p = newProject();
+  addBin(p, "b1", "A", DEFAULT_BIN);
+  p.cases.push({ id: "c", kind: "120", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }] });
+  assert.equal(removeBin(p, "b1"), false);
+  p.cases[0]!.placements = [];
+  assert.equal(removeBin(p, "b1"), true);
+});
