@@ -21,22 +21,20 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [2, 0]]);
   await expect(page.locator("#layout-issues")).toContainText("No problems");
 
-  // Drag the second bin one cell left onto the first: overlap is flagged.
+  // Drag the second bin about a cell left onto the first: it snaps to the floor nodes (PL-01), overlap is flagged.
   const bin = page.locator("#grid g.bin").nth(1);
   const box = (await bin.boundingBox())!;
   const cell = box.width / 2;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 - cell * 1.5, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.move(box.x + box.width / 2 - cell * 1.2, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
   p = await project(page);
-  expect(p.cases[0]!.placements[1]).toMatchObject({ x: 0.5, y: 0 });
+  expect(p.cases[0]!.placements[1]).toMatchObject({ x: 1, y: 0 });
   await expect(page.locator("#layout-issues")).toContainText("overlaps");
   await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
 
-  // Arrow keys move in half cells; R rotates.
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
+  // Arrow keys move one node pitch (a whole cell, PL-01); R rotates.
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("r");
   p = await project(page);
@@ -236,4 +234,22 @@ test("PL-05 drag a size or a library card onto the case places it where dropped"
   await page.locator("#lib-list li.lib-card").first().dragTo(grid, { targetPosition: { x: box.width * 0.2, y: box.height * 0.5 } });
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
   await expect(page.locator("#drop-ghost")).toHaveCount(0);
+});
+
+test("PL-01 landing rule: a 1 x 1 in the 120 never lands in the half column's x 0; an old off-node layout is named", async ({ page }) => {
+  await page.click('[data-add-case="120"]');
+  await page.click('#size-palette [data-size="1x1"]');
+  let p = await project(page);
+  expect(p.cases[0]!.placements[0]).toMatchObject({ x: 0.5, y: 0 });
+  await page.locator("#grid").focus();
+  await page.keyboard.press("ArrowLeft"); // to x -0.5: refused
+  p = await project(page);
+  expect(p.cases[0]!.placements[0]!.x).toBe(0.5);
+  // An old layout: a 1 x 1 at (0.5, 0) in a 320.
+  await page.evaluate(() => (window as any).sortimo.store.update((pr: any) => {
+    pr.cases.push({ id: "old", kind: "320", placements: [{ binId: pr.library[0].id, version: 1, x: 0.5, y: 0, rot: 0 }] });
+  }));
+  await page.click('.case-item >> nth=1');
+  await expect(page.locator("#layout-issues")).toContainText("off the floor nodes");
+  await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
 });
