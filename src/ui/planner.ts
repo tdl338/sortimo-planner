@@ -11,6 +11,7 @@ import { openInWorkshop } from "./workshop.ts";
 
 const S = 64; // px per cell in the SVG
 const PAD = 14;
+const HANDLE_W = 2.5 * S, HANDLE_H = 12; // the handle on the bottom edge of a 320/330, px in the SVG
 const SVGNS = "http://www.w3.org/2000/svg";
 const EDGE_ORDER: Edge[] = ["right", "back", "left", "front"]; // counter-clockwise, seen from above
 
@@ -128,11 +129,14 @@ export function mountPlanner(host: HTMLElement) {
     }
     const c = CASES[inst.kind];
     const W = c.cellsX * S, H = c.cellsY * S;
-    svg.setAttribute("viewBox", `${-PAD} ${-PAD} ${W + 2 * PAD} ${H + 2 * PAD}`);
-    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · back at top`;
+    // The handle hangs off the bottom (front) long edge of a 320/330 (A15, Q35); room for it below the case.
+    const handleRoom = c.handleEdge ? HANDLE_H + 4 : 0;
+    svg.setAttribute("viewBox", `${-PAD} ${-PAD} ${W + 2 * PAD} ${H + 2 * PAD + handleRoom}`);
+    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · back at top${c.handleEdge ? ", handle at the bottom" : ""}`;
     // Cell lines: whole cells, except the 120 whose 1.5 column sits on the left (D-04).
     const major = (x: number) => (c.halfColumn === "left" ? x === 0 || (x - 1.5) % 1 === 0 && x >= 1.5 : x % 1 === 0);
     let g = `<rect class="case" x="0" y="0" width="${W}" height="${H}" rx="6"/>`;
+    if (c.handleEdge) g += `<rect class="handle" x="${W / 2 - HANDLE_W / 2}" y="${H + 2}" width="${HANDLE_W}" height="${HANDLE_H}" rx="${HANDLE_H / 2}"><title>Handle</title></rect>`;
     for (let x = 0.5; x < c.cellsX; x += 0.5) g += `<line class="${major(x) ? "cell" : "half"}" x1="${x * S}" y1="0" x2="${x * S}" y2="${H}"/>`;
     for (let y = 0.5; y < c.cellsY; y += 0.5) g += `<line class="${y % 1 === 0 ? "cell" : "half"}" x1="0" y1="${y * S}" x2="${W}" y2="${y * S}"/>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));

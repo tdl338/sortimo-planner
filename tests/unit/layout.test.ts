@@ -18,12 +18,12 @@ test("footprint swaps on 90/270", () => {
 });
 
 test("full 320 with no gaps has no issues", () => {
-  const c: CaseInstance = { id: "c", kind: "320", placements: [at("big", 0, 0), at("big", 3, 0), at("big", 0, 4), at("big", 3, 4)] };
-  assert.deepEqual(caseIssues(proj({ big: { footprintX: 3, footprintY: 4 } }, [c]), c), []);
+  const c: CaseInstance = { id: "c", kind: "320", placements: [at("big", 0, 0), at("big", 4, 0), at("big", 0, 3), at("big", 4, 3)] };
+  assert.deepEqual(caseIssues(proj({ big: { footprintX: 4, footprintY: 3 } }, [c]), c), []);
 });
 
 test("overlap, outside and off-grid are blocked", () => {
-  const c: CaseInstance = { id: "c", kind: "320", placements: [at("a", 0, 0), at("a", 1.5, 1.5), at("a", 5, 7.5), at("a", 2.25, 4)] };
+  const c: CaseInstance = { id: "c", kind: "320", placements: [at("a", 0, 0), at("a", 1.5, 1.5), at("a", 7, 5), at("a", 2.25, 4)] };
   const msgs = caseIssues(proj({ a: { footprintX: 2, footprintY: 2 } }, [c]), c).map((i) => `${i.placement}:${i.message}`);
   assert.ok(msgs.some((m) => m.startsWith("1:") && m.includes("overlaps")));
   assert.ok(msgs.some((m) => m.startsWith("2:") && m.includes("sticks out")));
@@ -79,6 +79,7 @@ test("two 120s fit within the 320/330 lid footprint (Q33)", () => {
       assert.ok(Math.abs(s.cx) + s.sx / 2 <= lid.x / 2, "inside lid in x");
       assert.ok(Math.abs(s.cy) + s.sy / 2 <= lid.y / 2, "inside lid in y");
     }
-    assert.ok(a.cy + a.sy / 2 <= b.cy - b.sy / 2, "the two 120s do not overlap");
+    assert.ok(a.cx + a.sx / 2 <= b.cx - b.sx / 2, "the two 120s do not overlap (side by side along x)");
+    assert.ok(a.cx < b.cx, "spot 0 is the left one");
   }
 });

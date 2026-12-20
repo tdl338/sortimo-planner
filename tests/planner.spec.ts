@@ -62,3 +62,34 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   p = await project(page);
   expect(p.cases).toHaveLength(2);
 });
+
+test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)", async ({ page }) => {
+  await page.click('[data-add-case="320"]');
+  await expect(page.locator("#board-title")).toContainText("8 x 6 cells");
+  await expect(page.locator("#board-title")).toContainText("handle at the bottom");
+  const grid = (await page.locator("#grid rect.case").boundingBox())!;
+  expect(grid.width).toBeGreaterThan(grid.height);
+  expect(grid.width / grid.height).toBeCloseTo(8 / 6, 2);
+  const handle = (await page.locator("#grid .handle").boundingBox())!;
+  expect(handle.y).toBeGreaterThanOrEqual(grid.y + grid.height - 1); // below the case: the front, bottom long edge
+  expect(handle.x + handle.width / 2).toBeCloseTo(grid.x + grid.width / 2, 0); // centered
+  expect(handle.width).toBeLessThan(grid.width); // a handle, not the whole edge
+
+  // Four 4 x 3 bins fill it exactly: 8 across, 6 deep.
+  await page.fill('#quick-add input[name="x"]', "4");
+  await page.fill('#quick-add input[name="y"]', "3");
+  await page.click("#quick-add button");
+  for (let i = 0; i < 3; i++) await page.click("[data-place]");
+  const p = await project(page);
+  expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [4, 0], [0, 3], [4, 3]]);
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+  await page.screenshot({ path: "test-results/planner-landscape.png", fullPage: true });
+
+  // A 330 is the same; a 120 has no handle and stays upright 3.5 x 5.
+  await page.click('[data-add-case="330"]');
+  await expect(page.locator("#board-title")).toContainText("8 x 6 cells");
+  await expect(page.locator("#grid .handle")).toHaveCount(1);
+  await page.click('[data-add-case="120"]');
+  await expect(page.locator("#board-title")).toContainText("3.5 x 5 cells");
+  await expect(page.locator("#grid .handle")).toHaveCount(0);
+});

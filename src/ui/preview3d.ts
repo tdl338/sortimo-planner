@@ -39,6 +39,13 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   box(WALL, D + 2 * WALL, H, W, -WALL, 0, mats.shell);
   box(W, WALL, H, 0, -WALL, 0, mats.shell);
   box(W, WALL, H, 0, D, 0, mats.shell);
+  if (c.handleEdge === "front") {
+    // Carrying handle on the near (front) long wall: a bar on two posts, standing out from the wall.
+    const hw = 2.5 * CELL_MM, hx = (W - hw) / 2, out = 14, hz = H * 0.55, hh = 16;
+    box(hw, out, hh, hx, -WALL - out, hz, mats.handle).name = "handle";
+    box(10, out, hh + 14, hx, -WALL - out, hz - 14, mats.handle);
+    box(10, out, hh + 14, hx + hw - 10, -WALL - out, hz - 14, mats.handle);
+  }
 
   const ids = p.library.map((b) => b.id);
   inst.placements.forEach((pl, i) => {
@@ -61,14 +68,15 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   return g;
 }
 
-interface Mats { edge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(i: number): THREE.Material; dispose(): void }
+interface Mats { handle: THREE.Material; edge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(i: number): THREE.Material; dispose(): void }
 function makeMats(): Mats {
   const shell = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, transparent: true, opacity: 0.35, depthWrite: false });
   const lid = new THREE.MeshStandardMaterial({ color: 0x80868c, transparent: true, opacity: 0.5, depthWrite: false });
   const label = new THREE.MeshStandardMaterial({ color: 0x222222 });
+  const handle = new THREE.MeshStandardMaterial({ color: 0x4a4f54, roughness: 0.7 });
   const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
   const bins = COLORS.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
-  return { edge, shell, lid, label, bin: (i) => bins[Math.max(0, i) % bins.length]!, dispose() { [edge, shell, lid, label, ...bins].forEach((m) => m.dispose()); } };
+  return { edge, shell, lid, label, handle, bin: (i) => bins[Math.max(0, i) % bins.length]!, dispose() { [edge, shell, lid, label, handle, ...bins].forEach((m) => m.dispose()); } };
 }
 
 /** The selected case; for a 320/330 also its lid and the 120s on its two spots. */
@@ -90,7 +98,7 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats): Built {
     const spots = inst.lidSpots ?? [null, null];
     const k = CASES["120"];
     const w120 = k.cellsX * CELL_MM, d120 = k.cellsY * CELL_MM; // inner grid of a 120
-    // Two 120s turned 90 degrees, one on each half of the lid (P-02), both inside it.
+    // Two 120s side by side on the lid (P-02), spot 0 left, spot 1 right, both inside it.
     const centers = lidSpotCenters(inst.kind);
     spots.forEach((id, i) => {
       if (!id) return;
@@ -98,9 +106,10 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats): Built {
       if (!small) return void issues.push(`Lid spot ${i + 1}: case not found.`);
       const g = buildCase(p, small, mats);
       const { cx, cy } = centers[i]!;
-      // Rotating +90 degrees maps local (x, y) to (-y, x): inner center (w/2, d/2) -> (-d/2, w/2).
-      g.rotation.z = Math.PI / 2;
-      g.position.set(mx + cx + d120 / 2, my + cy - w120 / 2, top + LID + FLOOR);
+      // Turned a further 90 degrees with the lid (was 90 on the portrait lid, so 180 now): local (x, y)
+      // maps to (-x, -y), so the inner center (w/2, d/2) lands at (-w/2, -d/2).
+      g.rotation.z = Math.PI;
+      g.position.set(mx + cx + w120 / 2, my + cy + d120 / 2, top + LID + FLOOR);
       g.name = `lid-${i}`;
       root.add(g);
     });
@@ -119,7 +128,7 @@ export function mountPreview(el: HTMLElement) {
         <button id="p3-fit">Fit to view</button></div>
       <p class="muted hint" id="p3-note"></p>
       <div id="p3-view" class="viewer3d"></div>
-      <p class="muted hint">Drag to orbit, scroll to zoom. The lid is drawn at its real outer size (358 x 444 mm). Cases are simple boxes drawn to the grid, not to real outer sizes. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
+      <p class="muted hint">Drag to orbit, scroll to zoom. The lid is drawn at its real outer size (444 x 358 mm, landscape). The 320/330 handle is on the near long edge. Cases are simple boxes drawn to the grid, not to real outer sizes. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
     </section>`;
   const sel = root.querySelector<HTMLSelectElement>("#p3-case")!;
   const note = root.querySelector<HTMLElement>("#p3-note")!;
@@ -189,10 +198,10 @@ export function mountPreview(el: HTMLElement) {
       (CASES[inst.kind].lidSpots ? `, ${on} T-BOXX 120 on the lid` + (on ? "" : " (set lid spots in the Planner)") : "") + "." +
       (issues.length ? " " + issues.join(" ") : "");
     root.dataset.meshes = String(group.children.length);
-    // Bounding boxes of the lid and the 120s on it, [minX, minY, minZ, maxX, maxY, maxZ] in mm,
+    // Bounding boxes of the lid, the 120s on it and the handle, [minX, minY, minZ, maxX, maxY, maxZ] in mm,
     // so tests can check the 120s sit inside the lid.
     const bounds: Record<string, number[]> = {};
-    for (const name of ["lid", "lid-0", "lid-1"]) {
+    for (const name of ["lid", "lid-0", "lid-1", "handle"]) {
       const o = group.getObjectByName(name);
       if (!o) continue;
       const b = new THREE.Box3().setFromObject(o);
