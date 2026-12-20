@@ -19,3 +19,32 @@ test("chamfer polygon clamps to half the short side", () => {
   assert.deepEqual(chamferPoly(50, 30, 7)[0], [7, 0]);
   assert.deepEqual(chamferPoly(8, 40, 7).slice(0, 2), [[4, 0], [4, 0]]);
 });
+
+import { binDetails } from "../../src/ui/bin-preview-shape.ts";
+
+test("preview details: dividers, label, scoops and lip follow the spec (WS-02)", () => {
+  const plain = binDetails({ ...DEFAULT_BIN, label: false });
+  assert.equal(plain.dividers.length, 0);
+  assert.equal(plain.shelf, null);
+  assert.equal(plain.scoops.length, 0);
+  assert.equal(plain.lip, null);
+
+  const s = binDetails({ ...DEFAULT_BIN, footprintX: 2, footprintY: 2, zonesX: "1,2", zonesY: "1,1,1", dividerHeight: 50, label: false });
+  assert.equal(s.dividers.length, 3); // 1 cut along X, 2 along Y
+  const x = s.dividers[0]!; // zones 1:2 puts the cut a third of the way across
+  assert.ok(x.min[0] < 103.5 / 2 - 1 && x.max[2] === 63.5 / 2);
+  assert.ok(s.dividers[1]!.min[1] < s.dividers[2]!.min[1]);
+
+  const l = binDetails({ ...DEFAULT_BIN, footprintX: 2, labelEdge: "back", labelHeight: 10 });
+  assert.ok(l.shelf && l.shelf.max[1] > 40 && l.shelf.max[1] - l.shelf.min[1] === 10);
+  assert.equal(l.card, null);
+  const slot = binDetails({ ...DEFAULT_BIN, footprintX: 2, labelStyle: "slot", labelEdge: "left" });
+  assert.ok(slot.card && slot.frame && slot.shelf);
+
+  const sc = binDetails({ ...DEFAULT_BIN, label: false, scoopFront: true, scoopRight: true, scoopRadius: 10 });
+  assert.deepEqual(sc.scoops.map((c) => c.edge), ["front", "right"]);
+  assert.equal(sc.scoops[0]!.r, 10);
+
+  const lip = binDetails({ ...DEFAULT_BIN, stackingLip: true, lipHeight: 3 });
+  assert.ok(lip.lip && lip.lip.z1 === 63.5 && lip.lip.z0 === 60.5 && lip.body === 60.5);
+});

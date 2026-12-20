@@ -103,3 +103,19 @@ test("live 3D bin preview redraws on field change, no render, with caption (WS-0
   await expect(host).toHaveAttribute("data-chamfer", "7");
   await expect(page.locator("#result")).toBeHidden(); // nothing was rendered
 });
+
+test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({ page }) => {
+  await page.goto("#workshop");
+  const host = page.locator("#bin-preview");
+  const form = page.locator("#bin-form");
+  await expect(host).toHaveAttribute("data-dividers", "0");
+  await expect(host).toHaveAttribute("data-label", "shelf");
+  await expect(host).toHaveAttribute("data-lip", "0");
+  await form.locator('input[name="zonesX"]').fill("1,2");
+  await form.locator('input[name="zonesY"]').fill("1,1,1");
+  await expect(host).toHaveAttribute("data-dividers", "3");
+  await form.locator('input[name="scoopFront"]').check();
+  await expect(host).toHaveAttribute("data-scoops", "front");
+  await form.locator('input[name="stackingLip"]').check();
+  await expect(host).not.toHaveAttribute("data-lip", "0");
+});
