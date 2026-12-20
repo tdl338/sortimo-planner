@@ -55,7 +55,7 @@ test("autosave, save/open file, share link, new project (S-01)", async ({ page }
   await page.goto(link);
   await expect(page.locator("#project-name")).toHaveValue("Van left");
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
-  expect(dialogs.length).toBe(n);
+  expect(dialogs.slice(n)).toEqual([]);
   expect(new URL(page.url()).hash).toBe("#planner");
 
   // Open file over a non-empty project asks, then replaces.

@@ -49,11 +49,15 @@ const remount = () => show(current);
 mountProjectBar(document.getElementById("projectbar")!, remount);
 
 /** #p=<code> opens a shared project (S-01), then drops the code from the URL. */
+let opening = ""; // the share code being opened: a second route() for it (load + hashchange) must not ask again
 async function route() {
   const hash = location.hash.slice(1);
   if (hash.startsWith(SHARE_PREFIX)) {
+    if (opening === hash) return;
+    opening = hash;
     const opened = await openShared(hash.slice(SHARE_PREFIX.length));
     history.replaceState(null, "", location.pathname + location.search + "#planner");
+    opening = "";
     show(opened ? "planner" : current);
     return;
   }
