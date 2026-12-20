@@ -4,8 +4,11 @@ A browser tool for planning 3D-printed bins for Sortimo T-BOXX 320, 330 and 120
 cases and exporting them as STL. Bins are rendered on your own machine with
 OpenSCAD compiled to WebAssembly. There is no server and no account.
 
-Status: early skeleton. The bin workshop renders and downloads one bin. The
-planner, 3D preview and export queue are not built yet. See
+Status: working preview. The bin workshop renders bins into a versioned
+library, the planner lays them out in 320, 330 and 120 cases (with 120s on a
+320/330 lid), the 3D tab shows a case with its bins, and the Export tab renders
+every placed bin through a queue (progress, cancel) into a zip of STLs or one
+3MF. Save/load as a file and share links are not built yet. See
 [docs/architecture.md](docs/architecture.md).
 
 ## Develop

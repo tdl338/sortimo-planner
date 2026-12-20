@@ -88,4 +88,10 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
   await expect(rows.nth(2)).toHaveAttribute("data-status", "done");
   await expect(page.locator("#export-note")).toContainText("Missing (not rendered): 0.5x1 v1.");
   await page.screenshot({ path: "test-results/export.png", fullPage: true });
+
+  // Changing the project makes the finished file stale, so it is dropped.
+  await page.click('button[data-tab="planner"]');
+  await quickAdd(page, 2, 1);
+  await page.click('button[data-tab="export"]');
+  await expect(page.locator("#export-result")).toHaveCount(0);
 });

@@ -140,15 +140,21 @@ column on the LEFT. Cell pitch 52 mm.
 
 ## 5. Export, save, share
 
-- **Export (E-02).** The queue renders each distinct (bin, version), which a
-  placement multiplies. Output is either a zip with one STL per bin, or one
-  3MF with every bin as an object. Both are written in JS (a small zip writer,
-  3MF = zip + XML).
+- **Export (E-01, E-02).** `src/ui/export.ts` lists one row per distinct bin
+  spec (versions with equal specs render once; unplaced library bins can be
+  picked too) and renders them through the shared `RenderClient` queue with
+  per-row status, elapsed time and cancel. Output is either a zip with one STL
+  per bin (`<name>_v<n>_x<count>.stl`), or one 3MF with one object per bin and
+  one build item per placed copy on a simple grid (no bed-size arrange; use the
+  slicer's Arrange). Both are written in JS with no dependency:
+  `src/export/zip.ts` (deflate via `CompressionStream`, STORE fallback) and
+  `src/export/threemf.ts` (STL -> shared-vertex mesh -> 3MF core XML).
 - **Save (S-01).** Autosave the project to `localStorage` (debounced).
   Download/upload a `.sortimo.json` file. The share link is `#p=<base64url(deflate(json))>`,
   using `CompressionStream`. Nothing leaves the browser.
-- **Caching.** STLs are keyed by a hash of (generator commit, defines) and kept
-  in IndexedDB, so a re-export skips unchanged bins.
+- **Caching.** STLs are keyed by (generator commit, entry file, defines) and
+  kept in IndexedDB (`src/export/cache.ts`, best effort, no size limit or
+  eviction yet), so a re-export skips unchanged bins.
 
 ## 6. Pinned inputs
 
@@ -184,9 +190,8 @@ use is a later step.
 
 ## 9. Not decided yet / follow-ups
 
-- The planner grid UI, the workshop + library + versions UI, the Three.js
-  preview, the export queue UI + zip/3MF, save/share, and the Pages workflow:
-  separate board tasks.
+- Save/load as a file and share links (S-01): board task T18. The planner,
+  library, 3D preview, export and Pages workflow are built.
 - Decided: the generator submodule is the tdl338/Sortimo fork, not upstream (lead, 2026-12-19). Upstream PRs are on hold.
 - An About page with the OpenSCAD source link (GPL). Today only `COPYING` and `SOURCE.txt` ship next to the wasm.
 - Whether a newer WASM build (threads, newer manifold) is worth building ourselves.

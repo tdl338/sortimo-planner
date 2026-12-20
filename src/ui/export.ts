@@ -31,21 +31,31 @@ const state = {
   copies: true,
   running: false,
   building: false,
-  download: null as { url: string; name: string; note: string } | null,
+  download: null as { url: string; name: string; note: string; sig: string } | null,
 };
 let redraw: (() => void) | null = null;
+
+/** What a finished file was built from; any change makes it stale. */
+const signature = (rows: Row[]) => JSON.stringify(rows.map((r) => [r.item.key, r.item.placed, r.item.spec]));
+
+function dropDownload() {
+  if (state.download) URL.revokeObjectURL(state.download.url);
+  state.download = null;
+}
 
 /** Rebuilds rows from the project, keeping picks and finished STLs of unchanged bins. */
 function syncRows() {
   if (state.running) return;
   const old = state.rows;
-  state.rows = exportItems(store.project).map((item) => {
+  const items = exportItems(store.project);
+  state.rows = items.map((item) => {
     const prev = old.find((r) => r.item.key === item.key && sameSpec(r.item.spec, item.spec));
     const row: Row = { item, picked: prev ? prev.picked : item.placed > 0 && !item.blocked, status: "idle" };
     if (prev?.status === "done" && prev.stl) Object.assign(row, { status: "done", stl: prev.stl, ms: prev.ms, cached: prev.cached });
     if (item.blocked) row.picked = false;
     return row;
   });
+  if (state.download && state.download.sig !== signature(state.rows)) dropDownload();
 }
 
 const waitForEngine = (client: RenderClient) => new Promise<string>((resolve, reject) => {
@@ -59,8 +69,8 @@ async function runExport(client: RenderClient) {
   const todo = state.rows.filter((r) => r.picked && !r.item.blocked);
   if (!todo.length || state.running) return;
   state.running = true;
-  if (state.download) { URL.revokeObjectURL(state.download.url); state.download = null; }
-  for (const r of todo) if (!(r.status === "done" && r.stl)) Object.assign(r, { status: "queued", error: undefined, ms: undefined, cached: false, started: undefined });
+  dropDownload();
+  for (const r of todo) if (!(r.status === "done" && r.stl)) Object.assign(r, { status: "queued", jobId: undefined, error: undefined, ms: undefined, cached: false, started: undefined });
   redraw?.();
 
   const off = client.onChange((id: number, st: JobStatus) => {
@@ -112,7 +122,8 @@ function cancel(client: RenderClient, rows: Row[]) {
 async function buildDownload() {
   const done = state.rows.filter((r) => r.picked && r.status === "done" && r.stl);
   const missing = state.rows.filter((r) => r.picked && !(r.status === "done" && r.stl)).map((r) => r.item.name);
-  if (state.download) { URL.revokeObjectURL(state.download.url); state.download = null; }
+  const skipped = state.rows.filter((r) => r.item.blocked && r.item.placed > 0).map((r) => r.item.name);
+  dropDownload();
   if (!done.length) { redraw?.(); return; }
   state.building = true;
   redraw?.();
@@ -133,8 +144,10 @@ async function buildDownload() {
       name = base + ".3mf";
     }
     const parts = [`${done.length} bin${done.length > 1 ? "s" : ""}`, `${(blob.size / 1024).toFixed(0)} KB`];
-    const note = parts.join(", ") + (missing.length ? `. Missing (not rendered): ${missing.join(", ")}.` : ".");
-    state.download = { url: URL.createObjectURL(blob), name, note };
+    const note = parts.join(", ") + "."
+      + (missing.length ? ` Missing (not rendered): ${missing.join(", ")}.` : "")
+      + (skipped.length ? ` Skipped (can't render): ${skipped.join(", ")}.` : "");
+    state.download = { url: URL.createObjectURL(blob), name, note, sig: signature(state.rows) };
   } catch (e) {
     state.download = null;
     alert(`Could not build the file: ${(e as Error).message}`);
