@@ -97,7 +97,7 @@ test("live 3D bin preview redraws on field change, no render, with caption (WS-0
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("3");
   await expect(host).not.toHaveAttribute("data-w", String(w0));
-  await form.locator('select[name="heightSel"]').selectOption("H95");
+  await form.locator('input[name="heightSel"][value="H95"]').check({ force: true });
   await expect(host).toHaveAttribute("data-h", "95.5");
   expect(Number(await host.getAttribute("data-draws"))).toBeGreaterThan(draws);
   await expect(host).toHaveAttribute("data-chamfer", "7");
