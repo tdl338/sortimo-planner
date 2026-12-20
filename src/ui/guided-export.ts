@@ -3,12 +3,12 @@
 // panel (zip any time, 3MF when all are done, print bed with Edit, magnets, label cards). The run,
 // the rows and the file packing are the Export tab's (export.ts): both views show one run.
 import type { RenderClient } from "../render/client.ts";
-import { checkDividerLabels, geometry, withDefaults } from "../model/bin.ts";
 import { caseLabel } from "../model/layout.ts";
 import { sameSpec } from "../model/library.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { store } from "../state.ts";
-import { bedFieldHtml, wireBedField } from "./bed-field.ts";
+import { wireBedField } from "./bed-field.ts";
+import { bedLineHtml, downloadPacked, filesRowsHtml, labelCards, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { exportQueue as q, type QueueRow } from "./export.ts";
 import { fmtApprox } from "../export/estimate.ts";
 
@@ -30,23 +30,6 @@ export function rowsOfCase(p: Project, c: CaseInstance, rows: QueueRow[]): { row
 
 /** EX-01: what the bins of a case still cost to render. A bin shared with an earlier case counts there, once. */
 const caseMs = (items: { row: QueueRow }[]) => items.reduce((t, i) => t + q.rowMs(i.row), 0);
-
-function magnetsLine(rows: QueueRow[]): string {
-  if (!rows.length) return "Magnet holes: on";
-  const on = rows.filter((r) => r.item.spec.magnets).length;
-  return on === rows.length ? "Magnet holes: on" : on === 0 ? "Magnet holes: off" : `Magnet holes: on for ${on} of ${rows.length} bins`;
-}
-
-/** Label cards the bins call for: one per card slot, one per divider holder the generator builds. */
-export function labelCards(rows: QueueRow[]): { slots: number; dividers: number } {
-  let slots = 0, dividers = 0;
-  for (const r of rows) {
-    const s = withDefaults(r.item.spec);
-    if (geometry(s).slot) slots += Math.max(1, r.item.placed);
-    dividers += checkDividerLabels(s).filter((d) => d.ok).length * Math.max(1, r.item.placed);
-  }
-  return { slots, dividers };
-}
 
 export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash: string) => void) {
   q.sync();
@@ -78,10 +61,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
   const exported = () => placed().filter((r) => r.picked && !r.item.blocked);
 
   const drawBed = () => {
-    const { bedX, bedY } = store.project.settings;
-    $("gx-bed").innerHTML = editingBed
-      ? `${bedFieldHtml("gx-bed-field")} <button type="button" class="ghost" id="gx-bed-ok">Done</button>`
-      : `Print bed ${bedX} × ${bedY} · <button type="button" class="ghost" id="gx-bed-edit">Edit</button>`;
+    $("gx-bed").innerHTML = bedLineHtml("gx", editingBed);
   };
 
   const drawQueue = () => {
@@ -94,13 +74,10 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
     const idle = !f.running;
     const startLabel = done === todo.length && todo.length ? "All rendered" : failed && idle ? `Render ${todo.length - done} again` : `Render ${todo.length} bin${todo.length === 1 ? "" : "s"}`;
     $("gx-actions").innerHTML = rows.length ? `
-      <button type="button" class="primary" id="gx-start" ${!idle || !todo.length || done === todo.length || f.building ? "disabled" : ""}>${startLabel}</button>
-      <button type="button" class="ghost" id="gx-pause" aria-pressed="${f.paused}" ${f.running ? "" : "disabled"}>${f.paused ? "Resume" : "Pause"}</button>
+      <button type="button" class="primary" id="gx-start" ${!idle || !todo.length || done === todo.length ? "disabled" : ""}>${startLabel}</button>
+      ${pauseButtonHtml("gx", f)}
       <button type="button" class="ghost" id="gx-cancel" ${f.running ? "" : "disabled"}>Cancel all</button>
-      <span class="seg" role="group" aria-label="Order">
-        <button type="button" data-order="case" aria-pressed="${f.order === "case"}">By case</button>
-        <button type="button" data-order="small" aria-pressed="${f.order === "small"}">Small first</button>
-      </span>
+      ${orderSegHtml(f)}
       <progress id="gx-progress" max="${todo.length || 1}" value="${finished}"></progress>
       <span id="gx-count" class="muted" role="status">${f.paused ? "Paused · " : ""}${done} of ${todo.length} done${failed && idle ? " · some did not finish" : ""}</span>
       <span id="gx-eta" class="muted">${q.etaText()}</span>` : "";
@@ -126,12 +103,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
     }).join("") : `<p class="muted" id="gx-empty">No bins are placed yet. Go back to Bins and put some in your cases.</p>`;
 
     // Files: the zip any time something is ready, the 3MF only when nothing is left.
-    const ready = todo.filter((r) => r.status === "done").length;
-    const all = todo.length > 0 && ready === todo.length;
-    $("gx-files").innerHTML = `
-      <div class="file-row"><button type="button" class="primary" id="gx-zip" ${ready && !f.building ? "" : "disabled"}>STL per bin (.zip)</button><span class="muted" id="gx-zip-note">${ready} ready</span></div>
-      <div class="file-row"><button type="button" class="primary" id="gx-3mf" ${all && !f.building ? "" : "disabled"}>All bins, one .3mf</button><span class="muted" id="gx-3mf-note">${all ? "ready" : todo.length ? `unlocks when all are done · ${ready} of ${todo.length}` : "no bins"}</span></div>
-      <label class="sub"><input type="checkbox" id="gx-copies" ${f.copies ? "checked" : ""}> In the 3MF, one copy per placed bin</label>`;
+    $("gx-files").innerHTML = filesRowsHtml("gx", todo, f);
     $("gx-magnets").textContent = magnetsLine(todo);
     const cards = labelCards(todo);
     $("gx-cards").textContent = cards.slots + cards.dividers
@@ -139,19 +111,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
       : "Label cards: none needed.";
   };
 
-  const download = async (format: "zip" | "3mf", msg: HTMLElement) => {
-    msg.textContent = "Packing…";
-    try {
-      const file = await q.pack(format);
-      if (!file) { msg.textContent = "Nothing is ready yet."; return; }
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(file.blob);
-      a.download = file.name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      msg.textContent = `${file.name}: ${file.note}`;
-    } catch (e) { msg.textContent = `Could not build the file: ${(e as Error).message}`; }
-  };
+  const download = (format: "zip" | "3mf") => downloadPacked(q.pack, format, (text) => { $("gx-file-msg").textContent = text; });
 
   wireBedField(root);
   root.addEventListener("change", (e) => {
@@ -166,8 +126,8 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
     else if (t.id === "gx-cancel") q.cancelAll(client);
     else if (t.dataset.order) q.setOrder(t.dataset.order as "case" | "small");
     else if (t.dataset.retry) q.retry(client, t.dataset.retry);
-    else if (t.id === "gx-zip") void download("zip", $("gx-file-msg"));
-    else if (t.id === "gx-3mf") void download("3mf", $("gx-file-msg"));
+    else if (t.id === "gx-zip") void download("zip");
+    else if (t.id === "gx-3mf") void download("3mf");
     else if (t.id === "gx-bed-edit") { editingBed = true; drawBed(); root.querySelector<HTMLInputElement>("[data-bed=x]")?.focus(); }
     else if (t.id === "gx-bed-ok") { editingBed = false; drawBed(); }
     else if (t.id === "gx-done") go("planner");

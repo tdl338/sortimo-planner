@@ -117,7 +117,7 @@ test("SH-01: the pill and the n/N badge follow a queue across the tabs, and the 
   await finishJob(page, 2);
   await expect(pill(page)).toBeHidden();
   await expect(badge(page)).toHaveCount(0);
-  await expect(page.locator("#export-download")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#export-3mf")).toBeEnabled({ timeout: 30_000 });
 });
 
 test("SH-01: in the guided flow the pill says paused, shows on the start screen, and opens the guided Export step", async ({ page }) => {

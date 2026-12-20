@@ -124,8 +124,7 @@ dialog.sv .row { justify-content:flex-end; }
 .export-table th, .export-table td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); font-size:13px; }
 .export-table .st.done { color:var(--accent); } .export-table .st.failed, .export-table .st.block { color:var(--bad); }
 .export-table .st.cancelled { color:var(--muted); }
-.export-format { border:1px solid var(--line); border-radius:6px; padding:8px 14px; display:flex; flex-direction:column; gap:4px; font-size:14px; }
-.export-format .sub { margin-left:22px; font-size:13px; }
+.export .files .sub { font-size:13px; }
 #export-progress { width:160px; }
 .projectbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .projectbar #project-name { width:160px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
@@ -277,22 +276,22 @@ li.lib-card[hidden] { display:none; }
 .place-note:empty { display:none; }
 .place-note { color:#B91C1C; font-size:13px; }
 /* GU-06: guided step 4, Export */
-.step-export .export-grid { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
-@media (max-width: 820px) { .step-export .export-grid { grid-template-columns:1fr; } }
-.step-export .actions { flex-wrap:wrap; margin-top:8px; }
-.step-export .seg { display:inline-flex; margin-left:auto; }
-.step-export .seg button { border-radius:0; border:1px solid var(--line); background:var(--bg); padding:4px 12px; }
-.step-export .seg button:first-child { border-radius:6px 0 0 6px; } .step-export .seg button:last-child { border-radius:0 6px 6px 0; border-left:0; }
-.step-export .seg button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
+.step-export .export-grid, .export .export-grid { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
+@media (max-width: 820px) { .step-export .export-grid, .export .export-grid { grid-template-columns:1fr; } }
+.step-export .actions, .export .actions { flex-wrap:wrap; margin-top:8px; }
+.step-export .seg, .export .seg { display:inline-flex; margin-left:auto; }
+.step-export .seg button, .export .seg button { border-radius:0; border:1px solid var(--line); background:var(--bg); padding:4px 12px; }
+.step-export .seg button:first-child, .export .seg button:first-child { border-radius:6px 0 0 6px; } .step-export .seg button:last-child, .export .seg button:last-child { border-radius:0 6px 6px 0; border-left:0; }
+.step-export .seg button[aria-pressed="true"], .export .seg button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
 .step-export .qcase h3 { margin:14px 0 4px; font-size:14px; }
 .step-export .qrows { list-style:none; margin:0; padding:0; }
 .step-export .qrows li { display:flex; align-items:center; gap:12px; padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; }
 .step-export .qrows .nm { flex:1; }
 .step-export .qrows .st.done { color:var(--accent); } .step-export .qrows .st.failed, .step-export .qrows .st.block { color:var(--bad); }
 .step-export .qrows .st.cancelled { color:var(--muted); }
-.step-export .files { margin:0; }
-.step-export .files h3 { margin:0 0 8px; }
-.step-export .file-row { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; align-items:flex-start; }
+.step-export .files, .export .files { margin:0; }
+.step-export .files h3, .export .files h3 { margin:0 0 8px; }
+.step-export .file-row, .export .file-row { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; align-items:flex-start; }
 /* GU-05 guided step 3, Bins */
 .step-bins .bin-groups { display:flex; flex-wrap:wrap; gap:8px 24px; }
 .step-bins .bin-group h3 { margin:6px 0 4px; font-size:13px; color:var(--muted); }
