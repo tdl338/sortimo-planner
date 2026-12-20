@@ -100,7 +100,7 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
 });
 
 test("case drawing is in mm: bins sit on the 14 / 23 mm grid origin at 52 mm per cell, with pointer hits in cells (T42)", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 1150 }); // tall enough to have the whole case on screen for the mouse
   await page.click('[data-add-case="320"]');
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "1");
