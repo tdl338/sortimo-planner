@@ -126,3 +126,21 @@ form.bin [hidden] { display:none; }
 /* Place / export bar (WS-06) */
 .place-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:8px 0; padding:8px 10px; border-top:1px solid var(--line, #ddd); }
 .place-bar #place-text { flex:1 1 260px; }
+
+/* Grouped workshop controls (WS-05) */
+form.bin.grouped { display:block; }
+form.bin.grouped fieldset.grp { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:10px 14px; align-items:end; border:1px solid var(--line, #ddd); border-radius:8px; padding:10px 12px 12px; margin:0 0 10px; }
+form.bin.grouped legend { font-weight:600; padding:0 4px; }
+form.bin.grouped .wide { grid-column:1/-1; }
+.stepper .lbl, .wide > .lbl { display:block; font-size:.9em; margin-bottom:4px; }
+.step-row { display:flex; gap:4px; }
+.step-row input { width:4.5em; text-align:center; }
+.step-row button { min-width:2.2em; }
+.seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--line, #ccc); border-radius:6px; overflow:hidden; }
+.seg label { display:block; margin:0; }
+.seg input { position:absolute; opacity:0; pointer-events:none; }
+.seg span { display:block; padding:6px 12px; cursor:pointer; border-right:1px solid var(--line, #ccc); }
+.seg label:last-child span { border-right:0; }
+.seg input:checked + span { background:var(--accent, #2563eb); color:#fff; }
+.seg input:focus-visible + span { outline:2px solid var(--accent, #2563eb); outline-offset:-2px; }
+form.bin.grouped input[type=range] { width:100%; }

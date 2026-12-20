@@ -42,6 +42,10 @@ const opt = (vals: readonly string[], cur: string, label: (v: string) => string 
 /** Edges as the person names them: hinge (back) / handle (front) / left / right. */
 const edgeText = (v: string) => (v in EDGE_LABEL ? `${EDGE_LABEL[v as Edge]}${v === "back" || v === "front" ? ` (${v})` : ""}` : v);
 
+/** Number field with -/+ buttons (0.5 cell steps). */
+const stepper = (name: string, label: string, v: number) =>
+  `<div class="stepper"><span class="lbl">${label}</span><div class="step-row"><button type="button" class="ghost" data-step="${name}" data-d="-0.5" aria-label="${label} minus">−</button><input name="${name}" type="number" min="0.5" max="8" step="0.5" value="${v}" aria-label="${label}"><button type="button" class="ghost" data-step="${name}" data-d="0.5" aria-label="${label} plus">+</button></div></div>`;
+
 export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const lib = store.project.library;
   if (editing && !lib.some((b) => b.id === editing!.binId)) editing = null;
@@ -69,36 +73,44 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <div class="row"><button class="primary" value="update" id="upd-yes">Update them</button><button class="ghost" value="keep" id="upd-no">Keep their versions</button></div>
     </form></dialog>
     <p class="size-line" id="size-line"><span id="size-mm"></span> · ${bedFieldHtml("ws-bed")}</p>
-    <form class="bin" id="bin-form">
-      <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
-      <label>Footprint X (cells)<input name="footprintX" type="number" min="0.5" max="8" step="0.5" value="${spec.footprintX}"></label>
-      <label>Footprint Y (cells)<input name="footprintY" type="number" min="0.5" max="8" step="0.5" value="${spec.footprintY}"></label>
-      <label>Height<select name="heightSel">${opt(["H63", "H95", "custom"], custom ? "custom" : String(spec.height))}</select></label>
-      <label>Custom height (mm)<input name="customHeight" type="number" min="15" max="150" step="0.5" value="${custom ? spec.height : 45}"></label>
-      <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
-      <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
-      <label>Divider height (%)<input name="dividerHeight" type="number" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
-      <h3 class="fgroup">Labels</h3>
-      <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
-      <label>Label edge<select name="labelEdge">${opt(EDGES, spec.labelEdge, edgeText)}</select></label>
-      <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
-      <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
-      <label>Label text<input name="labelText" maxlength="40"></label>
-      <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
-      <label>Label style<select name="labelStyle">${opt(["shelf", "slot"], spec.labelStyle)}</select></label>
-      <label data-slot>Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
-      <label data-slot>Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
-      <label class="wide">Divider labels<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
-        <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front; face is the divider side (left, right, front, back).</small></label>
-      <h3 class="fgroup">Scoops</h3>
-      ${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""}> Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall</label>`).join("")}
-      <label>Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
-      <h3 class="fgroup">Stacking</h3>
-      <label class="check"><input name="stackingLip" type="checkbox"${spec.stackingLip ? " checked" : ""}> Stacking lip</label>
-      <label>Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
-        <small>Counts inside the chosen height.</small></label>
-      <h3 class="fgroup">Magnets</h3>
-      <label class="check"><input name="magnets" type="checkbox"${spec.magnets ? " checked" : ""}> Magnet holes</label>
+    <form class="bin grouped" id="bin-form">
+      <fieldset class="grp"><legend>Size</legend>
+        <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
+        ${stepper("footprintX", "Footprint X (cells)", spec.footprintX)}
+        ${stepper("footprintY", "Footprint Y (cells)", spec.footprintY)}
+      </fieldset>
+      <fieldset class="grp"><legend>Height</legend>
+        <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="heightSel" value="${h}"${(custom ? "custom" : String(spec.height)) === h ? " checked" : ""}><span>${h === "custom" ? "Custom" : h}</span></label>`).join("")}</div>
+        <label data-custom>Custom height (mm)<input name="customHeight" type="number" min="15" max="150" step="0.5" value="${custom ? spec.height : 45}"></label>
+      </fieldset>
+      <fieldset class="grp"><legend>Dividers</legend>
+        <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
+        <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
+        <label>Divider height <output id="divh-out">${spec.dividerHeight}%</output><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
+        <label class="wide">Divider labels<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
+          <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front; face is the divider side (left, right, front, back).</small></label>
+      </fieldset>
+      <fieldset class="grp"><legend>Label</legend>
+        <label class="check wide"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
+        <div class="wide"><span class="lbl">Label edge</span><div class="seg" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label><input type="radio" name="labelEdge" value="${e}"${spec.labelEdge === e ? " checked" : ""}><span>${edgeText(e)}</span></label>`).join("")}</div></div>
+        <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
+        <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
+        <label>Label text<input name="labelText" maxlength="40"></label>
+        <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
+        <label>Label style<select name="labelStyle">${opt(["shelf", "slot"], spec.labelStyle)}</select></label>
+        <label data-slot>Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
+        <label data-slot>Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
+      </fieldset>
+      <fieldset class="grp"><legend>Scoops</legend>
+        ${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""}> Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall</label>`).join("")}
+        <label>Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
+      </fieldset>
+      <fieldset class="grp"><legend>Base</legend>
+        <label class="check"><input name="magnets" type="checkbox"${spec.magnets ? " checked" : ""}> Magnet holes</label>
+        <label class="check"><input name="stackingLip" type="checkbox"${spec.stackingLip ? " checked" : ""}> Stacking lip</label>
+        <label>Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
+          <small>Counts inside the chosen height.</small></label>
+      </fieldset>
     </form>
     <form class="bin card-form" id="card-form">
       <h3 class="fgroup">Printed label card</h3>
@@ -145,7 +157,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
 
   const read = () => {
     const f = new FormData(form);
-    const n = (k: string) => Number(f.get(k));
+    // Read from the element: FormData skips disabled fields (scoop radius, lip height).
+    const n = (k: string) => Number((form.elements.namedItem(k) as HTMLInputElement | null)?.value ?? f.get(k));
     const s = (k: string) => String(f.get(k) ?? "");
     caseKind = s("caseKind") as CaseKind;
     const hs = s("heightSel");
@@ -167,6 +180,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       stackingLip: f.has("stackingLip"),
       lipHeight: clamp(n("lipHeight"), 1, 4, DEFAULT_BIN.lipHeight),
     };
+    form.querySelectorAll<HTMLElement>("[data-custom]").forEach((e) => (e.hidden = hs !== "custom"));
+    $("divh-out").textContent = `${spec.dividerHeight}%`;
     const slot = spec.labelStyle === "slot";
     form.querySelectorAll<HTMLElement>("[data-slot]").forEach((e) => (e.hidden = !slot));
     (form.elements.namedItem("scoopRadius") as HTMLInputElement).disabled = !(spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight);
@@ -267,6 +282,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     remount();
   };
   form.oninput = read;
+  form.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>("button[data-step]");
+    if (!b) return;
+    const inp = form.elements.namedItem(b.dataset.step!) as HTMLInputElement;
+    inp.value = String(Math.min(8, Math.max(0.5, Number(inp.value) + Number(b.dataset.d))));
+    read();
+  });
   wireBedField(el, read);
   preview?.dispose();
   preview = null;
