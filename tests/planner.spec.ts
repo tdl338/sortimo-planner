@@ -147,7 +147,7 @@ test("level of detail follows the drawn size: ribs + coordinates, rings only, pl
     await expect.poll(async () => (await page.locator("#grid").boundingBox())!.width / 444).toBeGreaterThan(0);
     return page.locator("#grid").getAttribute("data-lod");
   };
-  expect(await lod(1280)).toBe("full");
+  await expect.poll(() => lod(1280)).toBe("full"); // the default 1280 x 720 starts at mid (height-limited board, T78); the redraw follows the resize
   await expect(page.locator("#grid .cd-ribs")).toHaveCount(1);
   await expect(page.locator("#grid .cd-coords text")).toHaveCount(8 + 6);
   await expect.poll(() => lod(700)).toBe("mid"); // stacked column: about 620 px wide = 1.4 px/mm
