@@ -34,6 +34,18 @@ for (const l of links) {
   console.log(r.status, l);
   if (!r.ok) bad++;
 }
+// Planner: add a 320, a 2x3 bin twice, expect two bins and no problems.
+await p.click('button[data-tab="planner"]');
+await p.evaluate(() => localStorage.clear());
+await p.click('[data-add-case="320"]');
+await p.fill('#quick-add input[name="x"]', "2");
+await p.fill('#quick-add input[name="y"]', "3");
+await p.click("#quick-add button");
+await p.click("[data-place]");
+const bins = await p.locator("#grid g.bin").count();
+const checks = await p.textContent("#layout-issues");
+console.log("planner:", bins, "bins;", checks);
+if (bins !== 2 || !checks?.includes("No problems")) throw new Error("planner check failed");
 await b.close();
 if (bad) throw new Error(`${bad} About links failed`);
 console.log("live check ok");
