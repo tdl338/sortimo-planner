@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
 import { newProject, type CaseInstance, type Project } from "../../src/model/project.ts";
-import { LANDING_RULE, caseIssues, findFreeSpot, footprint, freeSpotFor, landsOk, lidIssues, moveStep, type Rot } from "../../src/model/layout.ts";
+import { LANDING_RULE, caseIssues, findFreeSpot, footprint, freeSpotFor, landsOk, lidIssues, moveStep, nearestLandingTurned, nextTurn, type Rot } from "../../src/model/layout.ts";
 import type { CaseKind } from "../../src/model/cases.ts";
 
 function proj(bins: Record<string, Partial<BinSpec>>, cases: CaseInstance[]): Project {
@@ -75,7 +75,9 @@ test("PL-01 landing rule: one table, both rule values", () => {
     ["320", deep, 0, 0, 0, true], ["320", deep, 180, 0, 0.5, true], ["320", deep, 180, 0, 0, false],
     // 120: node columns at 0.5, 1.5, 2.5, 3.5 (none at 0, assumed).
     ["120", one, 0, 0.5, 0, true], ["120", one, 0, 0, 0, false], ["120", one, 0, 1, 0, false], ["120", one, 0, 2.5, 4, true],
-    ["120", wide, 180, 0, 0, true], ["120", wide, 0, 0, 0, false], ["120", wide, 0, 0.5, 0, true], ["120", wide, 0, 1.5, 0, true], ["120", wide, 0, 2, 0, false],
+    // I-02 half strip across x lands in the half column (x 0, strip on the left): 180° only, at x 0 only.
+    ["120", wide, 180, 0, 0, true], ["120", wide, 0, 0, 0, false], ["120", wide, 0, 0.5, 0, false], ["120", wide, 0, 1.5, 0, false], ["120", wide, 0, 2, 0, false],
+    ["120", wide, 180, 0.5, 0, false], ["120", wide, 180, 1, 0, false], ["120", wide, 90, 0.5, 0, true], ["120", wide, 270, 0.5, 0.5, true],
   ];
   for (const [kind, spec, rot, x, y, ok] of rows) {
     assert.equal(landsOk(kind, spec, rot, x, y, "nodes"), ok, `${kind} ${spec.footprintX}x${spec.footprintY} rot ${rot} at ${x},${y}`);
@@ -118,4 +120,31 @@ test("two 120s fit within the 320/330 lid footprint (Q33)", () => {
     assert.ok(a.cx + a.sx / 2 <= b.cx - b.sx / 2, "the two 120s do not overlap (side by side along x)");
     assert.ok(a.cx < b.cx, "spot 0 is the left one");
   }
+});
+
+test("I-02 a 1.5 x 3 in the 120 is placed with its half strip in the half column, turned 180°", () => {
+  const wide = { footprintX: 1.5, footprintY: 3 }, c: CaseInstance = { id: "c", kind: "120", placements: [] };
+  const p = proj({ a: wide }, [c]);
+  assert.deepEqual(freeSpotFor(p.library, c, wide), { x: 0, y: 0, rot: 180 });
+  // In a 320 the same bin keeps its natural turn.
+  assert.deepEqual(freeSpotFor(p.library, { id: "d", kind: "320", placements: [] }, wide), { x: 0, y: 0, rot: 0 });
+  // Column taken by a first one: the next 1.5 x 3 has no half-column spot left (y 3-5 is too short), so it turns 90° beside it.
+  c.placements.push(at("a", 0, 0, 180));
+  assert.deepEqual(freeSpotFor(p.library, c, wide), { x: 0.5, y: 3, rot: 90 });
+});
+
+test("I-02 R on a half bin in the 120 flips 180°; the wrong side is named in Checks; arrows and drag settle it back", () => {
+  const wide = { footprintX: 1.5, footprintY: 3 };
+  assert.equal(nextTurn("120", wide, 180), 0);
+  assert.equal(nextTurn("120", wide, 0), 180);
+  assert.equal(nextTurn("120", wide, 90), 180); // a 3 x 1.5 turned across lands its strip in the column next
+  assert.equal(nextTurn("320", wide, 0), 90);
+  assert.equal(nextTurn("120", { footprintX: 1, footprintY: 1 }, 0), 90);
+  const c: CaseInstance = { id: "c", kind: "120", placements: [at("a", 0, 0, 0)] };
+  const issues = caseIssues(proj({ a: wide }, [c]), c);
+  assert.equal(issues.length, 1);
+  assert.match(issues[0]!.message, /half strip on the wrong side/);
+  assert.deepEqual(nearestLandingTurned("120", wide, 0, -0.5, 0), { x: 0, y: 0, rot: 180 });
+  const ok: CaseInstance = { id: "c", kind: "120", placements: [at("a", 0, 0, 180)] };
+  assert.deepEqual(caseIssues(proj({ a: wide }, [ok]), ok), []);
 });

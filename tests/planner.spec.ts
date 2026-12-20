@@ -21,7 +21,8 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [2, 0]]);
   await expect(page.locator("#layout-issues")).toContainText("No problems");
 
-  // Drag the second bin about a cell left onto the first: it snaps to the floor nodes (PL-01), overlap is flagged.
+  // Drag the second bin about a cell left onto the first: it snaps to the floor nodes (PL-01) while dragging and the
+  // overlap shows red, but on release the bin goes back (I-01: a drag never leaves an overlap).
   const bin = page.locator("#grid g.bin").nth(1);
   await bin.scrollIntoViewIfNeeded(); // on a phone the page scrolls down to the place button, leaving the grid above the fold
   const box = (await bin.boundingBox())!;
@@ -29,18 +30,18 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 - cell * 1.2, box.y + box.height / 2, { steps: 5 });
+  await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
   await page.mouse.up();
   p = await project(page);
-  expect(p.cases[0]!.placements[1]).toMatchObject({ x: 1, y: 0 });
-  await expect(page.locator("#sel-place")).toHaveText("D\u2013F, 2\u20133"); // I-04: the plan's own labels (rows from the hinge)
-  await expect(page.locator("#layout-issues")).toContainText("overlaps");
-  await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
+  expect(p.cases[0]!.placements[1]).toMatchObject({ x: 2, y: 0 });
+  await expect(page.locator("#sel-place")).toHaveText("D\u2013F, 3\u20134"); // I-04: the plan's own labels (rows from the hinge)
+  await expect(page.locator("#grid g.bin.bad")).toHaveCount(0);
 
   // Arrow keys move one node pitch (a whole cell, PL-01); R rotates.
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("r");
   p = await project(page);
-  expect(p.cases[0]!.placements[1]).toMatchObject({ x: 2, y: 0, rot: 90 });
+  expect(p.cases[0]!.placements[1]).toMatchObject({ x: 3, y: 0, rot: 90 });
   await expect(page.locator("#layout-issues")).toContainText("No problems");
 
   // 120 with a rotated 1 x 1.5 bin in the half column, hooked on the 320 lid.
@@ -277,3 +278,93 @@ test("PL-02 a 1.5 bin dropped in the 120's half column turns its half strip to t
   // The label edge in the library is what the user set.
   expect(p.library[0]!.versions[0]!.spec.labelEdge).toBe("back");
 });
+
+test("I-01 releasing a drag on a blocked spot puts the bin back; a drag never leaves an overlap", async ({ page }) => {
+  await page.click('[data-add-case="320"]');
+  await page.click('#size-palette [data-size="4x3"]');
+  await page.click('#size-palette [data-size="1x1"]');
+  let p = await project(page);
+  expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [4, 0]]);
+  const big = page.locator("#grid g.bin").nth(0), small = page.locator("#grid g.bin").nth(1);
+  await small.scrollIntoViewIfNeeded();
+  const bb = (await big.boundingBox())!, sb = (await small.boundingBox())!;
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 8 });
+  await expect(page.locator("#grid g.bin.bad")).toHaveCount(1); // the red ghost while over the 4 x 3
+  await page.mouse.up();
+  p = await project(page);
+  expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [4, 0]]);
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+  await expect(page.locator("#grid g.bin.bad")).toHaveCount(0);
+  await expect(page.locator("#place-note")).toContainText("went back");
+  // A drop on a free spot still moves it.
+  const sb2 = (await small.boundingBox())!;
+  await page.mouse.move(sb2.x + sb2.width / 2, sb2.y + sb2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sb2.x + sb2.width / 2 + sb2.width * 1.2, sb2.y + sb2.height / 2, { steps: 5 });
+  await page.mouse.up();
+  p = await project(page);
+  expect(p.cases[0]!.placements[1]).toMatchObject({ x: 5, y: 0 });
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+});
+
+test("I-02 a 1.5 bin lands in the 120's half column (x 0, 180°, 'rotated') by Place, arrows and R; Checks flag a half strip on the wrong side", async ({ page }) => {
+  await page.click('[data-add-case="120"]');
+  const half = (q: object) => expect(q).toMatchObject({ x: 0, rot: 180 });
+  // Size chip: lands at x 0 turned 180°, tagged, no problems.
+  await page.click('#size-palette [data-size="1.5x3"]');
+  let p = await project(page);
+  half(p.cases[0]!.placements[0]!);
+  await expect(page.locator("#grid .rotated-tag")).toHaveCount(1);
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+  // Place on a library card: remove it from the case, then Place it again.
+  await page.locator("#del").click();
+  await page.locator("#lib-list [data-place]").first().click();
+  p = await project(page);
+  expect(p.cases[0]!.placements).toHaveLength(1);
+  half(p.cases[0]!.placements[0]!);
+  await expect(page.locator("#grid .rotated-tag")).toHaveCount(1);
+  // R flips 180° (not 90°): the strip leaves the column, Checks name it; R again brings it back.
+  await page.locator("#grid").focus();
+  await page.keyboard.press("r");
+  p = await project(page);
+  expect(p.cases[0]!.placements[0]!.rot).toBe(0);
+  await expect(page.locator("#layout-issues")).toContainText("half strip on the wrong side");
+  await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
+  await expect(page.locator("#grid .rotated-tag")).toHaveCount(0);
+  await page.keyboard.press("r");
+  p = await project(page);
+  half(p.cases[0]!.placements[0]!);
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+  // An old layout (half strip on the right at x 0.5): ArrowLeft lands it in the half column.
+  await page.evaluate(() => (window as any).sortimo.store.update((pr: any) => { Object.assign(pr.cases[0].placements[0], { x: 0.5, y: 0, rot: 0 }); }));
+  await expect(page.locator("#layout-issues")).toContainText("half strip on the wrong side");
+  await page.locator("#grid g.bin").first().click();
+  await page.locator("#grid").focus();
+  await page.keyboard.press("ArrowLeft");
+  p = await project(page);
+  half(p.cases[0]!.placements[0]!);
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+  await expect(page.locator("#sel-rotated")).toHaveText("rotated to fit");
+});
+
+test("I-02 dragging a half bin in the 120 keeps its strip in the half column", async ({ page }) => {
+  await page.click('[data-add-case="120"]');
+  await page.click('#size-palette [data-size="1.5x3"]');
+  await page.click('#size-palette [data-size="1x1"]');
+  let p = await project(page);
+  half2(p.cases[0]!.placements[0]!);
+  const bin = page.locator("#grid g.bin").nth(0);
+  await bin.scrollIntoViewIfNeeded();
+  const b = (await bin.boundingBox())!;
+  // Drag it to the right and up: the strip may not leave the column; it slides up the column at most.
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * 2.5, b.y - b.height * 0.6, { steps: 8 });
+  await page.mouse.up();
+  p = await project(page);
+  half2(p.cases[0]!.placements[0]!);
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+});
+function half2(q: object) { expect(q).toMatchObject({ x: 0, rot: 180 }); }

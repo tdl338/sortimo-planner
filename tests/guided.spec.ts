@@ -513,3 +513,44 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
   await w.locator('.ep-card[data-edge="left"]').click();
   await expect(w.locator('input[name="labelEdge"][value="left"]')).toBeChecked();
 });
+
+test("I-10 step 2: the selected bin shows four edge cards, the rotated note and chips of sizes that fit the spot", async ({ page }) => {
+  await page.goto("#guided/cases");
+  await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => {
+    const spec = (o: object) => ({ ...s.DEFAULT_BIN, label: true, labelEdge: "back", ...o });
+    p.library = [
+      { id: "h1", name: "Spare parts", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec({ footprintX: 1.5, footprintY: 3 }) }] },
+      { id: "h2", name: "Half fuses", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec({ footprintX: 1.5, footprintY: 2 }) }] },
+      { id: "w1", name: "Wide", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec({ footprintX: 2, footprintY: 2 }) }] },
+    ];
+    p.cases = [{ id: "a", kind: "120", placements: [{ binId: "h1", version: 1, x: 0, y: 0, rot: 180 }] }];
+  }); s.store.flush(); });
+  await page.goto("#guided/layout");
+  await page.reload();
+  const g = page.locator("#guided .step-layout");
+  await expect(g.locator("#gl-edit")).toBeHidden(); // nothing selected yet
+  await g.locator("#grid g.bin").first().click();
+  const e = g.locator("#gl-edit");
+  await expect(e.locator("#gl-edit-title")).toHaveText("Spare parts · 1.5 × 3 half bin");
+  await expect(e.locator(".ep-card")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
+  await expect(e.locator(".ep-card svg.ep-mini")).toHaveCount(4);
+  await expect(e.locator('.ep-card[data-edge="back"] input')).toBeChecked();
+  await expect(e.locator(".ep-rotated")).toContainText("Rotated to fit.");
+  await expect(e.locator(".ep-rotated")).toContainText("turned 180°");
+  // Chips: sizes 1.5 wide that fit the column from this spot (the 1.5 x 5 only if nothing is above it), and library bins of that width.
+  await expect(e.locator("#gl-fits-title")).toHaveText("Fits the 1.5 column");
+  await expect(e.locator("[data-swap-size]")).toHaveText(["1.5 × 1", "1.5 × 2", "1.5 × 3", "1.5 × 4", "1.5 × 5"]);
+  await expect(e.locator("[data-swap-bin]")).toHaveText(["From library: Half fuses"]); // the 2 x 2 "Wide" does not fit the column
+  // A card saves a new version with that label edge, on every copy.
+  await e.locator('.ep-card[data-edge="left"]').click();
+  let st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { edges: p.library[0].versions.map((v: any) => v.spec.labelEdge), ver: p.cases[0].placements[0].version }; });
+  expect(st).toEqual({ edges: ["back", "left"], ver: 2 });
+  await expect(e.locator('.ep-card[data-edge="left"] input')).toBeChecked();
+  await expect(e.locator(".ep-rotated")).toContainText("turned 180°");
+  // A chip swaps the bin for that size in the same spot (still turned 180° into the half column).
+  await e.locator('[data-swap-size="1.5x5"]').click();
+  const sw = await page.evaluate(() => { const p = (window as any).sortimo.store.project, q = p.cases[0].placements[0], b = p.library.find((x: any) => x.id === q.binId); return { name: b.name, fx: b.versions[0].spec.footprintX, fy: b.versions[0].spec.footprintY, x: q.x, rot: q.rot }; });
+  expect(sw).toEqual({ name: "1.5x5", fx: 1.5, fy: 5, x: 0, rot: 180 });
+  await expect(e.locator("#gl-edit-title")).toHaveText("1.5x5 · 1.5 × 5 half bin");
+  await expect(g.locator("#grid .rotated-tag")).toHaveCount(1);
+});

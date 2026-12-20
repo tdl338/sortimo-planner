@@ -1,0 +1,72 @@
+// I-10: guided step 2's right panel for the selected bin: the four label-edge picture cards (edge-picker.ts), the
+// "Rotated to fit" note, and chips of the sizes (and library bins) that fit the selected spot, e.g. "Fits the 1.5 column".
+// A card saves a new version of the bin with that label edge (every copy moves to it); a chip swaps the bin for one of that size.
+import { CASES } from "../model/cases.ts";
+import { footprint, hasXStrip, inside, landsOk, overlaps, rectOf, specOf, turnOrder, type Rot } from "../model/layout.ts";
+import { addSizeBin, addVersion, latest, specChanges, updatePlacements } from "../model/library.ts";
+import type { BinSpec, Edge } from "../model/bin.ts";
+import type { Project } from "../model/project.ts";
+import { newId, store } from "../state.ts";
+import { onPlannerRender, selection, SIZES } from "./planner.ts";
+import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
+
+const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+type Foot = Pick<BinSpec, "footprintX" | "footprintY">;
+
+/** The turn at which a bin of this footprint sits on the selected bin's corner (x, y) with the others in place, or null. */
+function fitAt(p: Project, caseId: string, index: number, foot: Foot): Rot | null {
+  const inst = p.cases.find((c) => c.id === caseId), pl = inst?.placements[index];
+  if (!inst || !pl) return null;
+  const others = inst.placements.flatMap((q, i) => (i === index ? [] : [rectOf(p.library, q)].filter((r): r is NonNullable<typeof r> => !!r)));
+  for (const rot of turnOrder(inst.kind, foot)) {
+    const f = footprint(foot, rot), r = { x: pl.x, y: pl.y, ...f };
+    if (inside(r, inst.kind) && landsOk(inst.kind, foot, rot, pl.x, pl.y) && !others.some((o) => overlaps(r, o))) return rot;
+  }
+  return null;
+}
+
+export function mountStepEditor(box: HTMLElement) {
+  const render = () => {
+    const sel = selection(), p = store.project;
+    const inst = sel && p.cases.find((c) => c.id === sel.caseId), pl = inst?.placements[sel!.index];
+    const spec = pl && specOf(p.library, pl), bin = pl && p.library.find((b) => b.id === pl.binId);
+    if (!inst || !pl || !spec || !bin) { box.innerHTML = ""; box.hidden = true; return; }
+    box.hidden = false;
+    const f = footprint(spec, pl.rot), halfCol = inst.kind === "120" && hasXStrip(spec, pl.rot) && pl.x === 0;
+    const sizes = (halfCol ? Array.from({ length: CASES[inst.kind].cellsY }, (_, i) => [f.w, i + 1] as const) : SIZES)
+      .filter(([x, y]) => fitAt(p, inst.id, sel!.index, { footprintX: x, footprintY: y }) !== null);
+    const lib = p.library.filter((b) => b.id !== bin.id && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
+    const title = halfCol ? `Fits the ${f.w} column` : "Fits this spot";
+    box.innerHTML = `<h3 id="gl-edit-title">${esc(bin.name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
+      ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated: rotatedNote(p, bin.id, spec) })}
+      <p class="muted small">${spec.label ? `Any edge works on any bin. Applies to ${esc(bin.name)}${p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === bin.id).length, 0) > 1 ? " and its copies" : ""}.` : "The label shelf is off: turn it on in step 3."}</p>
+      <h4 id="gl-fits-title">${esc(title)}</h4>
+      <div class="gl-fits" role="group" aria-labelledby="gl-fits-title">${sizes.map(([x, y]) => `<button type="button" class="chip fit" data-swap-size="${x}x${y}" title="Swap in a ${x} × ${y} bin">${x} × ${y}</button>`).join("")}${lib.map((b) => `<button type="button" class="chip fit lib" data-swap-bin="${b.id}" title="Swap in ${esc(b.name)}">From library: ${esc(b.name)}</button>`).join("")}${sizes.length || lib.length ? "" : `<span class="muted small">Nothing else fits here.</span>`}</div>`;
+  };
+  // Delegated, so the redraws above do not drop the handlers.
+  box.addEventListener("change", (ev) => {
+    const e = (ev.target as HTMLInputElement).closest<HTMLInputElement>('input[name="gl-edge"]'), sel = selection();
+    if (!e || !sel) return;
+    store.update((p) => {
+      const pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index], from = pl && specOf(p.library, pl);
+      if (!pl || !from || from.labelEdge === e.value) return;
+      const to = { ...from, labelEdge: e.value as Edge };
+      updatePlacements(p, pl.binId, addVersion(p, pl.binId, to, specChanges(from, to).join(", ")));
+    });
+  });
+  box.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLElement>("[data-swap-size],[data-swap-bin]"), sel = selection();
+    if (!b || !sel) return;
+    store.update((p) => {
+      const inst = p.cases.find((c) => c.id === sel.caseId), pl = inst?.placements[sel.index];
+      if (!inst || !pl) return;
+      let binId = b.dataset.swapBin;
+      if (!binId) { const [x, y] = b.dataset.swapSize!.split("x").map(Number); binId = addSizeBin(p, newId("bin"), x!, y!).id; }
+      const nb = p.library.find((l) => l.id === binId);
+      const rot = nb && fitAt(p, inst.id, sel.index, latest(nb).spec);
+      if (nb && rot !== null && rot !== undefined) Object.assign(pl, { binId, version: latest(nb).n, rot });
+    });
+  });
+  const off = onPlannerRender(() => { if (!box.isConnected) return off(); render(); });
+  render();
+}
