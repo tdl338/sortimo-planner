@@ -2,8 +2,12 @@
 // faces, to add or remove a card holder; the code field under "Advanced" follows and leads.
 import { expect, test, type Page } from "@playwright/test";
 
+/** The picker sits in the centre column's "Card holders" view (I-13); the 3D view is the default. */
+const showPicker = (page: Page) => page.locator("#ws-view label", { hasText: "Card holders" }).click();
+
 async function threeByTwo(page: Page) {
   await page.goto("#workshop");
+  await showPicker(page);
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("3");
   await form.locator('input[name="footprintY"]').fill("2");
@@ -97,6 +101,7 @@ test("typing in Advanced updates the picker, and the picker keeps what it does n
 
 test("faces where no card fits are hatched red with the reason from the check", async ({ page }) => {
   await page.goto("#workshop");
+  await showPicker(page);
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("0.5");
   await form.locator('input[name="footprintY"]').fill("2");

@@ -140,14 +140,24 @@ dialog.sv .row { justify-content:flex-end; }
 .projectbar button.ghost { padding:5px 10px; font-size:13px; }
 #project-msg { font-size:12px; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-/* Workshop: form and result side by side once there is room (T35). */
-.ws-cols { display:grid; grid-template-columns: minmax(0,1fr); gap:20px; }
-.ws-side .result { margin-top:0; }
-.ws-side .result, .ws-side .viewer { width:100%; }
-@media (min-width: 1200px) {
-  .ws-cols { grid-template-columns: minmax(0,1fr) minmax(420px, 44%); align-items:start; }
-  .ws-side { position:sticky; top:12px; }
-}
+/* Workshop (T35, I-13): one column on narrow screens; from 1000 px three columns (library, picker or 3D, control rail). */
+.ws-cols { display:grid; grid-template-columns: minmax(0,1fr); gap:16px; }
+.ws-head { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin-bottom:10px; }
+.ws-head h2 { margin:0; font-size:18px; }
+.ws-head .lib-bar { margin:0; padding:0; border:0; background:none; flex:1 1 auto; align-items:center; justify-content:flex-end; }
+.ws-chip { font-size:12px; padding:3px 10px; border-radius:12px; background:var(--bg); color:var(--ink); white-space:nowrap; }
+.ws-chip.unsaved { border-color:var(--warn); color:var(--warn); }
+.ws-tabs { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-bottom:8px; }
+.ws-pane[hidden] { display:none; }
+.ws-main .bin-preview { margin:0 0 8px; }
+.ws-main .bin-preview .viewer { aspect-ratio:auto; height:clamp(260px, 52vh, 560px); max-height:none; }
+.ws-main .result .viewer { aspect-ratio:auto; height:clamp(220px, 40vh, 420px); }
+.ws-main .result { margin:0 0 8px; }
+.ws-foot { margin-top:8px; }
+.ws-side .size-line { margin:0 0 8px; }
+.ws-lib { display:flex; flex-direction:column; gap:8px; }
+.ws-lib ul.lib-cards { flex-direction:row; flex-wrap:wrap; }
+.ws-lib li.lib-card { cursor:pointer; }
 @media (max-width: 600px) {
   main { padding:10px; }
   .panel { padding:12px; }
@@ -238,14 +248,6 @@ li.lib-card .lib-name { font-weight:600; }
 .chip.ver.old { color:#fff; background:#18202E; border-color:#18202E; }
 #ver-hist ul.hist { margin:4px 0 0; padding-left:16px; font-size:12px; }
 #ver-hist li.cur { font-weight:600; }
-.ws-lib { display:flex; flex-direction:column; gap:8px; grid-column:1 / -1; }
-.ws-lib ul.lib-cards { flex-direction:row; flex-wrap:wrap; }
-.ws-lib li.lib-card { cursor:pointer; }
-@media (min-width: 1500px) {
-  .ws-cols { grid-template-columns: 230px minmax(0,1fr) minmax(420px, 40%); }
-  .ws-lib { grid-column:auto; }
-  .ws-lib ul.lib-cards { flex-direction:column; }
-}
 li.lib-card[hidden] { display:none; }
 #board-title .legend { font-size:12px; margin-top:2px; display:flex; gap:6px; align-items:center; }
 #board-title .lg-label { display:inline-block; width:18px; height:6px; background:#fff; border:1px solid #6b6f73; border-radius:2px; }
@@ -436,6 +438,18 @@ li.lib-card[hidden] { display:none; }
   #layout-issues { margin-top:0; }
 }
 @media (min-width: 1000px) and (min-height: 600px) {
+  /* Workshop: the three columns are the window's height below the top bar; each scrolls on its own. */
+  .workshop { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  .ws-cols { flex:1; min-height:0; grid-template-columns: clamp(170px, 14vw, 230px) minmax(0,1fr) clamp(290px, 26vw, 380px); grid-template-rows:minmax(0,1fr); gap:0 14px; }
+  /* position:relative: the hidden radios inside are absolutely placed and must scroll with their column, not stretch the page. */
+  .ws-cols > * { min-height:0; overflow-y:auto; padding-right:2px; position:relative; }
+  .ws-lib ul.lib-cards { flex-direction:column; flex-wrap:nowrap; }
+  .ws-main { display:flex; flex-direction:column; overflow:hidden; }
+  .ws-main > .ws-tabs, .ws-main > .issues, .ws-main > .ws-foot { flex:none; }
+  .ws-main > .issues { max-height:18%; overflow-y:auto; margin:0 0 6px; }
+  .ws-main > .ws-pane { flex:1 1 auto; min-height:0; overflow-y:auto; }
+  .ws-main .bin-preview .viewer { height:clamp(240px, 46vh, 520px); }
+  .ws-foot .actions { margin-top:4px; }
   .add-case { flex-wrap:wrap; }
   .planner-cols > .cases li { padding:2px 0; }
   .case-item { padding:5px 8px; }

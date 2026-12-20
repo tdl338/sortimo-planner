@@ -25,6 +25,9 @@ let spec: BinSpec = { ...DEFAULT_BIN };
 let caseKind: CaseKind = "320";
 /** The library bin + version loaded in the form, or null for a new, unsaved bin. */
 let editing: { binId: string; version: number } | null = null;
+/** I-13: what the centre column shows. Picked by the person; a bin that already has card holders opens on them. */
+type WsView = "holders" | "3d";
+let wsView: WsView = "3d";
 
 /** Load a library bin version into the workshop (used by the planner). */
 export function openInWorkshop(binId: string, version?: number) {
@@ -33,12 +36,14 @@ export function openInWorkshop(binId: string, version?: number) {
   const v = b.versions.find((x) => x.n === version) ?? latest(b);
   editing = { binId, version: v.n };
   spec = { ...v.spec };
+  wsView = spec.dividerLabels.trim() ? "holders" : "3d";
 }
 
 /** Start a new, unsaved bin from the defaults (WS-04 "New bin", planner "New bin in Workshop"). */
 export function newInWorkshop() {
   editing = null;
   spec = { ...DEFAULT_BIN };
+  wsView = "3d";
 }
 
 const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -62,11 +67,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const custom = typeof spec.height === "number";
   el.innerHTML = `
   <section class="panel workshop">
+    <div class="ws-head">
     <h2>Bin workshop</h2>
-    <div class="ws-cols"><aside class="ws-lib" aria-label="Library">
-      <button class="ghost" id="ws-new">New bin</button>
-      <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
-    </aside><div class="ws-main">
+    <span class="chip ws-chip" id="ws-chip" data-testid="ws-chip"></span>
     <div class="lib-bar">
       <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
         ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
@@ -75,6 +78,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <button class="primary" id="save-open" aria-haspopup="dialog">Save…</button>
         <span class="muted" id="lib-state"></span>
       </div>
+    </div>
     </div>
     <dialog id="save-dialog" class="upd sv"><form method="dialog" id="sv-form">
       <h3 id="sv-title">Save to the library</h3>
@@ -102,6 +106,43 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <button class="primary" value="selected" id="upd-yes">Update selected</button>
       </div>
     </form></dialog>
+    <div class="ws-cols"><aside class="ws-lib" aria-label="Library">
+      <button class="ghost" id="ws-new">New bin</button>
+      <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
+    </aside><div class="ws-main">
+      <div class="ws-tabs">
+        <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["holders", "Card holders"], ["3d", "3D"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
+        <span class="muted ws-hint" id="ws-view-hint"></span>
+      </div>
+      <ul class="issues" id="issues"></ul>
+      <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
+      <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "3d" ? "" : " hidden"}>
+        <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
+          <figcaption class="muted">drawn in the browser, no render</figcaption></figure>
+        <div class="result" id="result" hidden>
+          <strong id="result-title"></strong>
+          <div class="viewer" id="viewer" hidden></div>
+          <a class="button primary" id="download" hidden>Download STL</a>
+        </div>
+        <details class="log-details" id="details" hidden>
+          <summary>Details (OpenSCAD log)</summary>
+          <pre class="log" id="log"></pre>
+        </details>
+      </div>
+      <div class="ws-foot">
+        <div class="place-bar" id="place-bar">
+          <span id="place-text"></span>
+          <button type="button" class="primary" id="place-btn" hidden></button>
+          <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
+        </div>
+        <div class="actions">
+          <button class="primary" id="render">Render STL</button>
+          <button class="ghost" id="cancel" hidden>Cancel</button>
+          <span class="muted" id="status"></span>
+          <progress id="progress" hidden></progress>
+        </div>
+      </div>
+    </div><div class="ws-side">
     <p class="size-line" id="size-line"><span id="size-mm"></span> · ${bedFieldHtml("ws-bed")}</p>
     <form class="bin grouped" id="bin-form">
       <fieldset class="grp"><legend>Size</legend>
@@ -117,10 +158,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
         <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
         <label>Divider height <output id="divh-out">${spec.dividerHeight}%</output><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
-        <div class="wide" id="label-picker" data-testid="label-picker"></div>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
           <label>Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
-            <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker above fills this in, and typing here updates the picker.</small></label>
+            <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker fills this in, and typing here updates the picker.</small></label>
         </details>
       </fieldset>
       <fieldset class="grp"><legend>Label</legend>
@@ -153,30 +193,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="4"></label>
       <div class="card-actions"><button type="button" class="ghost" id="render-card">Render label card</button><a class="button" id="card-download" hidden>Download label card</a><span class="muted" id="card-status"></span></div>
     </form>
-    <ul class="issues" id="issues"></ul>
-    <div class="place-bar" id="place-bar">
-      <span id="place-text"></span>
-      <button type="button" class="primary" id="place-btn" hidden></button>
-      <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
-    </div>
-    <div class="actions">
-      <button class="primary" id="render">Render STL</button>
-      <button class="ghost" id="cancel" hidden>Cancel</button>
-      <span class="muted" id="status"></span>
-      <progress id="progress" hidden></progress>
-    </div>
-    </div><div class="ws-side">
-    <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
-      <figcaption class="muted">drawn in the browser, no render</figcaption></figure>
-    <div class="result" id="result" hidden>
-      <strong id="result-title"></strong>
-      <div class="viewer" id="viewer" hidden></div>
-      <a class="button primary" id="download" hidden>Download STL</a>
-    </div>
-    <details class="log-details" id="details" hidden>
-      <summary>Details (OpenSCAD log)</summary>
-      <pre class="log" id="log"></pre>
-    </details>
     </div></div>
   </section>`;
 
@@ -196,6 +212,15 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     setText: (t) => { labelsIn.value = t; read(); },
     getCardText: () => cardTextIn.value,
   });
+
+  // I-13: the centre column shows the holder picker or the 3D preview. Both stay in the page (hidden), so
+  // the picker keeps its selection and the preview keeps its size; the 3D view resizes itself when it shows.
+  const showView = (v: WsView) => {
+    wsView = v;
+    el.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== v));
+    el.querySelectorAll<HTMLInputElement>('input[name="wsView"]').forEach((r) => (r.checked = r.value === v));
+  };
+  $("ws-view").addEventListener("change", (e) => showView((e.target as HTMLInputElement).value as WsView));
 
   const read = () => {
     const f = new FormData(form);
@@ -274,10 +299,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const nameIn = $<HTMLInputElement>("bin-name"), noteIn = $<HTMLInputElement>("ver-note");
   const saveOpen = $<HTMLButtonElement>("save-open"), libStateEl = $("lib-state");
   function libState() {
-    if (!eb || !editing) { libStateEl.textContent = "Not in the library yet."; return; }
-    const opened = eb.versions.find((v) => v.n === editing!.version)!;
-    const changed = !sameSpec(spec, opened.spec);
-    const top = latest(eb);
+    // I-13 header chip: "2x2 · 2×2·H63 · v2 not saved" (name, size and height, and the version this would save as).
+    const size = `${spec.footprintX}×${spec.footprintY}·${typeof spec.height === "number" ? `${spec.height}mm` : spec.height}`;
+    const top = eb ? latest(eb) : null, opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
+    const changed = !!opened && !sameSpec(spec, opened.spec);
+    const ver = !eb || !top ? "not saved" : changed ? `v${top.n + 1} not saved` : opened && opened.n !== top.n ? `v${opened.n} of ${top.n}` : `v${top.n} saved`;
+    $("ws-chip").textContent = `${defaultName()} · ${size} · ${ver}`;
+    $("ws-chip").classList.toggle("unsaved", ver.endsWith("not saved"));
+    if (!eb || !editing || !opened || !top) { libStateEl.textContent = "Not in the library yet."; return; }
     saveOpen.disabled = false;
     libStateEl.textContent = changed ? `Changed from v${opened.n}, not saved.` : opened.n === top.n ? `Same as v${opened.n}.` : `Showing v${opened.n} of ${top.n}.`;
   }
@@ -423,6 +452,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   renderBtn.onclick = async () => {
     read();
     if (renderBtn.disabled) return;
+    showView("3d"); // the result shows under the preview
     renderBtn.disabled = true;
     cancelBtn.hidden = false;
     download.hidden = true;
