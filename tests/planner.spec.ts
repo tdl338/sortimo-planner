@@ -125,7 +125,8 @@ test("case drawing is in mm: bins sit on the 14 / 23 mm grid origin at 52 mm per
   await expect(svg).toHaveAttribute("data-lod", "full");
   // The first 2 x 1 bin is the bottom-left: 14 mm in from the left, 104 mm wide, its bottom edge at 23 + 312 mm (1.5 mm gap each side).
   // Firefox counts the (screen-px) stroke in an SVG box, Chromium does not: allow the selected bin stroke, 3.5 px (about 1.7 mm across).
-  const near = (got: number, want: number) => expect(Math.abs(got - want)).toBeLessThan(2);
+  const tol = Math.max(2, 3.6 / ppm); // the stroke is in screen px, so in mm it grows as the board narrows (T78)
+  const near = (got: number, want: number) => expect(Math.abs(got - want)).toBeLessThan(tol);
   near((m.bin.x - m.svg.x) / ppm, 14 + 0.525); // bin-draw outline: 51.75 mm per cell, 0.4 mm in
   near(m.bin.w / ppm, 2 * 51.75 - 0.8);
   near((m.bin.y + m.bin.h - m.svg.y) / ppm, 23 + 312 - 0.525);
