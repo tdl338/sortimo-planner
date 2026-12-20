@@ -51,7 +51,16 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
     const s = (window as unknown as { sortimo: { store: { update: (f: (p: Proj) => void) => void } } }).sortimo.store;
     s.update((pr) => { pr.cases[0]!.placements[0]!.version = 1; });
   });
+  // PL-08: the outdated copy carries a tag and the header counts it.
+  await expect(page.locator("#grid g.bin").first().locator("g.outdated")).toContainText("v1 · v3 available");
+  await expect(page.locator("#board-title")).toContainText("1 bin has a newer version");
   await page.locator("#grid g.bin").first().click();
+  // PL-07: version chip, history with where each version is used.
+  await expect(page.locator("#ver-chip")).toHaveText("v1 · v3 available");
+  await page.click("#ver-hist summary");
+  await expect(page.locator("#ver-hist li")).toHaveCount(3);
+  await expect(page.locator("#ver-hist li.cur")).toContainText("v1");
   await page.click("#upd");
+  await expect(page.locator("#grid g.outdated")).toHaveCount(0);
   await expect.poll(async () => (await project(page)).cases[0]!.placements[0]!.version).toBe(3);
 });

@@ -101,9 +101,19 @@ export function mountPlanner(host: HTMLElement) {
     if (inst && pl) {
       const b = p.library.find((x) => x.id === pl.binId);
       const s = specOf(p.library, pl);
-      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} v${pl.version}${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at (${pl.x}, ${pl.y}) · ${pl.rot}°` : ""}</p>
-        <div class="row">${b && latest(b).n !== pl.version ? `<button class="primary" id="upd">Update to v${latest(b).n}</button>` : ""}
-        <button class="ghost" id="edit">Edit in workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
+      const last = b ? latest(b) : undefined, behind = !!last && last.n > pl.version;
+      const maxH = CASES[inst.kind].maxBinHeightMm;
+      const tooTall = behind && heightMm(last!.spec.height) > maxH + 1e-6;
+      // PL-07: where each version is used, across all cases.
+      const usedIn = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
+      const where = (n: number) => { const u = usedIn(n); return u.length === 0 ? "not placed" : [...new Set(u)].map((c) => `${u.filter((x) => x === c).length}× ${c}`).join(", "); };
+      const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
+      const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><b>v${v.n}</b> · ${esc(when(v.createdAt))}${v.note ? ` · ${esc(v.note)}` : ""} · ${heightMm(v.spec.height)} mm · ${esc(where(v.n))}</li>`).join("") : "";
+      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at (${pl.x}, ${pl.y}) · ${pl.rot}°` : ""}</p>
+        ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
+        <div class="row">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
+        <button class="ghost" id="edit">Open v${pl.version} in Workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>
+        ${b && b.versions.length > 1 ? `<details id="ver-hist"><summary>History · ${b.versions.length} versions</summary><ul class="hist">${hist}</ul></details>` : ""}`;
       $("rot").addEventListener("click", () => rotate());
       $("edit").addEventListener("click", () => { openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
       el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
@@ -140,11 +150,17 @@ export function mountPlanner(host: HTMLElement) {
     svg.style.maxWidth = `${Math.round(W * MAX_PX_PER_MM)}px`;
     const ppm = drawnPpm = measurePpm(W);
     svg.dataset.lod = lodFor(ppm);
-    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · hinge at top${c.handleEdge ? ", handle at the bottom" : ""}`;
+    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · hinge at top${c.handleEdge ? ", handle at the bottom" : ""}` + outdatedNote(p, inst);
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
     svg.innerHTML = caseLayersSvg(inst.kind, ppm) +
       `<g class="bins" transform="translate(${gx} ${gy})">${binsSvg(p, inst, bad, warn, ppm)}</g>`;
+  }
+
+  /** PL-08: " · 2 bins have a newer version" for the case header, or "". */
+  function outdatedNote(p: Project, inst: CaseInstance): string {
+    const n = inst.placements.filter((pl) => { const b = p.library.find((x) => x.id === pl.binId); return b && latest(b).n > pl.version; }).length;
+    return n === 0 ? "" : ` · ${n} bin${n === 1 ? " has" : "s have"} a newer version`;
   }
 
   /** Bins in mm inside the grid group (origin = grid top-left), drawn by bin-draw.ts (spec layers 5-6). */
@@ -161,7 +177,15 @@ export function mountPlanner(host: HTMLElement) {
       const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
       // The hit rect comes first: pointer target, and what tests measure as the bin's box.
       g += `<g class="${cls}" data-i="${i}"><rect class="hit" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="transparent"/>` +
-        binSvg(s, rect, pl.rot, { name, pxPerMm: ppm, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` }) + `</g>`;
+        binSvg(s, rect, pl.rot, { name, pxPerMm: ppm, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
+      // PL-08: a dark "v2 · v3 available" tag on a copy older than the library's latest version.
+      const lb = p.library.find((b) => b.id === pl.binId);
+      if (lb && latest(lb).n > pl.version && ppm >= 0.9) {
+        const tw = 92 / ppm, th = 15 / ppm, tx = o.x + 4 / ppm, ty = o.y + 4 / ppm;
+        g += `<g class="outdated"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
+          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">v${pl.version} · v${latest(lb).n} available</text></g>`;
+      }
+      g += `</g>`;
       if (i === selected) sel = selectionSvg(rect, ppm);
       if (drag?.moved && drag.i === i) ghost = ghostSvg(s, rect, pl.rot, !bad.has(i), ppm);
     });
