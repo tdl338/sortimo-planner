@@ -507,7 +507,9 @@ export function mountPreview(el: HTMLElement) {
         [0, 1].forEach((i) => {
           const side = i === 0 ? "Left" : "Right";
           const small = p.cases.find((c) => c.id === owner.lidSpots?.[i] && c.kind === "120");
-          h += small ? card(small, `T-BOXX ${caseLabel(p, small)} · ${side.toLowerCase()} spot`, " · hooked on", true)
+          // The unhook button sits beside the card, not in it (a button in a button is invalid HTML).
+          h += small ? `<div class="p3-hooked">` + card(small, `T-BOXX ${caseLabel(p, small)} · ${side.toLowerCase()} spot`, " · hooked on", true) +
+            `<button type="button" class="p3-unhook" data-p3-unhook="${owner.id}:${i}" aria-label="Unhook ${caseLabel(p, small)} from the ${side.toLowerCase()} spot">Unhook</button></div>`
             : `<button type="button" class="p3-spot" data-p3-spot="${owner.id}:${i}">+ ${side} spot · add a 120</button>`;
         });
       }
@@ -516,7 +518,7 @@ export function mountPreview(el: HTMLElement) {
     if (adding) h += `<div class="p3-kinds" role="group" aria-label="Case to add">${(["320", "330", "120"] as CaseKind[]).map((k) => `<button type="button" data-p3-add="${k}">${CASES[k].name}</button>`).join("")}</div>`;
     h += `<p class="muted hint">A 120 hooks onto a 320/330 lid (hook under the 120). Each lid has two spots, one per half.</p>`;
     stackBox.innerHTML = h;
-    const key = focus?.p3Card ? `[data-p3-card="${focus.p3Card}"]` : focus?.p3Spot ? `[data-p3-spot="${focus.p3Spot}"]` : focus?.p3Add ? `[data-p3-add="${focus.p3Add}"]` : (document.activeElement as HTMLElement | null)?.id === "p3-addcase" ? "#p3-addcase" : null;
+    const key = focus?.p3Card ? `[data-p3-card="${focus.p3Card}"]` : focus?.p3Spot ? `[data-p3-spot="${focus.p3Spot}"]` : focus?.p3Unhook ? `[data-p3-unhook="${focus.p3Unhook}"]` : focus?.p3Add ? `[data-p3-add="${focus.p3Add}"]` : (document.activeElement as HTMLElement | null)?.id === "p3-addcase" ? "#p3-addcase" : null;
     if (key) stackBox.querySelector<HTMLElement>(key)?.focus();
   };
   const addCase = (kind: CaseKind, spot?: { owner: string; i: number }) => {
@@ -531,8 +533,16 @@ export function mountPreview(el: HTMLElement) {
     fillSelect();
     build(true);
   };
+  // The same update as the Planner's lid map (PL-09): the spot is cleared, the 120 stays in the project as a case of its own.
+  const unhook = (owner: string, i: number) => {
+    store.update((pr) => { const c = pr.cases.find((x) => x.id === owner); if (c) { const sp = c.lidSpots ?? [null, null]; sp[i] = null; c.lidSpots = sp; } });
+    build(true);
+    stackBox.querySelector<HTMLElement>(`[data-p3-spot="${owner}:${i}"]`)?.focus(); // the button that was pressed is gone
+  };
   stackBox.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const un = t.closest<HTMLElement>("[data-p3-unhook]");
+    if (un) { const [owner, i] = un.dataset.p3Unhook!.split(":"); unhook(owner!, Number(i)); return; }
     const c = t.closest<HTMLElement>("[data-p3-card]"), sp = t.closest<HTMLElement>("[data-p3-spot]"), ad = t.closest<HTMLElement>("[data-p3-add]");
     if (c) select(c.dataset.p3Card!);
     else if (sp) { const [owner, i] = sp.dataset.p3Spot!.split(":"); addCase("120", { owner: owner!, i: Number(i) }); }

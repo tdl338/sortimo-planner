@@ -241,6 +241,35 @@ test("3D stack panel: stacks, lid spots, select a card highlights the case, add 
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-added.png" });
 });
 
+test("3D stack panel: unhook a 120 from a lid spot, same update as the Planner lid map", async ({ page }) => {
+  await loadSeed(page);
+  const pv = page.locator(".preview3d"), panel = page.locator("#p3-stacks");
+  const lids = () => page.evaluate(() => (window as unknown as { sortimo: { store: { project: { cases: { id: string; lidSpots?: (string | null)[] }[] } } } }).sortimo.store.project.cases.find((c) => c.id === "c320")!.lidSpots);
+  expect(await lids()).toEqual(["c120a", null]);
+  // One unhook control per filled lid spot, and none on empty ones or on cases without a lid.
+  await expect(panel.locator("[data-p3-unhook]")).toHaveCount(1);
+  await expect(panel.locator('[data-p3-unhook="c320:0"]')).toHaveAccessibleName("Unhook 120 #1 from the left spot");
+  await expect(pv).toHaveAttribute("data-stacks", "3");
+  await expect(panel.getByRole("button", { name: /Left spot · add a 120/ })).toHaveCount(1); // the 330 only
+
+  await panel.locator('[data-p3-unhook="c320:0"]').click();
+  expect(await lids()).toEqual([null, null]);
+  // The 120 is a stack of its own now (4 stacks), its card is not "hooked on", and both 320 spots are free.
+  await expect(pv).toHaveAttribute("data-stacks", "4");
+  await expect(panel.locator("[data-p3-unhook]")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Left spot · add a 120/ })).toHaveCount(2);
+  await expect(panel.locator('[data-p3-card="c120a"]')).not.toContainText("hooked on");
+  await expect(panel.locator('[data-p3-card="c120a"]')).not.toHaveClass(/nested/);
+  await expect(panel.locator('[data-p3-spot="c320:0"]')).toBeFocused();
+  await expect(page.locator("#p3-summary")).toContainText("4 stacks");
+
+  // The Planner's lid map agrees: the 320's left spot is no longer filled.
+  await page.goto("./#planner");
+  await page.locator('[data-case="c320"]').click();
+  await expect(page.locator('#lid .cd-spot[data-spot="0"]')).not.toHaveClass(/filled/);
+  await expect(page.locator("#lid .cd-spot.filled")).toHaveCount(0);
+});
+
 test("3D bins: dividers and the label shelf on the real, rotated edge; tints match the plan", async ({ page }) => {
   await loadSeed(page);
   const pv = page.locator(".preview3d");

@@ -371,6 +371,11 @@ li.lib-card[hidden] { display:none; }
 .p3-card { display:flex; flex-direction:column; gap:2px; align-items:flex-start; text-align:left; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; font:inherit; color:var(--ink); cursor:pointer; }
 .p3-card span { font-size:12px; color:var(--muted); }
 .p3-card.nested { margin-left:18px; }
+.p3-hooked { display:flex; align-items:stretch; gap:6px; }
+.p3-hooked .p3-card { flex:1; }
+.p3-unhook { border:1px solid var(--line); border-radius:10px; background:#fff; padding:0 10px; font:inherit; font-size:12px; color:var(--ink); cursor:pointer; }
+.p3-unhook:hover { border-color:#9aa3b2; }
+.p3-unhook:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 .p3-card.is-selected { border:1.5px solid #2563eb; padding:8.5px 11.5px; background:#eff4ff; }
 .p3-spot, .p3-addcase { margin-left:18px; height:34px; border:1.5px dashed #9aa3b2; border-radius:10px; background:none; padding:0 12px; text-align:left; font:inherit; font-size:12px; color:var(--muted); cursor:pointer; }
 .p3-addcase { margin-left:0; margin-top:6px; }
