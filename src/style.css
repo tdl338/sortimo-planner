@@ -287,3 +287,16 @@ li.lib-card[hidden] { display:none; }
 .step-export .files { margin:0; }
 .step-export .files h3 { margin:0 0 8px; }
 .step-export .file-row { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; align-items:flex-start; }
+
+/* Export rows grouped by case, with a bar per row, a download and a failed banner (EX-02, EX-03, EX-04) */
+.export-table tr.case-group th { background:var(--bg); font-size:13px; padding-top:10px; }
+.export-table .group-count { font-weight:400; margin-left:6px; }
+.export-table tr.shared td { color:var(--muted); font-size:12px; }
+.export-table .also { font-size:12px; }
+.export-table td.pg { width:140px; }
+.row-progress { width:120px; height:8px; vertical-align:middle; }
+.export-table .acts { white-space:nowrap; text-align:right; }
+.export-table .acts button { padding:2px 10px; font-size:12px; }
+.banner { margin:8px 0; padding:8px 12px; border-radius:6px; border:1px solid var(--line); font-size:13px; }
+.banner p { margin:2px 0; }
+.banner.bad { border-color:var(--bad); background:#fbeeed; color:var(--bad); }

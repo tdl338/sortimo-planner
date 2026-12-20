@@ -8,6 +8,8 @@ import { sameSpec } from "../model/library.ts";
 import { store } from "../state.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { binTint, TINTS } from "./bin-draw.ts";
+import { CASES } from "../model/cases.ts";
+import { caseLabel } from "../model/layout.ts";
 import { cacheKey, exportItems, type ExportItem } from "../export/items.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
@@ -201,6 +203,83 @@ const swatch = (key: string) => {
   return b ? `<span class="swatch" style="background:${TINTS[binTint(b)].bg};border-color:${TINTS[binTint(b)].bd}"></span>` : "";
 };
 
+/** EX-02: the rows under a case heading. Each bin renders once, so it sits under the first case that
+ *  holds it; a later case lists it as a reference row ("rendered under 320 #1"). */
+interface Group { id: string; title: string; count: number; rows: Row[]; shared: Row[] }
+function groups(): Group[] {
+  const p = store.project;
+  const out: Group[] = [];
+  for (const c of p.cases) {
+    const mine = state.rows.filter((r) => r.item.cases.includes(c.id));
+    if (!mine.length) continue;
+    out.push({
+      id: c.id,
+      title: `${caseLabel(p, c)} · ${CASES[c.kind].name}`,
+      count: mine.length,
+      rows: mine.filter((r) => r.item.cases[0] === c.id),
+      shared: mine.filter((r) => r.item.cases[0] !== c.id),
+    });
+  }
+  const loose = state.rows.filter((r) => !r.item.cases.length);
+  if (loose.length) out.push({ id: "unplaced", title: "Not placed in a case", count: loose.length, rows: loose, shared: [] });
+  return out;
+}
+
+const caseTitle = (id: string) => { const c = store.project.cases.find((x) => x.id === id); return c ? caseLabel(store.project, c) : id; };
+
+/** EX-03: a bar per row. Empty while it waits, moving while it renders (the engine gives no percent), full when done. */
+function rowProgress(r: Row): string {
+  if (r.item.blocked) return "";
+  const label = `${r.item.name}: ${statusText(r) || "not started"}`;
+  if (r.status === "rendering") return `<progress class="row-progress" aria-label="${esc(label)}"></progress>`;
+  return `<progress class="row-progress" max="1" value="${r.status === "done" ? 1 : 0}" aria-label="${esc(label)}"></progress>`;
+}
+
+function rowHtml(r: Row): string {
+  const others = r.item.cases.slice(1);
+  return `
+        <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
+          <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running || state.building ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
+          <td>${swatch(r.item.key)}${esc(r.item.name)}${others.length ? ` <span class="muted also">also in ${esc(others.map(caseTitle).join(", "))}</span>` : ""}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
+          <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
+          <td>${r.item.placed || "not placed"}</td>
+          <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>
+          <td class="pg">${rowProgress(r)}</td>
+          <td class="acts">${r.status === "queued" || r.status === "rendering" ? `<button class="ghost" data-cancel="${esc(r.item.key)}">Cancel</button>` : ""}${r.status === "failed" ? `<button class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}${r.status === "done" && r.stl ? `<button class="ghost" data-dl="${esc(r.item.key)}" aria-label="Download ${esc(r.item.file)}.stl">Download</button>` : ""}</td>
+        </tr>`;
+}
+
+const sharedHtml = (r: Row, caseId: string) => `
+        <tr class="shared" data-shared="${esc(r.item.key)}" data-in="${esc(caseId)}">
+          <td></td><td colspan="6">${swatch(r.item.key)}${esc(r.item.name)} <span class="muted">rendered once, under ${esc(caseTitle(r.item.cases[0]!))}</span></td>
+        </tr>`;
+
+/** EX-04: one line per failed bin; the queue goes on without it. */
+function failedBanner(): string {
+  const failed = state.rows.filter((r) => r.status === "failed" && !r.item.blocked);
+  if (!failed.length) return "";
+  return `<div class="banner bad" id="export-banner" role="alert">${failed.map((r) =>
+    `<p data-banner="${esc(r.item.key)}"><strong>${esc(r.item.name)} did not render.</strong> Retry it, or carry on.${state.running ? " The rest of the queue keeps going." : ""} <span class="muted">(${esc(String(r.error))})</span></p>`).join("")}</div>`;
+}
+
+/** EX-03: hand over one finished bin's STL. */
+function downloadRow(r: Row) {
+  if (!r.stl) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
+  a.download = `${r.item.file}.stl`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+/** EX-04: render a failed bin again. Mid-run it goes back into the live queue; after a run it renders alone and the file is rebuilt. */
+function retryOne(client: RenderClient, key: string) {
+  const r = state.rows.find((x) => x.item.key === key);
+  if (!r || r.status !== "failed" || r.item.blocked) return;
+  if (state.running) { Object.assign(r, { status: "queued", error: undefined, jobId: undefined }); nudge(); redraw?.(); }
+  else void runExport(client, [r]);
+}
+
 let onPage = () => false;
 
 function statusText(r: Row): string {
@@ -231,17 +310,13 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
       ${state.rows.length ? `
       <p class="bed-line">${bedFieldHtml("export-bed")}</p>
       <p class="muted">Renders each bin once, in your browser, one at a time. A big bin can take about a minute.</p>
+      ${failedBanner()}
       <table class="export-table">
-        <tr><th></th><th>Bin</th><th>Size</th><th>Placed</th><th>Status</th><th></th></tr>
-        ${state.rows.map((r) => `
-        <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
-          <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || busy ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
-          <td>${swatch(r.item.key)}${esc(r.item.name)}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
-          <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
-          <td>${r.item.placed || "not placed"}</td>
-          <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>
-          <td>${r.status === "queued" || r.status === "rendering" ? `<button class="ghost" data-cancel="${esc(r.item.key)}">Cancel</button>` : ""}</td>
-        </tr>`).join("")}
+        <tr><th></th><th>Bin</th><th>Size</th><th>Placed</th><th>Status</th><th>Progress</th><th></th></tr>
+        ${groups().map((g) => `
+        <tr class="case-group" data-group="${esc(g.id)}"><th colspan="7" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span></th></tr>
+        ${g.rows.map(rowHtml).join("")}
+        ${g.shared.map((r) => sharedHtml(r, g.id)).join("")}`).join("")}
       </table>
       <fieldset class="export-format" ${busy ? "disabled" : ""}>
         <legend>Format</legend>
@@ -283,6 +358,8 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
     const t = e.target as HTMLElement;
     if (t.id === "export-start") void runExport(client);
     else if (t.id === "export-cancel") cancel(client, state.rows);
+    else if (t.dataset.retry) retryOne(client, t.dataset.retry);
+    else if (t.dataset.dl) { const r = state.rows.find((x) => x.item.key === t.dataset.dl); if (r) downloadRow(r); }
     else if (t.dataset.cancel) cancel(client, state.rows.filter((r) => r.item.key === t.dataset.cancel));
   });
 
