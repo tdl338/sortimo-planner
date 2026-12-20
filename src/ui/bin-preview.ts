@@ -75,6 +75,9 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   const card = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.8, side: THREE.DoubleSide });
   let bin: THREE.Group | null = null;
   let framed = false;
+  let shape: BinShape | null = null;
+  type View = "3d" | "top" | "section";
+  let view: View = "3d";
 
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
@@ -90,17 +93,45 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   const ro = new ResizeObserver(resize);
   ro.observe(host);
 
+  // Section: the bin cut along its middle (y = d/2), the near half removed, seen from the front.
+  const cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const DIRS: Record<View, THREE.Vector3> = {
+    "3d": new THREE.Vector3(1, -1.4, 1).normalize(),
+    top: new THREE.Vector3(0, -0.0001, 1).normalize(),
+    section: new THREE.Vector3(0, -1, 0.15).normalize(),
+  };
   const frame = (s: BinShape) => {
     const center = new THREE.Vector3(s.w / 2, s.d / 2, s.h / 2);
     const radius = Math.hypot(s.w, s.d, s.h) / 2;
     const dist = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.1;
-    camera.position.copy(center).addScaledVector(new THREE.Vector3(1, -1.4, 1).normalize(), dist);
+    cut.constant = -s.d / 2;
+    renderer.clippingPlanes = view === "section" ? [cut] : [];
+    camera.position.copy(center).addScaledVector(DIRS[view], dist);
     camera.near = dist / 100;
     camera.far = dist * 10;
     camera.updateProjectionMatrix();
     controls.target.copy(center);
     controls.update();
   };
+  // The 3D / Top / Section toggle, a segmented radio group laid over the canvas.
+  host.style.position = "relative";
+  const bar = document.createElement("div");
+  bar.className = "seg preview-views";
+  bar.setAttribute("role", "radiogroup");
+  bar.setAttribute("aria-label", "Preview view");
+  bar.style.cssText = "position:absolute;top:8px;left:8px;z-index:1;background:#fff;font-size:12px";
+  const VIEWS: [View, string][] = [["3d", "3D"], ["top", "Top"], ["section", "Section"]];
+  bar.innerHTML = VIEWS.map(([v, t]) => `<label><input type="radio" name="previewView" value="${v}"${v === view ? " checked" : ""}><span style="padding:4px 10px">${t}</span></label>`).join("");
+  bar.addEventListener("change", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!t.checked) return;
+    view = t.value as View;
+    host.dataset.view = view;
+    if (shape) frame(shape);
+    draw();
+  });
+  host.appendChild(bar);
+  host.dataset.view = view;
   const dispose1 = (g: THREE.Group) => g.traverse((o) => {
     const m = o as THREE.Mesh;
     m.geometry?.dispose();
@@ -110,6 +141,8 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   return {
     update(spec) {
       const s = binShape(spec);
+      shape = s;
+      cut.constant = -s.d / 2;
       if (bin) { scene.remove(bin); dispose1(bin); }
       const det = binDetails(spec);
       bin = buildBin(s, det, { body: mat, accent, card });
@@ -134,6 +167,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       mat.dispose(); accent.dispose(); card.dispose();
       renderer.dispose();
       renderer.domElement.remove();
+      bar.remove();
     },
   };
 }

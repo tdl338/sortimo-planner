@@ -119,3 +119,24 @@ test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({
   await form.locator('input[name="stackingLip"]').check();
   await expect(host).not.toHaveAttribute("data-lip", "0");
 });
+
+test("preview toggles between 3D, Top and Section views (WS-03)", async ({ page }) => {
+  await page.goto("#workshop");
+  const host = page.locator("#bin-preview");
+  const group = host.getByRole("radiogroup", { name: "Preview view" });
+  await expect(group.getByRole("radio", { name: "3D" })).toBeChecked();
+  await expect(host).toHaveAttribute("data-view", "3d");
+  const draws = Number(await host.getAttribute("data-draws"));
+  await group.getByText("Top", { exact: true }).click();
+  await expect(host).toHaveAttribute("data-view", "top");
+  await expect(group.getByRole("radio", { name: "Top" })).toBeChecked();
+  await group.getByText("Section", { exact: true }).click();
+  await expect(host).toHaveAttribute("data-view", "section");
+  // The view survives a field change and the canvas stays drawn.
+  await page.locator("#bin-form").locator('input[name="footprintX"]').fill("3");
+  await expect(host).toHaveAttribute("data-view", "section");
+  expect(Number(await host.getAttribute("data-draws"))).toBeGreaterThan(draws);
+  await group.getByText("3D", { exact: true }).click();
+  await expect(host).toHaveAttribute("data-view", "3d");
+  await expect(host.locator("canvas")).toBeVisible();
+});
