@@ -1,0 +1,44 @@
+import "./style.css";
+import { RenderClient } from "./render/client.ts";
+import { mountWorkshop } from "./ui/workshop.ts";
+import { mountPlaceholder } from "./ui/placeholder.ts";
+
+const client = new RenderClient();
+
+const TABS: { id: string; label: string; mount: (el: HTMLElement) => void }[] = [
+  { id: "planner", label: "Planner", mount: (el) => mountPlaceholder(el, "Planner", "Case grid, drag bins from the library, multi-case projects (P-01, P-02).") },
+  { id: "workshop", label: "Bin workshop", mount: (el) => mountWorkshop(el, client) },
+  { id: "preview", label: "3D", mount: (el) => mountPlaceholder(el, "3D preview", "Three.js preview of a bin, a case, and 120s on a 320/330 lid (V-01).") },
+  { id: "export", label: "Export", mount: (el) => mountPlaceholder(el, "Export", "Render queue with progress and cancel; STL zip or one 3MF (E-01, E-02).") },
+];
+
+const tabs = document.getElementById("tabs")!;
+const view = document.getElementById("view")!;
+
+function show(id: string) {
+  const tab = TABS.find((t) => t.id === id) ?? TABS[1];
+  for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab.id));
+  view.replaceChildren();
+  tab.mount(view);
+  history.replaceState(null, "", "#" + tab.id);
+}
+for (const t of TABS) {
+  const b = document.createElement("button");
+  b.textContent = t.label;
+  b.dataset.tab = t.id;
+  b.setAttribute("role", "tab");
+  b.onclick = () => show(t.id);
+  tabs.append(b);
+}
+show(location.hash.slice(1) || "workshop");
+
+const engine = document.getElementById("engine")!;
+const poll = setInterval(() => {
+  if (client.generator) {
+    engine.textContent = `Engine ready · generator ${client.generator.slice(0, 7)}`;
+    clearInterval(poll);
+  }
+}, 250);
+
+// Test hook (Playwright smoke test): render a BinSpec and get STL bytes back.
+(window as unknown as { sortimo: unknown }).sortimo = { client };

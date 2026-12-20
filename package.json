@@ -1,0 +1,21 @@
+{
+  "name": "sortimo-planner",
+  "private": true,
+  "version": "0.1.0",
+  "license": "BSD-2-Clause",
+  "type": "module",
+  "scripts": {
+    "prepare-assets": "node scripts/fetch-openscad.mjs && node scripts/build-manifest.mjs",
+    "dev": "npm run prepare-assets && vite",
+    "build": "npm run prepare-assets && tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --experimental-strip-types --test tests/unit/*.test.ts",
+    "test:smoke": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

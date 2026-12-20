@@ -1,0 +1,7 @@
+[submodule "vendor/BOSL2"]
+	path = vendor/BOSL2
+	url = https://github.com/BelfrySCAD/BOSL2.git
+[submodule "vendor/sortimo"]
+	path = vendor/sortimo
+	url = https://github.com/tdl338/Sortimo.git
+	branch = planner-generator

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.cache/
+public/vendor/
+public/scad/
+test-results/
+playwright-report/
+.DS_Store

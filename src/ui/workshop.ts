@@ -1,0 +1,104 @@
+// Bin workshop (skeleton): edit one BinSpec, run the checks, render it with
+// OpenSCAD WASM and download the STL. Library and versions come later (W-01).
+import { DEFAULT_BIN, checkBin, toDefines, type BinSpec, type Edge } from "../model/bin.ts";
+import { CASES, type CaseKind } from "../model/cases.ts";
+import type { RenderClient } from "../render/client.ts";
+
+const ENTRY = "sortimo_bin_v1.3.scad";
+const EDGES: Edge[] = ["back", "front", "left", "right"];
+let spec: BinSpec = { ...DEFAULT_BIN };
+let caseKind: CaseKind = "320";
+
+const opt = (vals: readonly string[], cur: string) =>
+  vals.map((v) => `<option value="${v}"${v === cur ? " selected" : ""}>${v}</option>`).join("");
+
+export function mountWorkshop(el: HTMLElement, client: RenderClient) {
+  const custom = typeof spec.height === "number";
+  el.innerHTML = `
+  <section class="panel">
+    <h2>Bin workshop</h2>
+    <form class="bin" id="bin-form">
+      <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
+      <label>Footprint X (cells)<input name="footprintX" type="number" min="0.5" max="8" step="0.5" value="${spec.footprintX}"></label>
+      <label>Footprint Y (cells)<input name="footprintY" type="number" min="0.5" max="8" step="0.5" value="${spec.footprintY}"></label>
+      <label>Height<select name="heightSel">${opt(["H63", "H95", "custom"], custom ? "custom" : String(spec.height))}</select></label>
+      <label>Custom height (mm)<input name="customHeight" type="number" min="15" max="150" step="0.5" value="${custom ? spec.height : 45}"></label>
+      <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
+      <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
+      <label>Divider height (%)<input name="dividerHeight" type="number" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
+      <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
+      <label>Label edge<select name="labelEdge">${opt(EDGES, spec.labelEdge)}</select></label>
+      <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing)}</select></label>
+      <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
+      <label>Label text<input name="labelText" maxlength="40"></label>
+      <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
+      <label class="check"><input name="magnets" type="checkbox"${spec.magnets ? " checked" : ""}> Magnet holes</label>
+    </form>
+    <ul class="issues" id="issues"></ul>
+    <div class="actions">
+      <button class="primary" id="render">Render STL</button>
+      <button class="ghost" id="cancel" hidden>Cancel</button>
+      <a id="download" hidden>Download STL</a>
+      <span class="muted" id="status"></span>
+    </div>
+    <pre class="log" id="log" hidden></pre>
+  </section>`;
+
+  const form = el.querySelector<HTMLFormElement>("#bin-form")!;
+  (form.elements.namedItem("labelText") as HTMLInputElement).value = spec.labelText;
+  const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
+  const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
+  const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
+
+  const read = () => {
+    const f = new FormData(form);
+    const n = (k: string) => Number(f.get(k));
+    const s = (k: string) => String(f.get(k) ?? "");
+    caseKind = s("caseKind") as CaseKind;
+    const hs = s("heightSel");
+    spec = {
+      footprintX: n("footprintX"), footprintY: n("footprintY"),
+      height: hs === "custom" ? n("customHeight") : (hs as "H63" | "H95"),
+      zonesX: s("zonesX"), zonesY: s("zonesY"), dividerHeight: n("dividerHeight"),
+      label: f.has("label"), labelEdge: s("labelEdge") as Edge,
+      labelTextFacing: s("labelTextFacing") as BinSpec["labelTextFacing"],
+      labelHeight: n("labelHeight"), labelText: s("labelText"), textSize: n("textSize"),
+      magnets: f.has("magnets"),
+    };
+    const issues = checkBin(spec, { caseKind });
+    issuesEl.replaceChildren(...issues.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
+    renderBtn.disabled = issues.some((i) => i.level === "block");
+  };
+  form.oninput = read;
+  read();
+
+  renderBtn.onclick = async () => {
+    read();
+    if (renderBtn.disabled) return;
+    renderBtn.disabled = true;
+    cancelBtn.hidden = false;
+    download.hidden = true;
+    log.hidden = false;
+    log.textContent = "";
+    const job = client.render(ENTRY, toDefines(spec));
+    const off = client.onChange((id, st, line) => {
+      if (id !== job.id) return;
+      if (line) log.textContent += line + "\n";
+      status.textContent = st === "queued" ? "Queued…" : st === "rendering" ? "Rendering…" : "";
+    });
+    cancelBtn.onclick = () => client.cancel(job.id);
+    const r = await job.result;
+    off();
+    cancelBtn.hidden = true;
+    renderBtn.disabled = false;
+    if (r.ok && r.stl) {
+      if (download.href) URL.revokeObjectURL(download.href);
+      download.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
+      download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;
+      download.hidden = false;
+      status.textContent = `Done in ${(r.ms / 1000).toFixed(1)} s (${(r.stl.byteLength / 1024).toFixed(0)} KB)`;
+    } else {
+      status.textContent = r.exitCode === "cancelled" ? "Cancelled" : `Failed (${r.exitCode})`;
+    }
+  };
+}
