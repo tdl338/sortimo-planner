@@ -53,20 +53,18 @@ const canvas3d = await p.locator("#p3-view canvas").isVisible();
 console.log("3d:", note, "canvas", canvas3d);
 if (!note?.includes("2 bins") || !canvas3d) throw new Error("3d check failed");
 
-// Export: the placed 2x3 bin renders through the queue and downloads as a zip.
+// Export: the placed 2x3 bin renders through the queue; the Files panel (EX-06) packs the zip and,
+// once every bin is done, the 3MF.
 await p.click('button[data-tab="export"]');
 await p.click("#export-start");
-const [zdl] = await Promise.all([
-  p.waitForEvent("download", { timeout: 120000 }),
-  p.waitForSelector("#export-download", { timeout: 120000 }).then(() => p.click("#export-download")),
-]);
+await p.locator("#export-3mf").waitFor({ state: "visible" });
+await p.waitForFunction(() => !document.querySelector("#export-3mf")?.disabled, null, { timeout: 120000 });
+const [zdl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.click("#export-zip")]);
 const zbytes = await (await import("node:fs/promises")).readFile(await zdl.path());
+await p.waitForFunction(() => document.querySelector("#export-note")?.textContent?.includes(".zip"), null, { timeout: 30000 });
 console.log("export:", zdl.suggestedFilename(), zbytes.length, "bytes;", await p.textContent("#export-note"));
 if (zbytes.subarray(0, 2).toString() !== "PK" || !(await p.textContent("#export-note"))?.includes("1 bin")) throw new Error("export check failed");
-// 3MF: the same rendered bin, rebuilt as one 3MF.
-await p.check('input[name=fmt][value="3mf"]');
-await p.waitForFunction(() => document.querySelector("#export-download")?.getAttribute("download")?.endsWith(".3mf"), null, { timeout: 30000 });
-const [mdl] = await Promise.all([p.waitForEvent("download"), p.click("#export-download")]);
+const [mdl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.click("#export-3mf")]);
 const mbytes = await (await import("node:fs/promises")).readFile(await mdl.path());
 console.log("3mf:", mdl.suggestedFilename(), mbytes.length, "bytes");
 if (mbytes.subarray(0, 2).toString() !== "PK" || !mdl.suggestedFilename().endsWith(".3mf") || !mbytes.includes("3D/3dmodel.model")) throw new Error("3mf check failed");
