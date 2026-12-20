@@ -30,7 +30,7 @@ test("3D tab: empty state, then a 320 with bins and a 120 on its lid", async ({ 
   await expect(page.locator(".preview3d")).toHaveAttribute("data-meshes", "3");
   await page.screenshot({ path: "test-results/preview3d.png" });
 
-  await page.selectOption("#p3-case", { label: "120 #1" });
+  await page.locator("#p3-stacks [data-p3-card]", { hasText: "120 #1" }).click();
   await expect(page.locator("#p3-note")).toHaveText("120 #1: 0 bins.");
 });
 
@@ -132,11 +132,11 @@ test("3D tab: all cases stand side by side, view modes, labels, click selects", 
 
   // Click the 330 in the scene: it becomes the selected case.
   const centers = JSON.parse((await pv.getAttribute("data-case-centers"))!) as Record<string, [number, number]>;
-  const id330 = await page.locator("#p3-case option", { hasText: "330 #1" }).getAttribute("value");
+  const id330 = await page.locator("#p3-stacks [data-p3-card]", { hasText: "330 #1" }).getAttribute("data-p3-card");
   const [x, y] = centers[id330!]!;
   await page.locator("#p3-view canvas").click({ position: { x, y } });
   await expect(page.locator("#p3-note")).toContainText("330 #1: 0 bins");
-  await expect(page.locator("#p3-case")).toHaveValue(id330!);
+  await expect(page.locator(`[data-p3-card="${id330}"]`)).toHaveAttribute("aria-pressed", "true");
   await expect(labels.filter({ hasText: "T-BOXX 330 #1 · selected" })).toHaveCount(1);
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-all.png" });
 });
@@ -208,7 +208,6 @@ test("3D stack panel: stacks, lid spots, select a card highlights the case, add 
   expect(s330.size[0]).toBeCloseTo(444 + 6, 0);
   await expect(panel.locator('[data-p3-card="c330"]')).toHaveAttribute("aria-pressed", "true");
   await expect(panel.locator('[data-p3-card="c320"]')).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#p3-case")).toHaveValue("c330");
   await expect(page.locator(".p3-label.is-selected")).toHaveText("T-BOXX 330 #1 · selected");
   await expect(page.locator(".p3-label.is-selected")).toHaveCount(1);
 
@@ -223,7 +222,7 @@ test("3D stack panel: stacks, lid spots, select a card highlights the case, add 
   await expect(panel.locator('[data-p3-card].is-selected')).toContainText("hooked on");
   await expect(pv).toHaveAttribute("data-stacks", "3"); // on a lid: no new stack
   await expect(page.locator("#p3-summary")).toHaveText("5 cases in 3 stacks, exploded.");
-  await expect(page.locator("#p3-case option")).toHaveCount(5);
+  await expect(panel.locator("[data-p3-card]")).toHaveCount(5);
   const lids = await page.evaluate(() => (window as unknown as { sortimo: { store: { project: { cases: { lidSpots: (string | null)[] }[] } } } }).sortimo.store.project.cases[0]!.lidSpots);
   expect(lids[0]).toBe("c120a");
   expect(lids[1]).toBeTruthy();
@@ -332,6 +331,15 @@ test("3D plan panel: the selected case's plan, the project print list, the expor
   await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(6);
   for (const c of ["#DBEFE2", "#FBE6D0", "#EBE0F4"]) await expect(panel.locator(`.p3-plan-svg .bin-draw path[fill="${c}"]`).first()).toBeAttached();
   await expect(panel.locator(".p3-plan-svg .cd-shell")).toHaveCount(1);
+  // I-19: the lane A drawing with its lines at this small scale (dividers, label bands); the stack cards replace the select.
+  await expect(page.locator("#p3-case")).toHaveCount(0);
+  expect(await panel.locator(".p3-plan-svg .bin-draw line").count()).toBeGreaterThan(0);
+  expect(await panel.locator(".p3-plan-svg .bin-draw rect[clip-path]").count()).toBeGreaterThan(0);
+  await expect(panel.locator("#p3-picked")).toHaveText("Click a bin in the plan to select it.");
+  await panel.locator('.p3-plan-svg [data-ap="0"]').click();
+  await expect(panel.locator(".p3-plan-svg .ap-bin.sel")).toHaveCount(1);
+  await expect(panel.locator('.p3-plan-svg [data-ap="0"] .bin-selection')).toBeAttached();
+  await expect(panel.locator("#p3-picked")).toContainText(/v\d · \d+(\.5)? × \d+(\.5)? · H63 · /);
 
   // Print list: size · height × count, biggest group first; the total is every placed bin.
   await expect(panel.locator("#p3-print li")).toHaveText(["2 × 1 · H63× 3", "3 × 2 · H63× 2", "2 × 2 · H63× 1"]);

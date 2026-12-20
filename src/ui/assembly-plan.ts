@@ -1,6 +1,6 @@
 // AS-04: the right panel of the 3D assembly view. The selected case's 2D plan (drawn by the same lane A
 // renderer as the Planner: case-draw.ts and bin-draw.ts), the project print list, and the export time.
-import { CASES, CELL_MM } from "../model/cases.ts";
+import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
 import { heightMm, type BinSpec } from "../model/bin.ts";
 import { rectOf, specOf, caseLabel } from "../model/layout.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
@@ -40,7 +40,7 @@ export function printList(p: Project): PrintList {
 }
 
 /** The case and its bins as one <svg>, `width` px wide (case-draw layers plus bin-draw bins, as in the Planner). */
-export function planSvg(p: Project, inst: CaseInstance, width: number): string {
+export function planSvg(p: Project, inst: CaseInstance, width: number, picked?: number): string {
   const { W, H, gx, gy } = caseGeom(inst.kind), c = CASES[inst.kind], ppm = width / W;
   let bins = "";
   inst.placements.forEach((pl, i) => {
@@ -48,19 +48,24 @@ export function planSvg(p: Project, inst: CaseInstance, width: number): string {
     if (!r || !s) return;
     const rect = { x: r.x * CELL_MM, y: (c.cellsY - r.y - r.h) * CELL_MM, w: r.w * CELL_MM, h: r.h * CELL_MM };
     const lb = p.library.find((b) => b.id === pl.binId);
-    bins += binSvg(s, rect, pl.rot, { name: s.labelText || lb?.name || "", pxPerMm: ppm, tint: lb ? binTint(lb) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `ap${i}` });
+    // I-19: the lane A drawing with its lines (dividers, label band) at this small scale, and the picked bin's handles.
+    bins += `<g class="ap-bin${i === picked ? " sel" : ""}" data-ap="${i}" style="cursor:pointer">` +
+      binSvg(s, rect, pl.rot, { name: s.labelText || lb?.name || "", pxPerMm: ppm, tint: lb ? binTint(lb) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `ap${i}`, lines: true, selected: i === picked }) + `</g>`;
   });
   return `<svg class="p3-plan-svg" viewBox="0 0 ${W} ${H}" width="${width}" role="img" aria-label="Plan of ${esc(caseLabel(p, inst))}: ${inst.placements.length} bins">` +
     `${caseLayersSvg(inst.kind, ppm)}<g class="bins" transform="translate(${gx} ${gy})">${bins}</g></svg>`;
 }
 
 /** The panel's HTML for the selected case. The Export button carries `id="p3-export"`; the caller wires it. */
-export function planPanelHtml(p: Project, inst: CaseInstance, width = 300): string {
+export function planPanelHtml(p: Project, inst: CaseInstance, width = 300, picked?: number): string {
   const c = CASES[inst.kind], n = inst.placements.length, pl = printList(p);
+  const pp = picked === undefined ? undefined : inst.placements[picked], ps = pp && specOf(p.library, pp), pr = pp && rectOf(p.library, pp);
+  const pickedLine = pp && ps && pr ? `<p class="hint" id="p3-picked"><b>${esc(p.library.find((b) => b.id === pp.binId)?.name ?? ps.labelText ?? "Bin")}</b> v${pp.version} · ${num(pr.w)} × ${num(pr.h)} · ${heightTag(ps)} · ${planPlace(inst.kind, pr)}</p>`
+    : n ? `<p class="muted hint" id="p3-picked">Click a bin in the plan to select it.</p>` : "";
   const rows = pl.rows.map((r) => `<li data-print-row="${esc(r.size)}|${r.height}"><span>${r.size} · ${r.height}</span><b>× ${r.count}</b></li>`).join("");
   return `<h2>${esc(c.name)} · plan</h2>` +
     `<p class="muted hint" id="p3-plan-sub">${esc(caseLabel(p, inst))} · ${c.cellsX} × ${c.cellsY} · ${n} bin${n === 1 ? "" : "s"}</p>` +
-    planSvg(p, inst, width) +
+    planSvg(p, inst, width, pp ? picked : undefined) + pickedLine +
     `<h3>Project print list</h3>` +
     (pl.total ? `<ul class="p3-print" id="p3-print">${rows}</ul>` +
       `<div class="p3-total"><b id="p3-total">${pl.total} bin${pl.total === 1 ? "" : "s"}</b><span class="muted" id="p3-est" title="${pl.files} STL file${pl.files === 1 ? "" : "s"}; a bin used twice is rendered once">STL export ${fmtApprox(pl.ms)}</span></div>`

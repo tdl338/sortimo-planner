@@ -21,6 +21,8 @@ const LIT_UP = 0.743;  // share of an up-facing face's color the scene lights gi
 const GAP = 2;         // mm between neighboring bins, so edges read
 
 let selectedCase: string | null = null;
+/** I-19: the bin picked in the right panel's mini plan (placement index in that case), kept across rebuilds. */
+let planPick: { caseId: string; i: number } | null = null;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -292,7 +294,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     <aside class="p3-stacks" id="p3-stacks" aria-label="Stacks"></aside>
     <section class="panel p3-main">
       <h2>3D preview</h2>
-      <div class="row"><label>Case <select id="p3-case"></select></label>
+      <div class="row">
         <div class="seg" id="p3-mode" role="group" aria-label="View mode">${VIEW_MODES.map((m) => `<button type="button" data-mode="${m.mode}">${m.label}</button>`).join("")}</div>
         <button id="p3-fit">Fit to view</button></div>
       <p class="muted hint" id="p3-note"></p>
@@ -301,7 +303,6 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
       <p class="muted hint">Drag to orbit, scroll to zoom, click a case to select it. The whole project is shown: each 320/330 with its lid and the 120s on it is one stack, and the stacks stand side by side. Exploded lifts the lid and the 120s; Closed puts the lid flush; Side by side puts the lid, with its 120s on it, beside the box. The 320/330 handle is on the near long edge. Boxes and lids are drawn at the real outer size (444 x 358 mm); the 120 is drawn to its grid. Bins are open trays at their real footprint and height, in the tint they have in the plan, with the dividers and the label shelf on the edge they really sit on. To see one bin's real shape, render it in the Bin workshop.</p>
     </section>
     <aside class="p3-plan" id="p3-plan" aria-label="Plan and print list"></aside>`;
-  const sel = root.querySelector<HTMLSelectElement>("#p3-case")!;
   const note = root.querySelector<HTMLElement>("#p3-note")!;
   const summary = root.querySelector<HTMLElement>("#p3-summary")!;
   const host = root.querySelector<HTMLElement>("#p3-view")!;
@@ -315,7 +316,6 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     host.remove();
     root.querySelector("#p3-fit")!.remove();
     root.querySelector("#p3-mode")!.remove();
-    sel.parentElement!.remove();
     stackBox.remove();
     planBox.remove();
     summary.remove();
@@ -325,8 +325,6 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   // Prefer a 320/330 that has 120s on its lid, else the first case.
   if (!p.cases.some((c) => c.id === selectedCase))
     selectedCase = (p.cases.find((c) => c.lidSpots?.some(Boolean)) ?? p.cases[0]!).id;
-  const fillSelect = () => { sel.replaceChildren(); for (const c of p.cases) sel.add(new Option(caseLabel(p, c), c.id, false, c.id === selectedCase)); };
-  fillSelect();
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -468,7 +466,6 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     root.dataset.mode = viewMode;
     root.dataset.stacks = String(stacks.length);
     for (const b of modeBtns) b.setAttribute("aria-pressed", String(b.dataset.mode === viewMode));
-    sel.value = selectedCase!;
     root.dataset.meshes = String(mine.group.children.length);
     // Bounding boxes of the lid, the 120s on it and the handle, [minX, minY, minZ, maxX, maxY, maxZ] in mm in the
     // selected stack's own frame, so tests can check the 120s sit inside the lid.
@@ -486,7 +483,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     current.traverse((o) => { if (o.userData.detail) { let c: THREE.Object3D | null = o; while (c && c.userData.caseId === undefined) c = c.parent; ((detail[c?.userData.caseId as string] ??= []) as unknown[]).push({ name: o.name, ...o.userData.detail }); } });
     root.dataset.binDetail = JSON.stringify(detail);
     renderStacks();
-    planBox.innerHTML = planPanelHtml(p, inst);
+    planBox.innerHTML = planPanelHtml(p, inst, 300, planPick?.caseId === inst.id ? planPick.i : undefined);
     if (refit) fit(); else draw();
   };
 
@@ -531,7 +528,6 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     });
     adding = false;
     selectedCase = id;
-    fillSelect();
     build(true);
   };
   // The same update as the Planner's lid map (PL-09): the spot is cleared, the 120 stays in the project as a case of its own.
@@ -552,13 +548,20 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   });
 
   // AS-04: the Export project button goes to the Export view (the guided step when 3D was opened from Guided), as the top-bar pill does.
+  // I-19: a click on a bin in the mini plan selects it there (handles, and its name and place under the plan).
   planBox.addEventListener("click", (e) => {
-    if (!(e.target as HTMLElement).closest("#p3-export")) return;
+    const t = e.target as Element, b = t.closest<SVGGElement>("[data-ap]");
+    if (b) {
+      const i = Number(b.dataset.ap), inst = p.cases.find((c) => c.id === selectedCase);
+      planPick = planPick?.caseId === selectedCase && planPick.i === i ? null : { caseId: selectedCase!, i };
+      if (inst) planBox.innerHTML = planPanelHtml(p, inst, 300, planPick?.i);
+      return;
+    }
+    if (!t.closest("#p3-export")) return;
     location.hash = "#" + exportHash;
   });
 
   const select = (id: string) => { if (id === selectedCase) return; selectedCase = id; build(false); };
-  sel.onchange = () => select(sel.value);
   for (const b of modeBtns) b.onclick = () => { viewMode = b.dataset.mode as ViewMode; build(true); };
   root.querySelector<HTMLButtonElement>("#p3-fit")!.onclick = fit;
 

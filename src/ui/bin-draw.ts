@@ -18,6 +18,8 @@ export interface BinDrawOpts {
   tint?: TintName;
   /** Prefix for the clip-path ids, when two drawings of the same rect share one page. */
   id?: string;
+  /** Draw the rim, half strips, dividers and label band even below 0.9 px/mm (no text or chips): small plans (I-19). */
+  lines?: boolean;
 }
 
 // ---- constants (spec layer 5; named so they are easy to change) --------------------------------
@@ -182,7 +184,7 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
   s += `<path d="${chamferPath(o.x + sh.dx, o.y + sh.dy, o.w, o.h)}" fill="#18202E" fill-opacity="${sh.a}"/>`;
   s += `<path d="${outline}" fill="${t.bg}" stroke="${t.bd}" stroke-width="${f(px(1.5))}"/>`;
 
-  if (sc >= 0.9) {
+  if (sc >= 0.9 || opts.lines) {
     const rim = inset(o, RIM_MM), fl = inset(o, FLOOR_MM);
     const rimPath = chamferPath(rim.x, rim.y, rim.w, rim.h, CHAMFER_MM - 0.6);
     const floorPath = chamferPath(fl.x, fl.y, fl.w, fl.h, CHAMFER_MM - 1.2);
@@ -221,6 +223,7 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
       s += `<rect clip-path="url(#${id}-r)" x="${f(lb.x)}" y="${f(lb.y)}" width="${f(lb.w)}" height="${f(lb.h)}" fill="${t.fr}" stroke="${t.bd}" stroke-width="${f(px(1))}"/>`;
     }
     const caps = opts.name.toUpperCase();
+    if (sc < 0.9) return s + (opts.selected ? selectionSvg(rect, sc) : "") + `</g>`; // lines only: no text or chips
     if (lb && sc >= 1.6 && caps) {
       const cx = lb.x + lb.w / 2, cy = lb.y + lb.h / 2, vert = edge === "left" || edge === "right";
       const room = (vert ? lb.h : lb.w) * sc, maxCh = Math.max(1, Math.floor(room / 6.5)); // ~6.5 px per cap letter at 9 px
