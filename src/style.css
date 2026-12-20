@@ -2,14 +2,23 @@
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.topbar { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; padding:10px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+/* T78: the top bar is two rows of one fixed height each (brand, canvas switch and tabs; then project bar, export pill, engine),
+   so it is the same height on every tab and in both modes whether or not the export pill is showing. --top-h is that
+   height; the working views below subtract it from the window. Under 1000 px the rows may wrap. */
+:root { --top-h:89px; }
+.topbar { padding:6px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+.top-row { display:flex; flex-wrap:wrap; gap:6px 24px; align-items:center; min-height:38px; }
+@media (min-width: 1000px) { .top-row { flex-wrap:nowrap; height:38px; } .top-row > * { flex:none; } .top-sub #engine { flex:0 1 auto; min-width:0; } .top-sub #projectbar { flex-wrap:nowrap; } }
+.top-sub #projectbar { margin-right:auto; }
 .brand { font-size:15px; }
 #tabs { display:flex; flex-wrap:wrap; gap:4px; }
 #tabs button { border:0; background:none; padding:6px 12px; border-radius:6px; cursor:pointer; color:var(--muted); font:inherit; }
 #tabs button[aria-selected="true"] { background:var(--bg); color:var(--ink); font-weight:600; }
-.export-pill { display:inline-flex; flex-direction:column; align-items:stretch; gap:3px; border:1px solid var(--accent); background:var(--bg); color:var(--ink); border-radius:16px; padding:3px 14px 5px; font:inherit; font-size:13px; cursor:pointer; }
+/* One line, a fixed 32 px tall, the bar along its bottom edge: showing it never moves the rows around it. */
+.export-pill { position:relative; display:inline-flex; align-items:center; height:32px; max-width:300px; border:1px solid var(--accent); background:var(--bg); color:var(--ink); border-radius:16px; padding:0 14px 3px; font:inherit; font-size:13px; line-height:1.2; cursor:pointer; white-space:nowrap; }
 .export-pill[hidden] { display:none; }
-.export-pill progress { width:100%; height:5px; }
+.export-pill .pill-text { overflow:hidden; text-overflow:ellipsis; }
+.export-pill progress { position:absolute; left:12px; right:12px; bottom:3px; width:auto; height:4px; }
 #tabs button .badge { margin-left:6px; padding:0 7px; border-radius:10px; background:var(--accent); color:#fff; font-size:11px; font-weight:600; }
 .export-table td.est { white-space:nowrap; }
 .step-export .qrows .est { min-width:48px; text-align:right; }
@@ -23,7 +32,7 @@ body { margin: 0; }
 .stepper button[aria-current="step"] { color:var(--ink); font-weight:600; border-color:var(--accent); }
 .guided-foot { position:sticky; bottom:0; display:flex; align-items:center; gap:16px; margin-top:16px; padding:10px 0; background:var(--bg); border-top:1px solid var(--line); }
 .guided-foot .muted { flex:1; text-align:center; }
-#engine { margin-left:auto; font-size:12px; }
+#engine { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .muted { color:var(--muted); }
 main { padding:20px; }
 /* Text pages keep a readable line length; working views use the full width. */
@@ -129,7 +138,7 @@ dialog.sv .row { justify-content:flex-end; }
 .projectbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .projectbar #project-name { width:160px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
 .projectbar button.ghost { padding:5px 10px; font-size:13px; }
-#project-msg { font-size:12px; max-width:260px; }
+#project-msg { font-size:12px; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* Workshop: form and result side by side once there is room (T35). */
 .ws-cols { display:grid; grid-template-columns: minmax(0,1fr); gap:20px; }
@@ -142,8 +151,9 @@ dialog.sv .row { justify-content:flex-end; }
 @media (max-width: 600px) {
   main { padding:10px; }
   .panel { padding:12px; }
-  .topbar { padding:8px 10px; gap:8px 12px; }
-  #engine { margin-left:0; }
+  .topbar { padding:6px 10px; }
+  .top-row { gap:6px 12px; }
+  .top-sub #projectbar { margin-right:0; }
 }
 /* Long URLs and commit ids in About wrap instead of widening the page. */
 .about { overflow-wrap:anywhere; }
@@ -379,3 +389,89 @@ li.lib-card[hidden] { display:none; }
 .p3-card:focus-visible, .p3-spot:focus-visible, .p3-addcase:focus-visible, .p3-kinds button:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 @media (max-width: 1200px) { .preview3d { grid-template-columns:280px minmax(0,1fr); } .p3-plan { grid-column:1 / -1; } }
 @media (max-width: 900px) { .preview3d { grid-template-columns:1fr; } }
+
+/* T78 layout: desktop working views fit the window (1000 px wide and 600 px tall and up).
+   Each working view is as tall as the window below the top bar (--top-h); its columns scroll on their own if their
+   content is longer, so the board, the 3D scene, the export queue and the Back/Next row stay in view at 1280 x 800
+   and 1100 x 800. Narrower or shorter windows keep the normal flow and scroll the page. */
+@media (min-width: 1000px) {
+  /* Planner: cases | board | library in three columns from 1000 px (it was 1400). */
+  .planner-cols { grid-template-columns: clamp(170px, 15vw, 220px) minmax(0,1fr) clamp(230px, 20vw, 260px); grid-template-areas: "cases board library"; grid-template-rows: minmax(0,1fr); gap:0 16px; }
+  .step-layout .planner-cols { grid-template-columns: minmax(0,1fr) clamp(230px, 20vw, 260px); grid-template-areas: "board library"; }
+  .preview3d { grid-template-columns: 220px minmax(0,1fr) 260px; gap:12px; }
+  .p3-print { grid-template-columns:1fr; }
+}
+@media (min-width: 1200px) {
+  .preview3d { grid-template-columns: 260px minmax(0,1fr) 320px; gap:16px; }
+  .p3-print { grid-template-columns:1fr 1fr; }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  main { padding:12px 20px; }
+  .panel { padding:12px 16px; }
+  .sr-h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  /* Planner */
+  .planner { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  .planner > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; margin:0; }
+  .planner-cols { flex:1; min-height:0; }
+  .planner-cols > .cases, .planner-cols > .library { min-height:0; overflow-y:auto; padding-right:2px; }
+  .planner-cols > .board { min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; align-content:start; }
+  .board #board-title { font-size:13px; }
+  .board #grid { width:auto; height:auto; max-width:100%; max-height:100%; min-height:0; margin:0 auto; align-self:start; justify-self:center; }
+  .board .hint { margin:6px 0 0; font-size:12px; }
+  .planner h3 { margin:10px 0 4px; }
+  .library { display:flex; flex-direction:column; }
+  .library > * { flex:none; }
+  .library #lib-list { flex:1 1 120px; min-height:96px; overflow-y:auto; }
+  .library #lib-new { align-self:flex-start; margin-bottom:2px; }
+  .size-palette { grid-template-columns:repeat(2, minmax(0,1fr)); margin-bottom:4px; }
+  .size-palette li { display:block; padding:0; }
+  .size-palette .size { padding:3px 6px; }
+  .quick-add { margin-top:4px; }
+  #layout-issues { margin-top:0; }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .add-case { flex-wrap:wrap; }
+  .planner-cols > .cases li { padding:2px 0; }
+  .case-item { padding:5px 8px; }
+
+  /* 3D: the three columns are the window's height; the scene takes what the header rows leave. */
+  .preview3d { height:calc(100dvh - var(--top-h) - 24px); align-items:stretch; }
+  .preview3d > * { min-height:0; overflow-y:auto; }
+  .p3-main { display:flex; flex-direction:column; }
+  .p3-main > * { flex:none; }
+  .p3-main h2 { margin:0 0 6px; font-size:18px; }
+  .p3-main .hint { margin:4px 0; font-size:12px; }
+  .p3-main #p3-view.viewer3d { flex:1 1 200px; height:auto; min-height:200px; }
+  .p3-main > .hint:last-child { max-height:3.9em; overflow-y:auto; }
+  .p3-plan #p3-export { position:sticky; bottom:0; flex:none; }
+}
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .step-export .export-grid, .export .export-grid { grid-template-columns:minmax(0,1fr) 250px; gap:14px; }
+  .export .files, .step-export .files { padding:10px 12px; }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  /* Export: queue on the left scrolls by itself, the Files panel stays beside it. */
+  .export, .step-export { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  .export > *, .step-export > * { flex:none; }
+  .export > h2, .step-export > h2 { margin:0 0 6px; font-size:18px; }
+  .export > .export-grid, .step-export > .export-grid { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); align-items:stretch; }
+  .export-scroll, .queue-col, .export .files, .step-export .files { min-height:0; overflow-y:auto; }
+  .export-scroll, .queue-col { overflow-x:auto; }
+  .export-table { margin:0 0 8px; }
+  .step-export > .actions:last-child { margin-top:8px; }
+
+  /* Guided: stepper on top, Back/Next row at the bottom of the window, the step between them. */
+  #guided { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  #guided > * { flex:none; }
+  #guided .stepper { margin:0 0 8px; }
+  #guided .guided-body { flex:1; min-height:0; overflow-y:auto; }
+  #guided .guided-foot { position:static; margin-top:8px; padding:8px 0 0; }
+  /* Inside the guided step the export and layout panels take the step's height instead of the window's. */
+  #guided .step-export, #guided .step-layout { height:100%; }
+  #guided .step-layout { display:flex; flex-direction:column; }
+  #guided .step-layout > * { flex:none; }
+  #guided .step-layout .gl-head h2 { font-size:18px; }
+  #guided .step-layout .gl-cases { margin:6px 0; }
+  #guided .step-layout section.planner { flex:1; height:auto; min-height:0; }
+}
