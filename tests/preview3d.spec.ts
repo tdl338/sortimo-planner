@@ -151,7 +151,7 @@ const seed = {
   schemaVersion: 2, name: "Seed", settings: { bedX: 256, bedY: 256 },
   library: [
     lib("b-fast", "Fasteners", "green", { footprintX: 2, footprintY: 1, zonesX: "1,1", labelEdge: "back" }),
-    lib("b-tools", "Tools", "orange", { footprintX: 3, footprintY: 2, zonesX: "1,2", zonesY: "1", labelEdge: "left", dividerHeight: 60 }),
+    lib("b-tools", "Tools", "orange", { footprintX: 3, footprintY: 2, zonesX: "1,2", zonesY: "1", labelEdge: "left", dividerHeight: 60, labelStyle: "slot", labelHeight: 14 }),
     lib("b-bare", "Bare", "purple", { footprintX: 2, footprintY: 2, label: false, zonesX: "1,1,1", zonesY: "1,1" }),
   ],
   cases: [
@@ -168,7 +168,7 @@ const seed = {
     { id: "c120b", kind: "120", placements: [] },
   ],
 };
-type Detail = { name: string; tint: string; color: string; shelfEdge: string | null; dividers: { axis: "x" | "y"; at: number; h: number }[]; w: number; d: number; h: number };
+type Detail = { name: string; tint: string; color: string; shelfEdge: string | null; shelfDepth: number | null; shelfTop: number | null; dividers: { axis: "x" | "y"; at: number; h: number }[]; w: number; d: number; h: number };
 const loadSeed = async (page: import("@playwright/test").Page) => {
   // The page flushes its own (empty) project on pagehide, which would overwrite the seed; stop that for this reload.
   await page.evaluate((doc) => {
@@ -241,6 +241,35 @@ test("3D stack panel: stacks, lid spots, select a card highlights the case, add 
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-added.png" });
 });
 
+test("3D stack panel: unhook a 120 from a lid spot, same update as the Planner lid map", async ({ page }) => {
+  await loadSeed(page);
+  const pv = page.locator(".preview3d"), panel = page.locator("#p3-stacks");
+  const lids = () => page.evaluate(() => (window as unknown as { sortimo: { store: { project: { cases: { id: string; lidSpots?: (string | null)[] }[] } } } }).sortimo.store.project.cases.find((c) => c.id === "c320")!.lidSpots);
+  expect(await lids()).toEqual(["c120a", null]);
+  // One unhook control per filled lid spot, and none on empty ones or on cases without a lid.
+  await expect(panel.locator("[data-p3-unhook]")).toHaveCount(1);
+  await expect(panel.locator('[data-p3-unhook="c320:0"]')).toHaveAccessibleName("Unhook 120 #1 from the left spot");
+  await expect(pv).toHaveAttribute("data-stacks", "3");
+  await expect(panel.getByRole("button", { name: /Left spot · add a 120/ })).toHaveCount(1); // the 330 only
+
+  await panel.locator('[data-p3-unhook="c320:0"]').click();
+  expect(await lids()).toEqual([null, null]);
+  // The 120 is a stack of its own now (4 stacks), its card is not "hooked on", and both 320 spots are free.
+  await expect(pv).toHaveAttribute("data-stacks", "4");
+  await expect(panel.locator("[data-p3-unhook]")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Left spot · add a 120/ })).toHaveCount(2);
+  await expect(panel.locator('[data-p3-card="c120a"]')).not.toContainText("hooked on");
+  await expect(panel.locator('[data-p3-card="c120a"]')).not.toHaveClass(/nested/);
+  await expect(panel.locator('[data-p3-spot="c320:0"]')).toBeFocused();
+  await expect(page.locator("#p3-summary")).toContainText("4 stacks");
+
+  // The Planner's lid map agrees: the 320's left spot is no longer filled.
+  await page.goto("./#planner");
+  await page.locator('[data-case="c320"]').click();
+  await expect(page.locator('#lid .cd-spot[data-spot="0"]')).not.toHaveClass(/filled/);
+  await expect(page.locator("#lid .cd-spot.filled")).toHaveCount(0);
+});
+
 test("3D bins: dividers and the label shelf on the real, rotated edge; tints match the plan", async ({ page }) => {
   await loadSeed(page);
   const pv = page.locator(".preview3d");
@@ -274,6 +303,13 @@ test("3D bins: dividers and the label shelf on the real, rotated edge; tints mat
   // No label: no shelf. 3 x 2 zones: two dividers across x, one along.
   expect(d["bin-5"]!.shelfEdge).toBeNull();
   expect(d["bin-5"]!.dividers.map((v) => v.axis).sort()).toEqual(["x", "x", "y"]);
+
+  // The label shelf is as deep and as high as the generator makes it (geometry(): label_height, top 1 mm under the rim,
+  // lowered by the card frame for a slot), not a guess: Fasteners 10 mm shelf, Tools a 14 mm slot shelf.
+  expect(d["bin-0"]!.shelfDepth).toBeCloseTo(10, 1); expect(d["bin-0"]!.shelfTop).toBeCloseTo(63.5 - 1, 1);
+  expect(d["bin-2"]!.shelfDepth).toBeCloseTo(10, 1);
+  expect(d["bin-3"]!.shelfDepth).toBeCloseTo(14, 1); expect(d["bin-3"]!.shelfTop).toBeCloseTo(63.5 - 1 - 1.6, 1);
+  expect(d["bin-4"]!.shelfDepth).toBeCloseTo(14, 1);
 
   // Tints are the plan's colors for the same library bin.
   expect(d["bin-0"]!.tint).toBe("green"); expect(d["bin-0"]!.color).toBe("#DBEFE2");
@@ -333,4 +369,65 @@ test("3D plan panel: a project with no bins says so and the Export button is off
   await expect(panel.locator("#p3-print-empty")).toBeVisible();
   await expect(panel.locator("#p3-export")).toBeDisabled();
   await expect(panel.locator("#p3-export")).toHaveText("Export project · 0 bins");
+});
+
+// ---- T77: tints under the scene lighting -------------------------------------------------------
+/** The canvas's pixels at the given points (css px from its top left), read back from a screenshot. */
+const pixelsAt = async (page: import("@playwright/test").Page, pts: [number, number][]) => {
+  const png = (await page.locator("#p3-view canvas").screenshot()).toString("base64");
+  return page.evaluate(async ({ png, pts }) => {
+    const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const cv = new OffscreenCanvas(bmp.width, bmp.height), cx = cv.getContext("2d")!;
+    cx.drawImage(bmp, 0, 0);
+    return pts.map(([x, y]) => [...cx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+  }, { png, pts });
+};
+const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+
+test("3D bins: a bin floor seen from above has the plan's tint color", async ({ page }) => {
+  await loadSeed(page);
+  await page.locator('#p3-mode [data-mode="side"]').click();
+  const pv = page.locator(".preview3d");
+  await pv.evaluate((el) => (el as unknown as { p3: { topDown(): void } }).p3.topDown());
+  const floors = JSON.parse((await pv.getAttribute("data-bin-floor"))!) as Record<string, [number, number]>;
+  const keys = Object.keys(floors).filter((k) => k.startsWith("c320/")).sort();
+  const px = await pixelsAt(page, keys.map((k) => floors[k]!));
+  const all = JSON.parse((await pv.getAttribute("data-bin-detail"))!) as Record<string, Detail[]>;
+  keys.forEach((k, i) => {
+    const want = hex(all["c320"]!.find((x) => `c320/${x.name}` === k)!.color);
+    // The scene lights must not darken the tint: a floor pixel is the plan's color within a few levels.
+    for (let ch = 0; ch < 3; ch++) expect(Math.abs(px[i]![ch]! - want[ch]!), `${k} channel ${ch}: ${px[i]} vs ${want}`).toBeLessThanOrEqual(6);
+  });
+  expect(keys).toHaveLength(6);
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-tints.png" });
+});
+
+// ---- T77: AS-04 Export project from a 3D view that was opened in Guided -------------------------
+test("3D plan panel: opened from Guided, Export project goes to the guided Export step; from the free canvas it goes to #export", async ({ page }) => {
+  await loadSeed(page); // 3D, free canvas
+  // Guided, then the 3D tab: the button goes to the guided step.
+  await page.locator('#mode-switch button[data-mode="guided"]').click();
+  await expect(page).toHaveURL(/#guided\/\w+$/);
+  await page.locator('button[data-tab="preview"]').click();
+  await expect(page.locator("#p3-export")).toHaveText("Export project · 6 bins");
+  await page.locator("#p3-export").click();
+  await expect(page).toHaveURL(/#guided\/export$/);
+  await expect(page.locator('#guided .stepper button[aria-current="step"]')).toHaveText("4 Export");
+  await expect(page.locator('#mode-switch button[data-mode="guided"]')).toHaveAttribute("aria-pressed", "true");
+
+  // Back to the free canvas (its last tab is 3D): that 3D is not "from Guided", so the button opens the Export tab.
+  await page.locator('#mode-switch button[data-mode="free"]').click();
+  await expect(page).toHaveURL(/#preview$/);
+  await page.locator("#p3-export").click();
+  await expect(page).toHaveURL(/#export$/);
+  await expect(page.locator('button[data-tab="export"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#guided")).toHaveCount(0);
+
+  // The flag clears with any other tab: Guided -> 3D -> Planner -> 3D (free) -> #export.
+  await page.locator('#mode-switch button[data-mode="guided"]').click();
+  await page.locator('button[data-tab="preview"]').click();
+  await page.locator('button[data-tab="planner"]').click();
+  await page.locator('button[data-tab="preview"]').click();
+  await page.locator("#p3-export").click();
+  await expect(page).toHaveURL(/#export$/);
 });

@@ -25,7 +25,8 @@ const TABS: { id: string; label: string; mount: (el: HTMLElement) => void }[] = 
   { id: "workshop", label: "Bin workshop", mount: (el) => mountWorkshop(el, client) },
   { id: "preview", label: "3D", mount: (el) => {
     const box = el.appendChild(document.createElement("div"));
-    void import("./ui/preview3d.ts").then((m) => { if (box.isConnected) m.mountPreview(box); });
+    const exportHash = cameFromGuided ? `${GUIDED_HASH}/export` : "export"; // AS-04: where "Export project" goes
+    void import("./ui/preview3d.ts").then((m) => { if (box.isConnected) m.mountPreview(box, exportHash); });
   } },
   { id: "export", label: "Export", mount: (el) => mountExport(el, client) },
   { id: "about", label: "About", mount: (el) => mountAbout(el, client.generator) },
@@ -35,8 +36,12 @@ const TABS: { id: string; label: string; mount: (el: HTMLElement) => void }[] = 
 const tabs = document.getElementById("tabs")!;
 const view = document.getElementById("view")!;
 
+/** The 3D tab was opened from Guided (not by a free-canvas tab): its Export project button then goes to the guided Export step. */
+let cameFromGuided = false;
 function show(id: string) {
   const tab = TABS.find((t) => t.id === id) ?? TABS[1];
+  // Set when 3D opens while the mode is guided; kept while 3D stays open (a remount); cleared by any other tab or mode.
+  cameFromGuided = tab.id === "preview" && (store.ui.mode === "guided" || (current === "preview" && cameFromGuided));
   current = lastFree = tab.id;
   store.setUi({ mode: "free" });
   for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab.id));
@@ -59,12 +64,14 @@ const remount = () => (store.ui.mode === "guided" ? showGuided(stepFromHash(loca
 /** GU-01: each step hosts an existing view until GU-03..05 build the real ones (GU-02, GU-03, GU-05 and GU-06 are built). */
 const STEP_TAB: Record<Step, string> = { cases: "planner", layout: "planner", bins: "workshop", export: "export" };
 function showGuided(step: Step) {
+  cameFromGuided = false;
   store.setUi({ mode: "guided", step });
   for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", "false");
   view.replaceChildren();
   mountGuided(view, step, (s, body) => (s === "cases" ? mountCasesStep(body) : s === "bins" ? mountBinsStep(body) : s === "layout" ? mountLayoutStep(body) : s === "export" ? mountExportStep(body, client, (h) => { location.hash = "#" + h; }) : TABS.find((t) => t.id === STEP_TAB[s])!.mount(body)), (h) => { location.hash = "#" + h; });
 }
 mountModeSwitch(document.getElementById("mode-switch")!, (mode) => {
+  if (mode === "free") store.setUi({ mode: "free" }); // the canvas it opens (3D too) is not "from Guided"
   location.hash = mode === "guided" ? "#" + GUIDED_HASH + "/" + store.ui.step : "#" + (lastFree || "planner");
 });
 mountProjectBar(document.getElementById("projectbar")!, remount);

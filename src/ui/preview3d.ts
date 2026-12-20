@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { newId, store } from "../state.ts";
 import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
-import { BIN_FLOOR_MM, dividerCenters, geometry, type BinSpec } from "../model/bin.ts";
+import { BIN_FLOOR_MM, dividerCenters, geometry, withDefaults, type BinSpec } from "../model/bin.ts";
 import { footprint, specOf, caseLabel } from "../model/layout.ts";
 import { planPanelHtml } from "./assembly-plan.ts";
 import { binTint, TINT_NAMES, TINTS, type TintName } from "./bin-draw.ts";
@@ -17,6 +17,7 @@ import type { CaseKind } from "../model/cases.ts";
 const WALL = 6;        // mm, drawn case wall (not measured)
 const FLOOR = 6;       // mm, drawn case floor
 const LID = 8;         // mm, drawn lid thickness
+const LIT_UP = 0.743;  // share of an up-facing face's color the scene lights give it (see makeMats)
 const GAP = 2;         // mm between neighboring bins, so edges read
 
 let selectedCase: string | null = null;
@@ -28,8 +29,9 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
  * the dividers from the zone ratios and the label shelf on the label edge. The caller turns the group by the
  * placement's rotation, so the shelf and dividers land on the real edge (AS-05). Colors are the plan's tint.
  */
-function buildBin(s: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE.Group {
+function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE.Group {
   const g = new THREE.Group();
+  const s = withDefaults(spec); // an older save may lack newer fields (card thickness, label style)
   const geo = geometry(s);
   const w0 = s.footprintX * CELL_MM - GAP, d0 = s.footprintY * CELL_MM - GAP, bh = geo.total, T = 1.5;
   const part = (name: string, w: number, d: number, h: number, x: number, y: number, z: number, m: THREE.Material) => {
@@ -56,19 +58,27 @@ function buildBin(s: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE.Gr
     for (const at of dividerCenters(s.zonesX, cx)) part(`divider-${k++}`, T, d0 - 2 * T, dh, at, 0, BIN_FLOOR_MM, tint.divider);
     for (const at of dividerCenters(s.zonesY, cy)) part(`divider-${k++}`, w0 - 2 * T, T, dh, 0, at, BIN_FLOOR_MM, tint.divider);
   }
-  // Label shelf: a ledge along the label edge, as deep as the plan's band, flush with the bin top.
+  // Label shelf, from the generator's own numbers (geometry(): depth = label_height, top face 1 mm under the rim,
+  // lowered by the card frame for a slot). It is the generator's wedge: full depth at its top face, a sliver at the bottom.
   if (s.label) {
     const along = s.labelEdge === "back" || s.labelEdge === "front";
-    const depth = Math.max(4, Math.min(s.labelHeight, (along ? d0 : w0) / 2 - T));
-    const len = (along ? w0 : d0) - 2 * T, th = 2.5, z = geo.body - th;
-    const sign = s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1;
-    const off = ((along ? d0 : w0) / 2 - T - depth / 2) * sign;
-    const sh = along ? part("shelf", len, depth, th, 0, off, z, tint.shelf) : part("shelf", depth, len, th, off, 0, z, tint.shelf);
-    // the dark card face on the wall side of the shelf
-    const face = 0.8, fo = ((along ? d0 : w0) / 2 - T - face / 2) * sign;
-    if (along) part("label-face", len, face, depth + 2, 0, fo, z - 2, mats.label);
-    else part("label-face", face, len, depth + 2, fo, 0, z - 2, mats.label);
+    const depth = geo.shelfDepth, top = geo.shelfTop;
+    const len = (along ? w0 : d0) - 2 * T;
+    const wall = (along ? d0 : w0) / 2 - T;                 // the label wall's inner face, measured from the bin center
+    // Profile in (inward distance, z), extruded along the edge, then laid out for the back edge (+y) and turned to its edge.
+    const prof = new THREE.Shape([new THREE.Vector2(0, top - depth), new THREE.Vector2(0, top), new THREE.Vector2(-depth, top)]);
+    const wedge = new THREE.ExtrudeGeometry(prof, { depth: len, bevelEnabled: false });
+    wedge.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -len / 2, 1, 0, 0, wall, 0, 1, 0, 0, 0, 0, 0, 1));
+    const sh = new THREE.Mesh(wedge, tint.shelf);
+    sh.name = "shelf";
+    sh.rotation.z = (({ back: 0, left: 90, front: 180, right: 270 } as const)[s.labelEdge] * Math.PI) / 180;
     sh.userData.edge = s.labelEdge;
+    sh.userData.depth = depth; sh.userData.top = top;
+    g.add(sh);
+    // the dark card face on the wall side of the shelf
+    const face = 0.8, fo = (wall - face / 2) * (s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1);
+    if (along) part("label-face", len, face, depth + 2, 0, fo, top - depth - 2, mats.label);
+    else part("label-face", face, len, depth + 2, fo, 0, top - depth - 2, mats.label);
   }
   g.rotation.z = (rot * Math.PI) / 180;
   g.userData.tint = tint.name;
@@ -123,9 +133,12 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
     if (!o.name.startsWith("bin-") || !o.userData.tint) return;
     const bb = new THREE.Box3().setFromObject(o), bc = bb.getCenter(new THREE.Vector3());
     const shelf = o.getObjectByName("shelf");
-    let edge: string | null = null;
+    let edge: string | null = null, shelfDepth: number | null = null, shelfTop: number | null = null;
     if (shelf) {
-      const c = new THREE.Box3().setFromObject(shelf).getCenter(new THREE.Vector3()).sub(bc);
+      const sb = new THREE.Box3().setFromObject(shelf), c = sb.getCenter(new THREE.Vector3()).sub(bc);
+      // measured from the drawn mesh: how far it reaches in from its wall, and its top face
+      const sz = sb.getSize(new THREE.Vector3());
+      shelfDepth = r2(Math.abs(c.x) > Math.abs(c.y) ? sz.x : sz.y); shelfTop = r2(sb.max.z);
       edge = Math.abs(c.x) > Math.abs(c.y) ? (c.x > 0 ? "right" : "left") : (c.y > 0 ? "back" : "front");
     }
     const dividers: { axis: "x" | "y"; at: number; h: number }[] = [];
@@ -136,7 +149,7 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
       dividers.push(ds.x < ds.y ? { axis: "x", at: r2(dc.x - bc.x), h: r2(db.max.z) } : { axis: "y", at: r2(dc.y - bc.y), h: r2(db.max.z) });
     });
     const size = bb.getSize(new THREE.Vector3());
-    o.userData.detail = { tint: o.userData.tint, color: o.userData.color, shelfEdge: edge, dividers, w: r2(size.x), d: r2(size.y), h: r2(size.z) };
+    o.userData.detail = { tint: o.userData.tint, color: o.userData.color, shelfEdge: edge, shelfDepth, shelfTop, dividers, w: r2(size.x), d: r2(size.y), h: r2(size.z) };
   });
   return g;
 }
@@ -151,7 +164,10 @@ function makeMats(): Mats {
   const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
   const free = new THREE.LineDashedMaterial({ color: 0x2563eb, dashSize: 8, gapSize: 6 });
   // The plan's colors: body = bg, dividers = bd (its outline), label shelf = fr (its label band).
-  const mk = (c: string) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c), roughness: 0.7 });
+  // Under the scene's lights an up-facing face comes out at LIT_UP of its albedo (measured: a floor pixel is ~0.88 of the
+  // plan's color in sRGB, ~0.74 in linear light). The emissive term tops up exactly that part, so floors and rims show the
+  // plan's color and the walls still shade a little darker.
+  const mk = (c: string) => { const col = new THREE.Color(c); return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7 }); };
   const bins = new Map(TINT_NAMES.map((t) => [t, { name: t, body: mk(TINTS[t].bg), divider: mk(TINTS[t].bd), shelf: mk(TINTS[t].fr) }] as const));
   return { free, edge, shell, lid, label, handle, bin: (t) => bins.get(t)!, dispose() { [free, edge, shell, lid, label, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.dispose(); b.divider.dispose(); b.shelf.dispose(); } } };
 }
@@ -267,7 +283,8 @@ function layoutProject(p: Project, mats: Mats, mode: ViewMode) {
   return { root, stacks };
 }
 
-export function mountPreview(el: HTMLElement) {
+/** `exportHash`: where the AS-04 Export project button goes (the free Export tab, or the guided Export step when 3D was opened from Guided). */
+export function mountPreview(el: HTMLElement, exportHash = "export") {
   const root = document.createElement("div");
   root.className = "preview3d";
   el.append(root);
@@ -347,6 +364,16 @@ export function mountPreview(el: HTMLElement) {
       c[id] = [Math.round(((tmp.x + 1) / 2) * w), Math.round(((1 - tmp.y) / 2) * h)];
     }
     root.dataset.caseCenters = JSON.stringify(c);
+    // Where a floor point of each bin lands on screen (tests sample the pixel there to compare the tint with the plan's).
+    const fl: Record<string, [number, number]> = {};
+    for (const s of stacks) s.group.traverse((o) => {
+      const floor = o.name === "floor" && o.parent?.name.startsWith("bin-") ? (o as THREE.Mesh) : null;
+      if (!floor) return;
+      const gp = (floor.geometry as THREE.BoxGeometry).parameters;
+      const q = floor.localToWorld(new THREE.Vector3(-gp.width / 4, -gp.height / 4, gp.depth / 2)).project(camera);
+      fl[`${(floor.parent!.parent as THREE.Object3D).userData.caseId}/${floor.parent!.name}`] = [Math.round(((q.x + 1) / 2) * w), Math.round(((1 - q.y) / 2) * h)];
+    });
+    root.dataset.binFloor = JSON.stringify(fl);
   };
   const draw = () => { renderer.render(scene, camera); placeLabels(); };
   controls.addEventListener("change", draw);
@@ -376,6 +403,20 @@ export function mountPreview(el: HTMLElement) {
     controls.update();
     draw();
   };
+  // Test hook: look straight down at the selected stack, so a test can read what a bin's floor really looks like.
+  (root as HTMLElement & { p3?: { topDown(): void } }).p3 = { topDown() {
+    const mine = stacks.find((s) => s.ids.includes(selectedCase!));
+    if (!mine) return;
+    const box = new THREE.Box3().setFromObject(mine.group), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const dist = Math.max(size.y / 2 / tan, size.x / 2 / (tan * camera.aspect)) * 1.1 + box.max.z;
+    camera.position.set(c.x, c.y - dist * 0.001, dist);
+    camera.near = dist / 100; camera.far = dist * 10;
+    camera.updateProjectionMatrix();
+    controls.target.set(c.x, c.y, 0);
+    controls.update();
+    draw();
+  } };
   const resize = () => {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
@@ -467,7 +508,9 @@ export function mountPreview(el: HTMLElement) {
         [0, 1].forEach((i) => {
           const side = i === 0 ? "Left" : "Right";
           const small = p.cases.find((c) => c.id === owner.lidSpots?.[i] && c.kind === "120");
-          h += small ? card(small, `T-BOXX ${caseLabel(p, small)} · ${side.toLowerCase()} spot`, " · hooked on", true)
+          // The unhook button sits beside the card, not in it (a button in a button is invalid HTML).
+          h += small ? `<div class="p3-hooked">` + card(small, `T-BOXX ${caseLabel(p, small)} · ${side.toLowerCase()} spot`, " · hooked on", true) +
+            `<button type="button" class="p3-unhook" data-p3-unhook="${owner.id}:${i}" aria-label="Unhook ${caseLabel(p, small)} from the ${side.toLowerCase()} spot">Unhook</button></div>`
             : `<button type="button" class="p3-spot" data-p3-spot="${owner.id}:${i}">+ ${side} spot · add a 120</button>`;
         });
       }
@@ -476,7 +519,7 @@ export function mountPreview(el: HTMLElement) {
     if (adding) h += `<div class="p3-kinds" role="group" aria-label="Case to add">${(["320", "330", "120"] as CaseKind[]).map((k) => `<button type="button" data-p3-add="${k}">${CASES[k].name}</button>`).join("")}</div>`;
     h += `<p class="muted hint">A 120 hooks onto a 320/330 lid (hook under the 120). Each lid has two spots, one per half.</p>`;
     stackBox.innerHTML = h;
-    const key = focus?.p3Card ? `[data-p3-card="${focus.p3Card}"]` : focus?.p3Spot ? `[data-p3-spot="${focus.p3Spot}"]` : focus?.p3Add ? `[data-p3-add="${focus.p3Add}"]` : (document.activeElement as HTMLElement | null)?.id === "p3-addcase" ? "#p3-addcase" : null;
+    const key = focus?.p3Card ? `[data-p3-card="${focus.p3Card}"]` : focus?.p3Spot ? `[data-p3-spot="${focus.p3Spot}"]` : focus?.p3Unhook ? `[data-p3-unhook="${focus.p3Unhook}"]` : focus?.p3Add ? `[data-p3-add="${focus.p3Add}"]` : (document.activeElement as HTMLElement | null)?.id === "p3-addcase" ? "#p3-addcase" : null;
     if (key) stackBox.querySelector<HTMLElement>(key)?.focus();
   };
   const addCase = (kind: CaseKind, spot?: { owner: string; i: number }) => {
@@ -491,8 +534,16 @@ export function mountPreview(el: HTMLElement) {
     fillSelect();
     build(true);
   };
+  // The same update as the Planner's lid map (PL-09): the spot is cleared, the 120 stays in the project as a case of its own.
+  const unhook = (owner: string, i: number) => {
+    store.update((pr) => { const c = pr.cases.find((x) => x.id === owner); if (c) { const sp = c.lidSpots ?? [null, null]; sp[i] = null; c.lidSpots = sp; } });
+    build(true);
+    stackBox.querySelector<HTMLElement>(`[data-p3-spot="${owner}:${i}"]`)?.focus(); // the button that was pressed is gone
+  };
   stackBox.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const un = t.closest<HTMLElement>("[data-p3-unhook]");
+    if (un) { const [owner, i] = un.dataset.p3Unhook!.split(":"); unhook(owner!, Number(i)); return; }
     const c = t.closest<HTMLElement>("[data-p3-card]"), sp = t.closest<HTMLElement>("[data-p3-spot]"), ad = t.closest<HTMLElement>("[data-p3-add]");
     if (c) select(c.dataset.p3Card!);
     else if (sp) { const [owner, i] = sp.dataset.p3Spot!.split(":"); addCase("120", { owner: owner!, i: Number(i) }); }
@@ -500,10 +551,10 @@ export function mountPreview(el: HTMLElement) {
     else if (t.closest("#p3-addcase")) { adding = !adding; renderStacks(); }
   });
 
-  // AS-04: the Export project button goes to the Export view (the guided step in guided mode), as the top-bar pill does.
+  // AS-04: the Export project button goes to the Export view (the guided step when 3D was opened from Guided), as the top-bar pill does.
   planBox.addEventListener("click", (e) => {
     if (!(e.target as HTMLElement).closest("#p3-export")) return;
-    location.hash = store.ui.mode === "guided" ? "#guided/export" : "#export";
+    location.hash = "#" + exportHash;
   });
 
   const select = (id: string) => { if (id === selectedCase) return; selectedCase = id; build(false); };

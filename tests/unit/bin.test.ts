@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIN, checkBin, minHeightMm, toDefines } from "../../src/model/bin.ts";
+import { DEFAULT_BIN, checkBin, geometry, minHeightMm, toDefines } from "../../src/model/bin.ts";
 
 const defs = (a: string[]) => Object.fromEntries(a.filter((_, i) => i % 2).map((d) => d.split(/=(.*)/s).slice(0, 2)));
 
@@ -194,4 +194,16 @@ test("a placed bin too big for the bed shows in the planner checks (G-06)", asyn
   const project: any = { settings: { bedX: 256, bedY: 256 }, library: [{ id: "b", name: "Big", versions: [{ n: 1, spec }] }], cases: [] };
   const inst: any = { id: "c", kind: "320", placements: [{ binId: "b", version: 1, x: 0, y: 0, rot: 0 }] };
   assert.ok(caseIssues(project, inst).some((i) => i.level === "warn" && i.message.includes("does not fit the 256 x 256 mm print bed")));
+});
+
+test("geometry: the label shelf's depth and top face are the generator's (label_height, height - 1 - drop)", () => {
+  const plain = geometry({ ...DEFAULT_BIN, label: true, labelStyle: "shelf", labelHeight: 12 });
+  assert.equal(plain.shelfDepth, 12);
+  assert.equal(plain.shelfTop, plain.body - 1);
+  const slot = geometry({ ...DEFAULT_BIN, footprintX: 2, labelStyle: "slot", labelHeight: 14 });
+  assert.equal(slot.slot, true);
+  assert.equal(slot.shelfDepth, 14);
+  assert.ok(Math.abs(slot.shelfTop - (slot.body - 1 - (slot.drop))) < 1e-9 && slot.drop > 0);
+  const none = geometry({ ...DEFAULT_BIN, label: false });
+  assert.equal(none.shelfDepth, 0);
 });
