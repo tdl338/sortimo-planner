@@ -3,6 +3,7 @@
 export interface NewsItem { date: string; id: string; text: string }
 
 export const WHATS_NEW: NewsItem[] = [
+  { date: "2026-12-20", id: "WS-06", text: "Workshop bar shows whether the bin is saved and placed, where it fits, and places it in one click." },
   { date: "2026-12-20", id: "WS-01", text: "Workshop draws a live 3D preview of the bin as you change fields, no render needed." },
   { date: "2026-12-20", id: "WS-10", text: "Footprint capped at 8 x 6 cells (one side at most 6); 7 x 7 and 8 x 8 are blocked with a reason." },
   { date: "2026-12-20", id: "WS-09", text: "A bin too big for the print bed now warns in the workshop, the export list and the planner Checks." },

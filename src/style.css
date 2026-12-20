@@ -122,3 +122,7 @@ form.bin [hidden] { display:none; }
 .bed-warn { font-size: .85em; }
 .bin-preview { margin:0 0 12px; }
 .bin-preview figcaption { font-size:12px; margin-top:4px; }
+
+/* Place / export bar (WS-06) */
+.place-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:8px 0; padding:8px 10px; border-top:1px solid var(--line, #ddd); }
+.place-bar #place-text { flex:1 1 260px; }

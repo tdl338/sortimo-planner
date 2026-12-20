@@ -5,6 +5,7 @@ import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
+import { caseLabel, freeSpotFor } from "../model/layout.ts";
 import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
@@ -108,6 +109,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <div class="card-actions"><button type="button" class="ghost" id="render-card">Render label card</button><a class="button" id="card-download" hidden>Download label card</a><span class="muted" id="card-status"></span></div>
     </form>
     <ul class="issues" id="issues"></ul>
+    <div class="place-bar" id="place-bar">
+      <span id="place-text"></span>
+      <button type="button" class="primary" id="place-btn" hidden></button>
+      <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
+    </div>
     <div class="actions">
       <button class="primary" id="render">Render STL</button>
       <button class="ghost" id="cancel" hidden>Cancel</button>
@@ -174,7 +180,36 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     issuesEl.replaceChildren(...issues.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
     renderBtn.disabled = issues.some((i) => i.level === "block");
     libState();
+    placeBar();
     preview?.update(spec);
+  };
+
+  // --- place / export bar (WS-06) ------------------------------------------------
+  function placeBar() {
+    const p = store.project;
+    const saved = !!eb && !!editing && sameSpec(spec, latest(eb).spec);
+    const placed = eb ? p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === eb.id).length, 0) : 0;
+    const target = p.cases.find((c) => freeSpotFor(p.library, c, spec));
+    const f = target && freeSpotFor(p.library, target, spec)!;
+    const w = f?.rot === 90 ? spec.footprintY : spec.footprintX, h = f?.rot === 90 ? spec.footprintX : spec.footprintY;
+    const parts = [saved ? "Saved to the library" : "Not saved to the library yet", placed ? `Placed ${placed}×` : "Not placed yet"];
+    parts.push(target ? `Fits a free ${w} × ${h} spot in: ${caseLabel(p, target)} (${CASES[target.kind].name})` : p.cases.length ? "No free spot in your cases" : "No cases yet");
+    $("place-text").textContent = parts.join(" · ");
+    const btn = $<HTMLButtonElement>("place-btn");
+    btn.hidden = !target;
+    btn.disabled = !saved || renderBtn.disabled;
+    btn.title = saved ? "" : "Save the bin to the library first";
+    if (target) { btn.textContent = `Place in ${caseLabel(p, target)}`; btn.dataset.case = target.id; }
+  }
+  $<HTMLButtonElement>("place-btn").onclick = () => {
+    if (!eb) return;
+    const caseId = $("place-btn").dataset.case, v = latest(eb);
+    store.update((p) => {
+      const c = p.cases.find((x) => x.id === caseId);
+      const spot = c && freeSpotFor(p.library, c, v.spec);
+      if (c && spot) c.placements.push({ binId: eb.id, version: v.n, ...spot });
+    });
+    location.hash = "#planner";
   };
 
   // --- library ---------------------------------------------------------------

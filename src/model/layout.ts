@@ -41,6 +41,16 @@ export function inside(r: Rect, kind: CaseInstance["kind"]): boolean {
   return r.x >= -EPS && r.y >= -EPS && r.x + r.w <= c.cellsX + EPS && r.y + r.h <= c.cellsY + EPS;
 }
 
+/** A free spot for this spec in the case, trying 0° then 90°. */
+export function freeSpotFor(lib: LibraryBin[], inst: CaseInstance, spec: BinSpec): { x: number; y: number; rot: Rot } | null {
+  for (const rot of [0, 90] as Rot[]) {
+    const f = footprint(spec, rot);
+    const spot = findFreeSpot(lib, inst, f.w, f.h);
+    if (spot) return { ...spot, rot };
+  }
+  return null;
+}
+
 /** First free spot for a w x h rect, scanning front-left to back-right in 0.5 steps. */
 export function findFreeSpot(lib: LibraryBin[], inst: CaseInstance, w: number, h: number, skip = -1): { x: number; y: number } | null {
   const c = CASES[inst.kind];
