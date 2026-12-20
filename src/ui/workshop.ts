@@ -3,11 +3,11 @@
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
-import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
+import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, heightMm, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, freeSpotFor } from "../model/layout.ts";
-import { addBin, addVersion, latest, copiesBehind, sameSpec, updatePlacements } from "../model/library.ts";
+import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChanges, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview } from "./bin-preview.ts";
@@ -70,13 +70,26 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
         ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
       <label>Name<input id="bin-name" value="${escH(eb?.name ?? "")}" placeholder="e.g. Screws M3"></label>
-      <label>Version note<input id="ver-note" placeholder="optional"></label>
       <div class="lib-actions">
-        <button class="primary" id="save-ver"${eb ? "" : " hidden"}>Save as v${eb ? latest(eb).n + 1 : 1}</button>
-        <button class="ghost" id="save-new">Save as new bin</button>
+        <button class="primary" id="save-open" aria-haspopup="dialog">Save…</button>
         <span class="muted" id="lib-state"></span>
       </div>
     </div>
+    <dialog id="save-dialog" class="upd sv"><form method="dialog" id="sv-form">
+      <h3 id="sv-title">Save to the library</h3>
+      <div id="sv-summary" class="sv-summary" aria-label="What changed"></div>
+      <fieldset class="sv-mode" id="sv-modes">
+        <legend>Save as</legend>
+        <label><input type="radio" name="svMode" value="version" checked> <span id="sv-ver-text"></span></label>
+        <label><input type="radio" name="svMode" value="new"> <span id="sv-new-text"></span></label>
+      </fieldset>
+      <label class="sv-note">Version note<input id="ver-note" placeholder="optional"></label>
+      <ul id="sv-warn" class="issues sv-warn"></ul>
+      <div class="row">
+        <button type="button" class="ghost" id="sv-cancel">Cancel</button>
+        <button type="button" class="primary" id="sv-go">Save</button>
+      </div>
+    </form></dialog>
     <dialog id="upd-dialog" class="upd"><form method="dialog">
       <h3 id="upd-title">Update placed copies?</h3>
       <p id="upd-text"></p>
@@ -258,13 +271,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
 
   // --- library ---------------------------------------------------------------
   const nameIn = $<HTMLInputElement>("bin-name"), noteIn = $<HTMLInputElement>("ver-note");
-  const saveVer = $<HTMLButtonElement>("save-ver"), libStateEl = $("lib-state");
+  const saveOpen = $<HTMLButtonElement>("save-open"), libStateEl = $("lib-state");
   function libState() {
     if (!eb || !editing) { libStateEl.textContent = "Not in the library yet."; return; }
     const opened = eb.versions.find((v) => v.n === editing!.version)!;
     const changed = !sameSpec(spec, opened.spec);
     const top = latest(eb);
-    saveVer.disabled = sameSpec(spec, top.spec) && nameIn.value.trim() === eb.name;
+    saveOpen.disabled = false;
     libStateEl.textContent = changed ? `Changed from v${opened.n}, not saved.` : opened.n === top.n ? `Same as v${opened.n}.` : `Showing v${opened.n} of ${top.n}.`;
   }
   nameIn.oninput = libState;
@@ -279,22 +292,24 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   $<HTMLButtonElement>("ws-new").onclick = () => { newInWorkshop(); remount(); };
   $<HTMLSelectElement>("ver-pick").onchange = (ev) => { if (eb) openInWorkshop(eb.id, Number((ev.target as HTMLSelectElement).value)); remount(); };
 
-  $<HTMLButtonElement>("save-new").onclick = () => {
-  read();
+  // Saves from the form as a separate bin; returns its id.
+  const saveNewBin = (name: string, note: string) => {
+    read();
     const id = newId("bin");
-    store.update((p) => addBin(p, id, defaultName(), spec, noteIn.value.trim() || undefined));
+    store.update((p) => addBin(p, id, name, spec, note || undefined));
     editing = { binId: id, version: 1 };
     remount();
   };
 
-  saveVer.onclick = async () => {
+  // Saves the form as the next version of the open bin, then offers the per-copy update dialog (VR-02).
+  const saveNewVersion = async (note: string) => {
     if (!eb) return;
     read();
     let n = 0;
     store.update((p) => {
       const b = p.library.find((x) => x.id === eb.id)!;
       b.name = defaultName();
-      if (!sameSpec(spec, latest(b).spec)) n = addVersion(p, b.id, spec, noteIn.value.trim() || undefined);
+      if (!sameSpec(spec, latest(b).spec)) n = addVersion(p, b.id, spec, note || undefined);
     });
     if (n) {
       editing = { binId: eb.id, version: n };
@@ -329,6 +344,63 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       }
     }
     remount();
+  };
+
+  // VR-01: one Save… button; the dialog shows what changed and what to save it as.
+  const svDlg = $<HTMLDialogElement>("save-dialog"), svGo = $<HTMLButtonElement>("sv-go");
+  const svMode = () => (svDlg.querySelector<HTMLInputElement>('input[name="svMode"]:checked')?.value ?? "new") as "version" | "new";
+  const libNames = () => store.project.library.map((b) => b.name);
+  const svSync = () => {
+    const opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
+    const mode = eb ? svMode() : "new";
+    const next = eb ? latest(eb).n + 1 : 1;
+    const renamed = !!eb && defaultName() !== eb.name;
+    const changes = opened ? specChanges(opened.spec, spec) : [];
+    const sum = $("sv-summary");
+    if (!eb) sum.innerHTML = `<p>New bin <strong>${escH(defaultName())}</strong>, ${spec.footprintX} × ${spec.footprintY} cells, ${heightMm(spec.height)} mm tall.</p>`;
+    else if (changes.length || renamed)
+      sum.innerHTML = `<p>Changes from v${opened!.n}${opened!.n === latest(eb).n ? "" : ` (the latest is v${latest(eb).n})`}:</p><ul>${changes.map((c) => `<li>${escH(c)}</li>`).join("")}${renamed ? `<li>name "${escH(eb.name)}" → "${escH(defaultName())}"</li>` : ""}</ul>`;
+    else sum.innerHTML = `<p>No changes from v${opened!.n}.</p>`;
+    $("sv-modes").hidden = !eb;
+    const verRadio = svDlg.querySelector<HTMLInputElement>('input[value="version"]')!;
+    verRadio.disabled = !changes.length && !renamed;
+    if (verRadio.disabled && svMode() === "version") svDlg.querySelector<HTMLInputElement>('input[value="new"]')!.checked = true;
+    if (eb) {
+      $("sv-ver-text").textContent = changes.length || !renamed ? `A new version, v${next} of ${eb.name}` : `Rename ${eb.name} (no new version)`;
+      $("sv-new-text").textContent = `A separate bin, "${copyName(defaultName(), libNames())}"`;
+    }
+    svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : changes.length ? `Save v${next}` : "Save name";
+    $("sv-title").textContent = eb ? `Save ${eb.name}` : "Save to the library";
+    const warn: string[] = checkBin(spec, { caseKind }).filter((i) => i.code === "too-tall").map((i) => i.message);
+    if (eb && mode === "version") {
+      const over = store.project.cases.filter((c) => heightMm(spec.height) > CASES[c.kind].maxBinHeightMm + 1e-6 && c.placements.some((q) => q.binId === eb.id));
+      for (const c of over) {
+        const k = c.placements.filter((q) => q.binId === eb.id).length;
+        warn.push(`Too tall for ${k} placed ${k === 1 ? "copy" : "copies"} in ${caseLabel(store.project, c)} (${CASES[c.kind].name} fits ${CASES[c.kind].maxBinHeightMm} mm).`);
+      }
+    }
+    $("sv-warn").replaceChildren(...[...new Set(warn)].map((m) => Object.assign(document.createElement("li"), { className: "warn", textContent: m })));
+    $("sv-warn").hidden = !warn.length;
+  };
+  svDlg.addEventListener("change", svSync);
+  nameIn.addEventListener("input", () => { if (svDlg.open) svSync(); });
+  saveOpen.onclick = () => {
+    read();
+    noteIn.value = "";
+    const verRadio = svDlg.querySelector<HTMLInputElement>('input[value="version"]')!;
+    verRadio.disabled = false;
+    verRadio.checked = !!eb;
+    svDlg.querySelector<HTMLInputElement>('input[value="new"]')!.checked = !eb;
+    svSync();
+    svDlg.showModal();
+  };
+  $("sv-cancel").onclick = () => svDlg.close();
+  svGo.onclick = () => {
+    const note = noteIn.value.trim();
+    const mode = eb ? svMode() : "new";
+    svDlg.close();
+    if (mode === "new") saveNewBin(eb ? copyName(defaultName(), libNames()) : defaultName(), note);
+    else void saveNewVersion(note);
   };
   form.oninput = read;
   form.addEventListener("click", (e) => {

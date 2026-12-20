@@ -1,6 +1,6 @@
 // Library bins with auto-numbered versions (W-01, W-02). Placements point at
 // one version; saving a new version never moves them unless asked to.
-import { heightMm, withDefaults, type BinSpec } from "./bin.ts";
+import { EDGE_LABEL, heightMm, withDefaults, type BinSpec } from "./bin.ts";
 import { CASES, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
 import type { LibraryBin, Project } from "./project.ts";
@@ -10,6 +10,46 @@ export const latest = (b: LibraryBin) => b.versions[b.versions.length - 1]!;
 const entries = (s: BinSpec) => JSON.stringify(Object.entries(withDefaults(s)).sort());
 /** Equal specs, where a field a spec lacks (an old save) counts as its default. */
 export const sameSpec = (a: BinSpec, b: BinSpec) => entries(a) === entries(b);
+
+const mm = (n: number) => String(Math.round(n * 100) / 100);
+const yn = (b: boolean) => (b ? "on" : "off");
+const edge = (e: string) => EDGE_LABEL[e as keyof typeof EDGE_LABEL] ?? e;
+const q = (t: string) => (t ? `"${t}"` : "none");
+
+/** The changes between two specs as short phrases ("height 63.5 → 68 mm"); empty when they are the same (VR-01). */
+export function specChanges(from: BinSpec, to: BinSpec): string[] {
+  const a = withDefaults(from), b = withDefaults(to), out: string[] = [];
+  if (a.footprintX !== b.footprintX || a.footprintY !== b.footprintY)
+    out.push(`footprint ${a.footprintX} × ${a.footprintY} → ${b.footprintX} × ${b.footprintY} cells`);
+  if (heightMm(a.height) !== heightMm(b.height)) out.push(`height ${mm(heightMm(a.height))} → ${mm(heightMm(b.height))} mm`);
+  if (a.zonesX !== b.zonesX) out.push(`zones X ${q(a.zonesX)} → ${q(b.zonesX)}`);
+  if (a.zonesY !== b.zonesY) out.push(`zones Y ${q(a.zonesY)} → ${q(b.zonesY)}`);
+  if (a.dividerHeight !== b.dividerHeight) out.push(`divider height ${a.dividerHeight}% → ${b.dividerHeight}%`);
+  if (a.dividerLabels !== b.dividerLabels) out.push(`divider labels ${q(a.dividerLabels)} → ${q(b.dividerLabels)}`);
+  if (a.label !== b.label) out.push(`label ${yn(a.label)} → ${yn(b.label)}`);
+  if (a.labelStyle !== b.labelStyle) out.push(`label style ${a.labelStyle === "slot" ? "card slot" : "text shelf"} → ${b.labelStyle === "slot" ? "card slot" : "text shelf"}`);
+  if (a.labelEdge !== b.labelEdge) out.push(`label edge ${edge(a.labelEdge)} → ${edge(b.labelEdge)}`);
+  if (a.labelTextFacing !== b.labelTextFacing) out.push(`label text facing ${a.labelTextFacing === "auto" ? "auto" : edge(a.labelTextFacing)} → ${b.labelTextFacing === "auto" ? "auto" : edge(b.labelTextFacing)}`);
+  if (a.labelText !== b.labelText) out.push(`label text ${q(a.labelText)} → ${q(b.labelText)}`);
+  if (a.labelHeight !== b.labelHeight) out.push(`label height ${mm(a.labelHeight)} → ${mm(b.labelHeight)} mm`);
+  if (a.textSize !== b.textSize) out.push(`text size ${mm(a.textSize)} → ${mm(b.textSize)}`);
+  if (a.cardDepth !== b.cardDepth) out.push(`card depth ${mm(a.cardDepth)} → ${mm(b.cardDepth)} mm`);
+  if (a.cardThickness !== b.cardThickness) out.push(`card thickness ${mm(a.cardThickness)} → ${mm(b.cardThickness)} mm`);
+  if (a.magnets !== b.magnets) out.push(`magnets ${yn(a.magnets)} → ${yn(b.magnets)}`);
+  const walls = (s: BinSpec) => (["Front", "Back", "Left", "Right"] as const).filter((w) => s[`scoop${w}`]).map((w) => w.toLowerCase()).join(", ") || "none";
+  if (walls(a) !== walls(b)) out.push(`scoops ${walls(a)} → ${walls(b)}`);
+  if (a.scoopRadius !== b.scoopRadius) out.push(`scoop radius ${mm(a.scoopRadius)} → ${mm(b.scoopRadius)} mm`);
+  if (a.stackingLip !== b.stackingLip) out.push(`stacking lip ${yn(a.stackingLip)} → ${yn(b.stackingLip)}`);
+  if (a.lipHeight !== b.lipHeight) out.push(`lip height ${mm(a.lipHeight)} → ${mm(b.lipHeight)} mm`);
+  return out;
+}
+
+/** "Name (2)", the first free number after the name's own, for a separate bin saved from an existing one. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const base = name.replace(/ \(\d+\)$/, "");
+  const used = new Set(taken);
+  for (let i = 2; ; i++) if (!used.has(`${base} (${i})`)) return `${base} (${i})`;
+}
 
 export function addBin(p: Project, id: string, name: string, spec: BinSpec, note?: string): LibraryBin {
   const bin: LibraryBin = { id, name: name.trim() || "Bin", versions: [{ n: 1, spec: { ...spec }, createdAt: new Date().toISOString(), ...(note ? { note } : {}) }] };

@@ -12,7 +12,8 @@ test.beforeEach(async ({ page }) => {
 test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ page }) => {
   await page.fill('input[name="labelText"]', "M3");
   await page.fill("#bin-name", "Screws");
-  await page.click("#save-new");
+  await page.click("#save-open");
+  await page.click("#sv-go");
   await expect(page.locator("#lib-state")).toHaveText("Same as v1.");
 
   await page.click('button[data-tab="planner"]');
@@ -26,8 +27,9 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await expect(page.locator("#bin-name")).toHaveValue("Screws");
   await page.fill('input[name="labelText"]', "M4");
   await expect(page.locator("#lib-state")).toHaveText("Changed from v1, not saved.");
+  await page.click("#save-open");
   await page.fill("#ver-note", "bigger screws");
-  await page.click("#save-ver");
+  await page.click("#sv-go");
   await expect(page.locator("#upd-text")).toContainText("2 placed copies use an older version of Screws");
   await page.click("#upd-no");
   let p = await project(page);
@@ -36,7 +38,8 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
 
   // Save v3 and this time update the placed bins.
   await page.fill('input[name="labelText"]', "M5");
-  await page.click("#save-ver");
+  await page.click("#save-open");
+  await page.click("#sv-go");
   await page.click("#upd-yes-all");
   await expect.poll(async () => (await project(page)).cases[0]!.placements.map((q) => q.version)).toEqual([3, 3]);
 
@@ -67,7 +70,8 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
 
 test("update dialog lists each copy by case with place and fit; only checked copies update (VR-02)", async ({ page }) => {
   await page.fill("#bin-name", "Screws");
-  await page.click("#save-new");
+  await page.click("#save-open");
+  await page.click("#sv-go");
   // Three copies of v1 in two cases: a 320, and a 330 where 95 mm fits.
   await page.evaluate(() => {
     const s = (window as unknown as { sortimo: { store: { project: { library: { id: string }[] }; update: (f: (p: Proj & { library: { id: string }[]; cases: unknown[] }) => void) => void } } }).sortimo.store;
@@ -81,7 +85,8 @@ test("update dialog lists each copy by case with place and fit; only checked cop
   });
   await page.fill('input[name="footprintX"]', "2");
   await page.locator(".seg label", { hasText: "H95" }).click();
-  await page.click("#save-ver");
+  await page.click("#save-open");
+  await page.click("#sv-go");
 
   const dlg = page.locator("#upd-dialog");
   await expect(dlg).toBeVisible();
@@ -113,7 +118,8 @@ test("update dialog lists each copy by case with place and fit; only checked cop
 
   // Save v3: the two left on v1 and the one on v2 are all behind; Keep all changes nothing.
   await page.fill('input[name="labelText"]', "M5");
-  await page.click("#save-ver");
+  await page.click("#save-open");
+  await page.click("#sv-go");
   await expect(page.locator(".upd-copy")).toHaveCount(3);
   await page.click("#upd-no");
   await expect(page.locator("#upd-dialog")).toBeHidden();
@@ -121,7 +127,8 @@ test("update dialog lists each copy by case with place and fit; only checked cop
 
   // Update all ignores the boxes.
   await page.fill('input[name="labelText"]', "M6");
-  await page.click("#save-ver");
+  await page.click("#save-open");
+  await page.click("#sv-go");
   await page.click("#upd-none");
   await page.click("#upd-yes-all");
   await expect.poll(versions).toEqual([[4, 4], [4]]);

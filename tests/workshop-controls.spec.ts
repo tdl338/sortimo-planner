@@ -27,7 +27,8 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await advanced();
   await form.locator('input[name="dividerLabels"]').fill(" 0,0,right ");
   await page.locator("#bin-name").fill("Ctl");
-  await page.click("#save-new");
+  await page.click("#save-open");
+  await page.click("#sv-go");
   const saved = await page.evaluate(() => {
     const p = (window as any).sortimo.store.project;
     return p.library.find((b: any) => b.name === "Ctl").versions[0].spec;
