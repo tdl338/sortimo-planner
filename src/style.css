@@ -23,3 +23,6 @@ button.ghost { background:none; border:1px solid var(--line); border-radius:6px;
 .issues { list-style:none; padding:0; margin:12px 0 0; }
 .issues li.warn { color:var(--warn); } .issues li.block { color:var(--bad); }
 pre.log { max-height:220px; overflow:auto; background:var(--bg); padding:10px; border-radius:6px; font-size:12px; }
+.about table { border-collapse:collapse; margin:8px 0 16px; width:100%; }
+.about th, .about td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; font-size:13px; }
+.about a { color:var(--accent); }

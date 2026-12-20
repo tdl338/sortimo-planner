@@ -2,6 +2,7 @@ import "./style.css";
 import { RenderClient } from "./render/client.ts";
 import { mountWorkshop } from "./ui/workshop.ts";
 import { mountPlaceholder } from "./ui/placeholder.ts";
+import { mountAbout } from "./ui/about.ts";
 import { DEFAULT_BIN, toDefines } from "./model/bin.ts";
 
 const client = new RenderClient();
@@ -11,6 +12,7 @@ const TABS: { id: string; label: string; mount: (el: HTMLElement) => void }[] = 
   { id: "workshop", label: "Bin workshop", mount: (el) => mountWorkshop(el, client) },
   { id: "preview", label: "3D", mount: (el) => mountPlaceholder(el, "3D preview", "Three.js preview of a bin, a case, and 120s on a 320/330 lid (V-01).") },
   { id: "export", label: "Export", mount: (el) => mountPlaceholder(el, "Export", "Render queue with progress and cancel; STL zip or one 3MF (E-01, E-02).") },
+  { id: "about", label: "About", mount: (el) => mountAbout(el, client.generator) },
 ];
 
 const tabs = document.getElementById("tabs")!;
