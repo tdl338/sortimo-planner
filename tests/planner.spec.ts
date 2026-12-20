@@ -23,6 +23,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
 
   // Drag the second bin about a cell left onto the first: it snaps to the floor nodes (PL-01), overlap is flagged.
   const bin = page.locator("#grid g.bin").nth(1);
+  await bin.scrollIntoViewIfNeeded(); // on a phone the page scrolls down to the place button, leaving the grid above the fold
   const box = (await bin.boundingBox())!;
   const cell = box.width / 2;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -221,7 +222,10 @@ test("PL-03 size palette: a preset makes and places a bin, big sizes are flagged
   expect(dialogs).toEqual([]);
 });
 
-test("PL-05 drag a size or a library card onto the case places it where dropped", async ({ page }) => {
+test("PL-05 drag a size or a library card onto the case places it where dropped", async ({ page, isMobile }) => {
+  // dragTo drives native HTML5 drag and drop with mouse events; a touch device starts one with a long press, which
+  // Playwright cannot do. Phones place with the Place buttons and the size chips instead (covered above).
+  test.skip(isMobile, "native HTML5 drag and drop cannot be driven by touch emulation");
   await page.click('[data-add-case="320"]');
   const grid = page.locator("#grid");
   const box = (await grid.boundingBox())!;
