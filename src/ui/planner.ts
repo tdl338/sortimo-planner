@@ -32,14 +32,17 @@ const setNote = (t: string) => { const e = document.getElementById("place-note")
 
 function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
   const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;
-  return SIZES.map(([x, y]) => {
+  // I-08: the bed warnings run under the chips at the palette's full width, not beside one chip.
+  const flags: string[] = [];
+  const chips = SIZES.map(([x, y]) => {
     const mx = x * CELL_MM, my = y * CELL_MM;
     const fits = (mx <= bed.bedX && my <= bed.bedY) || (my <= bed.bedX && mx <= bed.bedY);
     const spot = hasSpot(x, y);
+    if (!fits) flags.push(`<small class="bed-flag">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`);
     return `<li${spot ? "" : ' class="nospot"'}><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
-      `<span class="sz">${x} × ${y}</span><span class="chip h">${h}</span></button>` +
-      (fits ? "" : `<small class="bed-flag">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`) + `</li>`;
+      `<span class="sz">${x} × ${y}</span><span class="chip h">${h}</span></button></li>`;
   }).join("");
+  return chips + (flags.length ? `<li class="bed-flags">${flags.join("")}</li>` : "");
 }
 
 export function mountPlanner(host: HTMLElement) {

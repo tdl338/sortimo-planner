@@ -282,6 +282,7 @@ li.lib-card[hidden] { display:none; }
 .size-palette .size { width:100%; display:flex; justify-content:space-between; align-items:center; gap:4px; padding:4px 6px; }
 .size-palette .size.too-big { border-color:#D97706; }
 .size-palette .chip.h { font-size:11px; padding:0 4px; border:1px solid var(--line); border-radius:8px; }
+.size-palette .bed-flags { grid-column:1 / -1; }
 .size-palette .bed-flag { display:block; font-size:11px; color:#B45309; }
 .place-note:empty { display:none; }
 .place-note { color:#B91C1C; font-size:13px; }

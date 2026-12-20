@@ -216,6 +216,9 @@ test("PL-03 size palette: a preset makes and places a bin, big sizes are flagged
   await expect(page.locator("#size-palette [data-size]")).toHaveCount(10);
   await expect(page.locator('#size-palette [data-size="2x2"]')).toContainText("H63");
   await expect(page.locator("#size-palette .bed-flag")).toHaveText(["1.5 × 5 is 78 × 260 mm: bigger than your print bed"]);
+  // I-08: the warning spans the palette, not one chip's column.
+  const pw = (await page.locator("#size-palette").boundingBox())!.width, fw = (await page.locator("#size-palette .bed-flags").boundingBox())!.width;
+  expect(fw).toBeGreaterThan(pw * 0.9);
   await page.click('#size-palette [data-size="2x2"]');
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
   await expect(page.locator("#lib-list")).toContainText("2x2");
