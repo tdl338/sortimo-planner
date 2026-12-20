@@ -382,7 +382,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     $("sv-warn").replaceChildren(...[...new Set(warn)].map((m) => Object.assign(document.createElement("li"), { className: "warn", textContent: m })));
     $("sv-warn").hidden = !warn.length;
   };
-  svDlg.addEventListener("change", svSync);
+  // The note does not change the summary. Re-rendering it when the note blurs (its change event) rewrites the DOM
+  // between a phone tap's touchstart and click, and iOS WebKit then drops the click: Save needed a second tap.
+  svDlg.addEventListener("change", (e) => { if (e.target !== noteIn) svSync(); });
   nameIn.addEventListener("input", () => { if (svDlg.open) svSync(); });
   saveOpen.onclick = () => {
     read();

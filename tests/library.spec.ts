@@ -55,7 +55,14 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
     s.update((pr) => { pr.cases[0]!.placements[0]!.version = 1; });
   });
   // PL-08: the outdated copy carries a tag and the header counts it.
-  await expect(page.locator("#grid g.bin").first().locator("g.outdated")).toContainText("v1 · v3 available");
+  // The tag is only drawn where the grid is at least 0.9 px/mm (planner.ts); a phone-width column is below that,
+  // so there the header count and the version chip below carry the news.
+  const ppm = await page.evaluate(() => {
+    const svg = document.querySelector<SVGSVGElement>("#grid")!;
+    return svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+  });
+  if (ppm >= 0.9) await expect(page.locator("#grid g.bin").first().locator("g.outdated")).toContainText("v1 · v3 available");
+  else await expect(page.locator("#grid g.outdated")).toHaveCount(0);
   await expect(page.locator("#board-title")).toContainText("1 bin has a newer version");
   await page.locator("#grid g.bin").first().click();
   // PL-07: version chip, history with where each version is used.
