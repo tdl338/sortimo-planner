@@ -23,6 +23,8 @@ test("new workshop controls reach the spec; refused options block with a reason"
   // Out-of-range values are clamped to the Customizer range, so the render never gets them.
   await form.locator('input[name="scoopRadius"]').fill("99");
   await form.locator('input[name="lipHeight"]').fill("0.2");
+  const advanced = () => page.locator("#adv-labels").evaluate((d: HTMLDetailsElement) => (d.open = true)); // the code field sits under "Advanced" (WS-07)
+  await advanced();
   await form.locator('input[name="dividerLabels"]').fill(" 0,0,right ");
   await page.locator("#bin-name").fill("Ctl");
   await page.click("#save-new");
@@ -37,6 +39,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("0,0,right");
 
   // A divider label with no divider beside it is refused, with the reason.
+  await advanced();
   await form.locator('input[name="dividerLabels"]').fill("0,0,right");
   await expect(page.locator("#issues li.block")).toContainText("can't be placed");
   await form.locator('input[name="dividerLabels"]').fill("");

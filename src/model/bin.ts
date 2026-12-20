@@ -48,7 +48,7 @@ export const DEFAULT_BIN: BinSpec = {
 };
 
 export const PRESET_HEIGHT_MM = { H63: 63.5, H95: 95.5 } as const;
-const BIN_FLOOR_MM = 4; // lib/dimensions.scad bin_floor
+export const BIN_FLOOR_MM = 4; // lib/dimensions.scad bin_floor
 
 export const heightMm = (h: Height): number => (typeof h === "number" ? h : PRESET_HEIGHT_MM[h]);
 
