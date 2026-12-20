@@ -13,6 +13,7 @@ import { mountBinsStep } from "./ui/guided-bins.ts";
 import { mountLayoutStep } from "./ui/guided-layout.ts";
 import { GUIDED_HASH, isGuidedHash, mountGuided, mountModeSwitch, stepFromHash } from "./ui/guided.ts";
 import type { Step } from "./state.ts";
+import { mountExportPill } from "./ui/export-pill.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
@@ -67,6 +68,10 @@ mountModeSwitch(document.getElementById("mode-switch")!, (mode) => {
   location.hash = mode === "guided" ? "#" + GUIDED_HASH + "/" + store.ui.step : "#" + (lastFree || "planner");
 });
 mountProjectBar(document.getElementById("projectbar")!, remount);
+// SH-01: a queue that runs shows in the top bar on every screen; the pill opens the Export view (the guided step in guided mode).
+mountExportPill(document.getElementById("export-pill") as HTMLButtonElement, tabs.querySelector('button[data-tab="export"]'), () => {
+  location.hash = store.ui.mode === "guided" ? `#${GUIDED_HASH}/export` : "#export";
+});
 
 /** #p=<code> opens a shared project (S-01), then drops the code from the URL. */
 let opening = ""; // the share code being opened: a second route() for it (load + hashchange) must not ask again
