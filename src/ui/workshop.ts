@@ -109,6 +109,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     caseKind = s("caseKind") as CaseKind;
     const hs = s("heightSel");
     spec = {
+      ...spec, // fields the form has no control for yet (scoops, lip, card slot, divider labels) stay as loaded
       footprintX: n("footprintX"), footprintY: n("footprintY"),
       height: hs === "custom" ? n("customHeight") : (hs as "H63" | "H95"),
       zonesX: s("zonesX"), zonesY: s("zonesY"), dividerHeight: n("dividerHeight"),

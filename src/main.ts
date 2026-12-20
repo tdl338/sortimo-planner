@@ -7,7 +7,7 @@ import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
-import { DEFAULT_BIN, toDefines } from "./model/bin.ts";
+import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
 
 const client = new RenderClient();
 
@@ -71,4 +71,4 @@ const poll = setInterval(() => {
 }, 250);
 
 // Test hook for the Playwright smoke test (tests/smoke.spec.ts).
-(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, DEFAULT_BIN, store };
+(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store };
