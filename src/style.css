@@ -177,3 +177,27 @@ form.bin.grouped input[type=range] { width:100%; }
 details.advanced { margin-top:4px; }
 details.advanced > summary { cursor:pointer; color:var(--muted); font-size:13px; }
 details.advanced > label { margin-top:8px; display:block; }
+
+/* Library cards (PL-04, WS-04) */
+#lib-search { width:100%; box-sizing:border-box; font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:5px; margin-bottom:6px; }
+ul.lib-cards { list-style:none; margin:0 0 8px; padding:0; display:flex; flex-direction:column; gap:6px; }
+li.lib-card { display:flex; gap:8px; align-items:flex-start; padding:6px; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+li.lib-card.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+li.lib-card .thumb { flex:none; }
+li.lib-card .lib-body { min-width:0; display:flex; flex-direction:column; gap:3px; font-size:13px; }
+li.lib-card .lib-name { font-weight:600; }
+.chip { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:9px; border:1px solid var(--line); color:var(--muted); background:#fff; }
+.chip.fit { color:#2E7D4F; border-color:#2E7D4F; background:#E3F3E9; }
+.chip.nospot { color:var(--bad); border-color:var(--bad); }
+.chip.ver.old { color:#fff; background:#18202E; border-color:#18202E; }
+#ver-hist ul.hist { margin:4px 0 0; padding-left:16px; font-size:12px; }
+#ver-hist li.cur { font-weight:600; }
+.ws-lib { display:flex; flex-direction:column; gap:8px; grid-column:1 / -1; }
+.ws-lib ul.lib-cards { flex-direction:row; flex-wrap:wrap; }
+.ws-lib li.lib-card { cursor:pointer; }
+@media (min-width: 1500px) {
+  .ws-cols { grid-template-columns: 230px minmax(0,1fr) minmax(420px, 40%); }
+  .ws-lib { grid-column:auto; }
+  .ws-lib ul.lib-cards { flex-direction:column; }
+}
+li.lib-card[hidden] { display:none; }

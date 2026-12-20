@@ -1,0 +1,63 @@
+// Library drawer cards (PL-04): a mini-plan thumbnail, a version chip, "size · height · in 320",
+// and a "fits here" / "no spot" chip for the open case. Reused by the workshop library (WS-04).
+import { heightMm } from "../model/bin.ts";
+import { CELL_MM } from "../model/cases.ts";
+import { caseLabel, freeSpotFor } from "../model/layout.ts";
+import { latest } from "../model/library.ts";
+import type { CaseInstance, LibraryBin, Project } from "../model/project.ts";
+import { binSvg } from "./bin-draw.ts";
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A top-view thumbnail of the bin's latest version, about 72 px on its long side. */
+export function binThumb(b: LibraryBin, px = 72): string {
+  const s = latest(b).spec;
+  const w = s.footprintX * CELL_MM, h = s.footprintY * CELL_MM, ppm = px / Math.max(w, h);
+  // Drawn at 0.95 px/mm detail (dividers and label bar, no text), then scaled down by the viewBox.
+  return `<svg class="thumb" viewBox="-2 -2 ${w + 4} ${h + 4}" width="${Math.round((w + 4) * ppm)}" height="${Math.round((h + 4) * ppm)}" aria-hidden="true">` +
+    binSvg(s, { x: 0, y: 0, w, h }, 0, { name: "", pxPerMm: 0.95, id: `th-${b.id}` }) + `</svg>`;
+}
+
+/** Where a bin is used: "in 320 #1, 120 #1", or "not placed". */
+export function usedIn(p: Project, binId: string): string {
+  const where = p.cases.filter((c) => c.placements.some((q) => q.binId === binId)).map((c) => caseLabel(p, c));
+  return where.length ? `in ${where.join(", ")}` : "not placed";
+}
+
+export interface CardOpts {
+  /** The open case: adds the fits-here chip and the Place button. */
+  inst?: CaseInstance;
+  /** The card shown as open (workshop). */
+  activeId?: string;
+  /** Buttons: planner shows Place / Edit / ×; the workshop shows none (the card itself opens the bin). */
+  actions: boolean;
+  /** Whether a bin may be removed (no copies placed). */
+  removable?: (b: LibraryBin) => boolean;
+}
+
+export function libCardsHtml(p: Project, o: CardOpts): string {
+  if (p.library.length === 0) return `<li class="muted">No bins yet.</li>`;
+  return p.library.map((b) => {
+    const v = latest(b), s = v.spec;
+    const fit = o.inst ? freeSpotFor(p.library, o.inst, s) : null;
+    const chip = o.inst ? (fit ? `<span class="chip fit">fits here</span>` : `<span class="chip nospot">no spot</span>`) : "";
+    const acts = !o.actions ? "" : `<span class="row">
+        <button class="ghost" data-place="${b.id}"${o.inst ? "" : " disabled"}>Place</button>
+        <button class="ghost" data-edit="${b.id}">Edit</button>${o.removable?.(b) ? `<button class="x" title="Remove from library" data-del-bin="${b.id}">×</button>` : ""}</span>`;
+    return `<li class="lib-card${b.id === o.activeId ? " on" : ""}" data-bin="${b.id}" data-name="${esc(b.name.toLowerCase())}">
+      ${binThumb(b)}
+      <div class="lib-body">
+        <div class="lib-name">${esc(b.name)} <span class="chip ver">v${v.n}</span> ${chip}</div>
+        <div class="muted">${s.footprintX} × ${s.footprintY} · ${heightMm(s.height)} mm · ${esc(usedIn(p, b.id))}</div>
+        ${acts}
+      </div></li>`;
+  }).join("");
+}
+
+/** Search box: hides cards whose name does not contain the text (no re-render, so focus stays). */
+export function wireLibSearch(input: HTMLInputElement, list: HTMLElement) {
+  input.addEventListener("input", () => {
+    const q = input.value.trim().toLowerCase();
+    for (const li of list.querySelectorAll<HTMLElement>("li.lib-card")) li.hidden = q !== "" && !(li.dataset.name ?? "").includes(q);
+  });
+}

@@ -1,6 +1,7 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
+import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
@@ -33,6 +34,12 @@ export function openInWorkshop(binId: string, version?: number) {
   spec = { ...v.spec };
 }
 
+/** Start a new, unsaved bin from the defaults (WS-04 "New bin", planner "New bin in Workshop"). */
+export function newInWorkshop() {
+  editing = null;
+  spec = { ...DEFAULT_BIN };
+}
+
 const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Customizer ranges (the generator does not check them): out-of-range or empty becomes the nearest end, or the default. */
@@ -55,10 +62,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   el.innerHTML = `
   <section class="panel workshop">
     <h2>Bin workshop</h2>
-    <div class="ws-cols"><div class="ws-main">
+    <div class="ws-cols"><aside class="ws-lib" aria-label="Library">
+      <button class="ghost" id="ws-new">New bin</button>
+      <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
+    </aside><div class="ws-main">
     <div class="lib-bar">
-      <label>Library bin<select id="lib-pick"><option value="">New bin (not saved)</option>
-        ${lib.map((b) => `<option value="${b.id}"${b.id === eb?.id ? " selected" : ""}>${escH(b.name)} (v${latest(b).n})</option>`).join("")}</select></label>
       <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
         ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
       <label>Name<input id="bin-name" value="${escH(eb?.name ?? "")}" placeholder="e.g. Screws M3"></label>
@@ -256,12 +264,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const defaultName = () => nameIn.value.trim() || `${spec.footprintX}x${spec.footprintY}${spec.labelText ? " " + spec.labelText : ""}`;
   const remount = () => mountWorkshop(el, client);
 
-  $<HTMLSelectElement>("lib-pick").onchange = (ev) => {
-    const id = (ev.target as HTMLSelectElement).value;
-    if (id) openInWorkshop(id);
-    else { editing = null; spec = { ...DEFAULT_BIN }; }
-    remount();
-  };
+  // WS-04: a card opens that bin; New bin starts from the defaults.
+  $("ws-lib-list").addEventListener("click", (ev) => {
+    const li = (ev.target as Element).closest<HTMLElement>("li.lib-card");
+    if (li?.dataset.bin) { openInWorkshop(li.dataset.bin); remount(); }
+  });
+  $<HTMLButtonElement>("ws-new").onclick = () => { newInWorkshop(); remount(); };
   $<HTMLSelectElement>("ver-pick").onchange = (ev) => { if (eb) openInWorkshop(eb.id, Number((ev.target as HTMLSelectElement).value)); remount(); };
 
   $<HTMLButtonElement>("save-new").onclick = () => {

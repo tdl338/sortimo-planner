@@ -7,8 +7,9 @@ import { caseLabel, findFreeSpot, footprint, projectIssues, rectOf, snapHalf, sp
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
-import { openInWorkshop } from "./workshop.ts";
+import { newInWorkshop, openInWorkshop } from "./workshop.ts";
 import { binSvg, ghostSvg, outlineOf, selectionSvg } from "./bin-draw.ts";
+import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
 const MAX_PX_PER_MM = 2.6; // the case never draws bigger than this, so a 120 does not fill a tall screen
@@ -43,7 +44,9 @@ export function mountPlanner(host: HTMLElement) {
       </div>
       <aside class="library">
         <h3>Bins</h3>
-        <ul id="lib-list"></ul>
+        <input id="lib-search" type="search" placeholder="Search bins" aria-label="Search bins">
+        <ul id="lib-list" class="lib-cards"></ul>
+        <button class="ghost" id="lib-new">New bin in Workshop</button>
         <form id="quick-add" class="quick-add">
           <label>X<input name="x" type="number" min="0.5" max="8" step="0.5" value="1"></label>
           <label>Y<input name="y" type="number" min="0.5" max="8" step="0.5" value="1"></label>
@@ -58,6 +61,8 @@ export function mountPlanner(host: HTMLElement) {
 
   const $ = <T extends Element>(id: string) => el.querySelector<T>("#" + id)!;
   const svg = $<SVGSVGElement>("grid");
+  wireLibSearch($<HTMLInputElement>("lib-search"), $("lib-list"));
+  $("lib-new").addEventListener("click", () => { newInWorkshop(); location.hash = "#workshop"; });
 
   const current = (p: Project) => p.cases.find((c) => c.id === selectedCase);
 
@@ -87,12 +92,8 @@ export function mountPlanner(host: HTMLElement) {
         </select></label>`).join("") + (smalls.length ? "" : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
     } else lid.innerHTML = "";
 
-    $("lib-list").innerHTML = p.library.map((b) => {
-      const v = b.versions[b.versions.length - 1]!;
-      return `<li><span>${esc(b.name)} <span class="muted">${b.name.startsWith(`${v.spec.footprintX}x${v.spec.footprintY}`) ? "" : `${v.spec.footprintX}x${v.spec.footprintY} · `}v${v.n}</span></span>
-        <span class="row"><button class="ghost" data-place="${b.id}"${inst ? "" : " disabled"}>Place</button>
-        <button class="ghost" data-edit="${b.id}">Edit</button>${placementCount(p, b.id) ? "" : `<button class="x" title="Remove from library" data-del-bin="${b.id}">×</button>`}</span></li>`;
-    }).join("") || `<li class="muted">No bins yet.</li>`;
+    $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 });
+    $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders
 
     drawGrid(p, inst, issues);
 
