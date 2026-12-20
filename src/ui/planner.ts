@@ -1,0 +1,274 @@
+// Planner: cases in the project, a top-down grid per case, bins placed on a
+// 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
+// two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
+import { DEFAULT_BIN, heightMm, type Edge } from "../model/bin.ts";
+import { CASES, type CaseKind } from "../model/cases.ts";
+import { caseLabel, findFreeSpot, footprint, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import type { CaseInstance, Placement, Project } from "../model/project.ts";
+import { newId, store } from "../state.ts";
+
+const S = 64; // px per cell in the SVG
+const PAD = 14;
+const SVGNS = "http://www.w3.org/2000/svg";
+const EDGE_ORDER: Edge[] = ["right", "back", "left", "front"]; // counter-clockwise, seen from above
+
+let selectedCase: string | null = null;
+let selected: number | null = null; // placement index in the selected case
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The edge a bin's label edge ends up on after rotating it counter-clockwise by rot. */
+export const rotatedEdge = (e: Edge, rot: Rot): Edge => EDGE_ORDER[(EDGE_ORDER.indexOf(e) + rot / 90) % 4]!;
+
+export function mountPlanner(host: HTMLElement) {
+  // Own root: the tab host is reused, so listeners must not pile up on it.
+  const el = host.appendChild(document.createElement("div"));
+  el.innerHTML = `
+  <section class="panel planner">
+    <h2>Planner</h2>
+    <div class="planner-cols">
+      <aside class="cases">
+        <h3>Cases</h3>
+        <ul id="case-list"></ul>
+        <div class="add-case">Add:
+          ${(Object.keys(CASES) as CaseKind[]).map((k) => `<button class="ghost" data-add-case="${k}">${k}</button>`).join("")}
+        </div>
+        <div id="lid"></div>
+      </aside>
+      <div class="board">
+        <div id="board-title" class="muted"></div>
+        <svg id="grid" xmlns="${SVGNS}" tabindex="0" aria-label="Case grid"></svg>
+        <p class="muted hint">Drag bins to move (half-cell steps). Keys on a selected bin: arrows move, R rotates, Delete removes.</p>
+      </div>
+      <aside class="library">
+        <h3>Bins</h3>
+        <ul id="lib-list"></ul>
+        <form id="quick-add" class="quick-add">
+          <label>X<input name="x" type="number" min="0.5" max="8" step="0.5" value="1"></label>
+          <label>Y<input name="y" type="number" min="0.5" max="8" step="0.5" value="1"></label>
+          <button class="ghost" type="submit">New bin</button>
+        </form>
+        <div id="sel"></div>
+        <h3>Checks</h3>
+        <ul class="issues" id="layout-issues"></ul>
+      </aside>
+    </div>
+  </section>`;
+
+  const $ = <T extends Element>(id: string) => el.querySelector<T>("#" + id)!;
+  const svg = $<SVGSVGElement>("grid");
+
+  const current = (p: Project) => p.cases.find((c) => c.id === selectedCase);
+
+  const render = () => {
+    const p = store.project;
+    if (!current(p)) { selectedCase = p.cases[0]?.id ?? null; selected = null; }
+    const inst = current(p);
+    if (inst && selected !== null && !inst.placements[selected]) selected = null;
+    const issues = projectIssues(p);
+
+    $("case-list").innerHTML = p.cases.map((c) => {
+      const n = issues.filter((i) => i.caseId === c.id && i.level === "block").length;
+      return `<li><button class="case-item${c.id === selectedCase ? " on" : ""}" data-case="${c.id}">
+        ${esc(caseLabel(p, c))} <span class="muted">${CASES[c.kind].name} · ${c.placements.length} bins</span>${n ? ` <span class="bad">${n}!</span>` : ""}</button>
+        <button class="x" title="Remove case" data-del-case="${c.id}">×</button></li>`;
+    }).join("") || `<li class="muted">No cases yet. Add one below.</li>`;
+
+    // Lid spots (P-02): two per 320/330, each holds a 120 from this project.
+    const lid = $("lid");
+    if (inst && CASES[inst.kind].lidSpots) {
+      const smalls = p.cases.filter((c) => c.kind === "120");
+      const spots = inst.lidSpots ?? [null, null];
+      lid.innerHTML = `<h3>Lid spots</h3>` + ["Left half", "Right half"].map((name, i) => `
+        <label>${name}<select data-lid="${i}"><option value="">(empty)</option>
+        ${smalls.map((s) => `<option value="${s.id}"${spots[i] === s.id ? " selected" : ""}>${esc(caseLabel(p, s))}</option>`).join("")}
+        </select></label>`).join("") + (smalls.length ? "" : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
+    } else lid.innerHTML = "";
+
+    $("lib-list").innerHTML = p.library.map((b) => {
+      const v = b.versions[b.versions.length - 1]!;
+      return `<li><span>${esc(b.name)} <span class="muted">${b.name.startsWith(`${v.spec.footprintX}x${v.spec.footprintY}`) ? "" : `${v.spec.footprintX}x${v.spec.footprintY} · `}v${v.n}</span></span>
+        <button class="ghost" data-place="${b.id}"${inst ? "" : " disabled"}>Place</button></li>`;
+    }).join("") || `<li class="muted">No bins yet.</li>`;
+
+    drawGrid(p, inst, issues);
+
+    const sel = $("sel");
+    const pl = inst && selected !== null ? inst.placements[selected] : undefined;
+    if (inst && pl) {
+      const b = p.library.find((x) => x.id === pl.binId);
+      const s = specOf(p.library, pl);
+      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} v${pl.version}${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at (${pl.x}, ${pl.y}) · ${pl.rot}°` : ""}</p>
+        <div class="row"><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
+      $("rot").addEventListener("click", () => rotate());
+      $("dup").addEventListener("click", () => duplicate());
+      $("del").addEventListener("click", () => remove());
+    } else sel.innerHTML = "";
+
+    const shown = issues.filter((i) => !inst || i.caseId === inst.id || !p.cases.some((c) => c.id === i.caseId));
+    $("layout-issues").innerHTML = shown.map((i) => `<li class="${i.level}">${esc(i.message)}</li>`).join("") ||
+      (inst ? `<li class="ok">No problems in ${esc(caseLabel(p, inst))}.</li>` : "");
+  };
+
+  function drawGrid(p: Project, inst: CaseInstance | undefined, issues: ReturnType<typeof projectIssues>) {
+    if (!inst) {
+      svg.setAttribute("viewBox", "0 0 300 80");
+      svg.innerHTML = `<text x="150" y="44" text-anchor="middle" class="empty">Add a case to start.</text>`;
+      $("board-title").textContent = "";
+      return;
+    }
+    const c = CASES[inst.kind];
+    const W = c.cellsX * S, H = c.cellsY * S;
+    svg.setAttribute("viewBox", `${-PAD} ${-PAD} ${W + 2 * PAD} ${H + 2 * PAD}`);
+    $("board-title").textContent = `${caseLabel(p, inst)} · ${c.name} · ${c.cellsX} x ${c.cellsY} cells · back at top`;
+    // Cell lines: whole cells, except the 120 whose 1.5 column sits on the left (D-04).
+    const major = (x: number) => (c.halfColumn === "left" ? x === 0 || (x - 1.5) % 1 === 0 && x >= 1.5 : x % 1 === 0);
+    let g = `<rect class="case" x="0" y="0" width="${W}" height="${H}" rx="6"/>`;
+    for (let x = 0.5; x < c.cellsX; x += 0.5) g += `<line class="${major(x) ? "cell" : "half"}" x1="${x * S}" y1="0" x2="${x * S}" y2="${H}"/>`;
+    for (let y = 0.5; y < c.cellsY; y += 0.5) g += `<line class="${y % 1 === 0 ? "cell" : "half"}" x1="0" y1="${y * S}" x2="${W}" y2="${y * S}"/>`;
+    const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
+    const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
+    inst.placements.forEach((pl, i) => {
+      const r = rectOf(p.library, pl);
+      const s = specOf(p.library, pl);
+      if (!r || !s) return;
+      const x = r.x * S, y = (c.cellsY - r.y - r.h) * S, w = r.w * S, h = r.h * S;
+      const name = p.library.find((b) => b.id === pl.binId)?.name ?? "";
+      const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
+      g += `<g class="${cls}" data-i="${i}"><rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="5"/>`;
+      if (s.label) {
+        const e = rotatedEdge(s.labelEdge, pl.rot), t = 7;
+        const [lx, ly, lw, lh] = e === "back" ? [x + 4, y + 4, w - 8, t] : e === "front" ? [x + 4, y + h - 4 - t, w - 8, t]
+          : e === "left" ? [x + 4, y + 4, t, h - 8] : [x + w - 4 - t, y + 4, t, h - 8];
+        g += `<rect class="label" x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="2"/>`;
+      }
+      const fs = Math.max(9, Math.min(14, w / 6));
+      g += `<text x="${x + w / 2}" y="${y + h / 2}" font-size="${fs}" text-anchor="middle">${esc(s.labelText || name)}</text>`;
+      g += `<text class="dim" x="${x + w / 2}" y="${y + h / 2 + fs + 2}" font-size="${fs * 0.8}" text-anchor="middle">${r.w}x${r.h} · ${heightMm(s.height)}mm</text></g>`;
+    });
+    svg.innerHTML = g;
+  }
+
+  // --- actions -------------------------------------------------------------
+  const withCase = (fn: (c: CaseInstance, p: Project) => void) => store.update((p) => { const c = current(p); if (c) fn(c, p); });
+
+  function rotate() {
+    withCase((c) => { const pl = c.placements[selected!]; if (pl) pl.rot = (((pl.rot + 90) % 360) as Rot); });
+  }
+  function remove() {
+    withCase((c) => { c.placements.splice(selected!, 1); selected = null; });
+  }
+  function duplicate() {
+    withCase((c, p) => {
+      const pl = c.placements[selected!];
+      const r = pl && rectOf(p.library, pl);
+      const spot = r && findFreeSpot(p.library, c, r.w, r.h);
+      if (pl && spot) { c.placements.push({ ...pl, ...spot }); selected = c.placements.length - 1; }
+      else alert("No free spot for a copy in this case.");
+    });
+  }
+  function place(binId: string) {
+    withCase((c, p) => {
+      const b = p.library.find((x) => x.id === binId)!;
+      const v = b.versions[b.versions.length - 1]!;
+      for (const rot of [0, 90] as Rot[]) {
+        const f = footprint(v.spec, rot);
+        const spot = findFreeSpot(p.library, c, f.w, f.h);
+        if (spot) { c.placements.push({ binId, version: v.n, rot, ...spot }); selected = c.placements.length - 1; return; }
+      }
+      alert(`${b.name} does not fit in the free space of this case.`);
+    });
+  }
+
+  el.addEventListener("click", (ev) => {
+    const t = (ev.target as Element).closest<HTMLElement>("[data-add-case],[data-case],[data-del-case],[data-place]");
+    if (!t) return;
+    const d = t.dataset;
+    if (d.addCase) {
+      const id = newId("case");
+      store.update((p) => { p.cases.push({ id, kind: d.addCase as CaseKind, placements: [] }); });
+      selectedCase = id; selected = null; render();
+    } else if (d.case) { selectedCase = d.case; selected = null; render(); }
+    else if (d.delCase) {
+      const p = store.project, c = p.cases.find((x) => x.id === d.delCase);
+      if (c && (!c.placements.length || confirm(`Remove ${caseLabel(p, c)} and its ${c.placements.length} bins?`)))
+        store.update((pr) => {
+          pr.cases = pr.cases.filter((x) => x.id !== d.delCase);
+          for (const x of pr.cases) if (x.lidSpots) x.lidSpots = x.lidSpots.map((s) => (s === d.delCase ? null : s)) as [string | null, string | null];
+        });
+    } else if (d.place) place(d.place);
+  });
+
+  el.addEventListener("change", (ev) => {
+    const t = ev.target as HTMLSelectElement;
+    if (t.dataset.lid === undefined) return;
+    withCase((c) => {
+      const spots = c.lidSpots ?? [null, null];
+      spots[Number(t.dataset.lid)] = t.value || null;
+      c.lidSpots = spots;
+    });
+  });
+
+  $<HTMLFormElement>("quick-add").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target as HTMLFormElement);
+    const x = snapHalf(Number(f.get("x"))), y = snapHalf(Number(f.get("y")));
+    if (!(x >= 0.5 && x <= 8 && y >= 0.5 && y <= 8)) return alert("Footprint must be 0.5 to 8 cells.");
+    const id = newId("bin");
+    store.update((p) => {
+      const same = p.library.filter((b) => b.name.startsWith(`${x}x${y}`)).length;
+      p.library.push({ id, name: `${x}x${y}${same ? ` (${same + 1})` : ""}`, versions: [{ n: 1, spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, createdAt: new Date().toISOString() }] });
+    });
+    if (current(store.project)) place(id);
+  });
+
+  // --- drag on the grid ------------------------------------------------------
+  let drag: { i: number; dx: number; dy: number; moved: boolean } | null = null;
+  const toCells = (ev: PointerEvent) => {
+    const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+    const c = CASES[current(store.project)!.kind];
+    return { x: pt.x / S, y: c.cellsY - pt.y / S };
+  };
+  svg.addEventListener("pointerdown", (ev) => {
+    const g = (ev.target as Element).closest<SVGGElement>("g.bin");
+    const inst = current(store.project);
+    if (!g || !inst) { if (selected !== null) { selected = null; render(); } return; }
+    const i = Number(g.dataset.i), pl = inst.placements[i]!;
+    const at = toCells(ev);
+    drag = { i, dx: at.x - pl.x, dy: at.y - pl.y, moved: false };
+    selected = i;
+    svg.setPointerCapture(ev.pointerId);
+    svg.focus();
+    render();
+  });
+  svg.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const at = toCells(ev);
+    const nx = snapHalf(at.x - drag.dx), ny = snapHalf(at.y - drag.dy);
+    const pl = current(store.project)?.placements[drag.i];
+    if (!pl || (pl.x === nx && pl.y === ny)) return;
+    drag.moved = true;
+    withCase((c, p) => {
+      const q = c.placements[drag!.i]!, r = rectOf(p.library, q)!, k = CASES[c.kind];
+      q.x = Math.min(Math.max(0, nx), k.cellsX - r.w);
+      q.y = Math.min(Math.max(0, ny), k.cellsY - r.h);
+    });
+  });
+  const end = () => { drag = null; };
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
+
+  svg.addEventListener("keydown", (ev) => {
+    if (selected === null) return;
+    const step: Record<string, [number, number]> = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, 0.5], ArrowDown: [0, -0.5] };
+    if (step[ev.key]) {
+      ev.preventDefault();
+      const [dx, dy] = step[ev.key]!;
+      withCase((c) => { const pl: Placement | undefined = c.placements[selected!]; if (pl) { pl.x += dx; pl.y += dy; } });
+    } else if (ev.key === "r" || ev.key === "R") rotate();
+    else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); remove(); }
+  });
+
+  const unsub = store.subscribe(() => { if (!el.isConnected || !svg.isConnected) return unsub(); render(); });
+  render();
+}
