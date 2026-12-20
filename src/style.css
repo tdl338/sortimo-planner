@@ -4,7 +4,7 @@
 body { margin: 0; }
 .topbar { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; padding:10px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
 .brand { font-size:15px; }
-#tabs { display:flex; gap:4px; }
+#tabs { display:flex; flex-wrap:wrap; gap:4px; }
 #tabs button { border:0; background:none; padding:6px 12px; border-radius:6px; cursor:pointer; color:var(--muted); font:inherit; }
 #tabs button[aria-selected="true"] { background:var(--bg); color:var(--ink); font-weight:600; }
 #engine { margin-left:auto; font-size:12px; }

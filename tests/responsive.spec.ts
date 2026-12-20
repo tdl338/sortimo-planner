@@ -35,7 +35,7 @@ test("views fill the window at every width, nothing overflows sideways", async (
   const grid: Record<string, number> = {}, view3d: Record<string, number> = {};
   for (const s of SIZES) {
     await page.setViewportSize({ width: s.width, height: s.height });
-    for (const tab of ["planner", "preview", "workshop", "export", "about"]) {
+    for (const tab of ["planner", "preview", "workshop", "export", "about", "howto"]) {
       await page.goto("./#" + tab);
       await page.waitForTimeout(150);
       expect(await noSideScroll(page), `${tab} at ${s.name} scrolls sideways`).toBe(true);

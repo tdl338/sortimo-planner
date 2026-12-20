@@ -5,6 +5,7 @@ import { mountPlanner } from "./ui/planner.ts";
 import { store } from "./state.ts";
 import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
+import { HOWTO_HASH, mountHowto } from "./ui/howto.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
@@ -20,6 +21,7 @@ const TABS: { id: string; label: string; mount: (el: HTMLElement) => void }[] = 
   } },
   { id: "export", label: "Export", mount: (el) => mountExport(el, client) },
   { id: "about", label: "About", mount: (el) => mountAbout(el, client.generator) },
+  { id: HOWTO_HASH.slice(1), label: "How it works", mount: mountHowto },
 ];
 
 const tabs = document.getElementById("tabs")!;
