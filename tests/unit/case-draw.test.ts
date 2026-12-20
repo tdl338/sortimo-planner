@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { caseGeom, caseLayersSvg, columnNames, latticeNodes, lidSpotsSvg, lodFor, rowNames } from "../../src/ui/case-draw.ts";
+import { CASES, CELL_MM, OUTER_MM, type CaseKind } from "../../src/model/cases.ts";
+import { GRID_ORIGIN_MM, caseGeom, caseLayersSvg, columnNames, latticeNodes, lidSpotsSvg, lodFor, rowNames } from "../../src/ui/case-draw.ts";
 
 test("caseGeom matches the spec table (outer size and grid origin, mm)", () => {
   assert.deepEqual(caseGeom("320"), { W: 444, H: 358, gx: 14, gy: 23 });
@@ -95,4 +96,11 @@ test("lid spots: two 205 x 357 footprints at x = 8.5 and 230.5; empty dashed, fi
   assert.match(s, /Tools &#60;A&#62;/);
   assert.equal(count(s, /stroke-dasharray/g), 1);
   assert.equal(count(s, /class="cd-spot filled"/g), 1);
+});
+
+test("assumed wall margins equal the grid centered in the outline (change them on purpose, not by accident)", () => {
+  for (const k of Object.keys(CASES) as CaseKind[]) {
+    assert.equal(GRID_ORIGIN_MM[k].gx, (OUTER_MM[k].x - CASES[k].cellsX * CELL_MM) / 2, k);
+    assert.equal(GRID_ORIGIN_MM[k].gy, (OUTER_MM[k].y - CASES[k].cellsY * CELL_MM) / 2, k);
+  }
 });

@@ -123,7 +123,7 @@ export function mountPlanner(host: HTMLElement) {
 
   /** px per mm the grid is drawn at right now (viewBox is in mm, the width follows the column). */
   let drawnPpm = 0;
-  const measurePpm = (W: number) => (svg.clientWidth > 0 ? svg.clientWidth / W : DEFAULT_PX_PER_MM);
+  const measurePpm = (W: number) => (svg.getBoundingClientRect().width > 0 ? svg.getBoundingClientRect().width / W : DEFAULT_PX_PER_MM);
 
   function drawGrid(p: Project, inst: CaseInstance | undefined, issues: ReturnType<typeof projectIssues>) {
     if (!inst) {

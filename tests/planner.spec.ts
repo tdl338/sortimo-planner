@@ -99,6 +99,10 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
   await expect(page.locator("#grid .handle")).toHaveCount(0);
 });
 
+// The next four use set desktop viewports and the mouse: desktop projects only (the phone layout is checked in responsive.spec.ts).
+test.describe("case drawing (T42)", () => {
+test.skip(({ isMobile }) => !!isMobile, "desktop viewports and mouse");
+
 test("case drawing is in mm: bins sit on the 14 / 23 mm grid origin at 52 mm per cell, with pointer hits in cells (T42)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1150 }); // tall enough to have the whole case on screen for the mouse
   await page.click('[data-add-case="320"]');
@@ -118,9 +122,11 @@ test("case drawing is in mm: bins sit on the 14 / 23 mm grid origin at 52 mm per
   expect(ppm).toBeGreaterThanOrEqual(1.6);
   await expect(svg).toHaveAttribute("data-lod", "full");
   // The first 2 x 1 bin is the bottom-left: 14 mm in from the left, 104 mm wide, its bottom edge at 23 + 312 mm (1.5 mm gap each side).
-  expect((m.bin.x - m.svg.x) / ppm).toBeCloseTo(14 + 1.5, 0);
-  expect(m.bin.w / ppm).toBeCloseTo(2 * 52 - 3, 0);
-  expect((m.bin.y + m.bin.h - m.svg.y) / ppm).toBeCloseTo(23 + 312 - 1.5, 0);
+  // Firefox counts the (screen-px) stroke in an SVG box, Chromium does not: allow the selected bin stroke, 3.5 px (about 1.7 mm across).
+  const near = (got: number, want: number) => expect(Math.abs(got - want)).toBeLessThan(2);
+  near((m.bin.x - m.svg.x) / ppm, 14 + 1.5);
+  near(m.bin.w / ppm, 2 * 52 - 3);
+  near((m.bin.y + m.bin.h - m.svg.y) / ppm, 23 + 312 - 1.5);
   const b = { x: m.bin.x, y: m.bin.y, width: m.bin.w, height: m.bin.h };
   // Drag it one full cell right (52 mm): the pointer is converted back to cells.
   const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
@@ -175,4 +181,6 @@ test("screenshots of a 320 and a 120 at 1920 (T42)", async ({ page }, info) => {
     await info.attach(`case-${kind}-1920.png`, { body: shot, contentType: "image/png" });
     await page.screenshot({ path: `test-results/planner-${kind}-1920-page.png` });
   }
+});
+
 });

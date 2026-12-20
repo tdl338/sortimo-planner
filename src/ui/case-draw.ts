@@ -17,7 +17,15 @@ export const GRIP_W = 164, GRIP_H = 2;
  * half cell and the ribs run on from there to the left wall.
  */
 export const HALF_STRIP_HAS_NODE_COLUMN = false;
-// The wall margins (14 / 23 mm on a 320, 11.5 / 48.5 on a 120) are derived: the grid centered in the outline.
+/**
+ * Grid origin: wall margins from the outer top-left to the first cell, mm. NOT measured: assumed equal
+ * on both sides (the grid centered in the outline). Change a value here if a real case differs.
+ */
+export const GRID_ORIGIN_MM: Record<CaseKind, { gx: number; gy: number }> = {
+  "320": { gx: 14, gy: 23 },
+  "330": { gx: 14, gy: 23 },
+  "120": { gx: 11.5, gy: 48.5 },
+};
 /** Corner radius of a lid spot (the 120's footprint on the lid), mm. */
 export const LID_SPOT_RADIUS = 12;
 /** Height limits for the too-tall warning (G-04) live in CASES[kind].maxBinHeightMm: 63.5 / 95.5 mm. */
@@ -55,8 +63,8 @@ export interface CaseGeom {
 
 /** Outer size and grid origin of a case, in mm. The grid is centered in the outline. */
 export function caseGeom(kind: CaseKind): CaseGeom {
-  const { x: W, y: H } = OUTER_MM[kind], c = CASES[kind];
-  return { W, H, gx: (W - c.cellsX * CELL_MM) / 2, gy: (H - c.cellsY * CELL_MM) / 2 };
+  const { x: W, y: H } = OUTER_MM[kind];
+  return { W, H, ...GRID_ORIGIN_MM[kind] };
 }
 
 /** Grid size in mm. */
