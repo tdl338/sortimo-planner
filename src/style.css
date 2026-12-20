@@ -105,3 +105,10 @@ dialog .row { display:flex; gap:8px; margin-top:12px; }
 /* Long URLs and commit ids in About wrap instead of widening the page. */
 .about { overflow-wrap:anywhere; }
 .about table { table-layout:fixed; }
+form.bin .fgroup { grid-column:1/-1; margin:8px 0 -4px; font-size:13px; font-weight:600; color:var(--ink); border-top:1px solid var(--line); padding-top:10px; }
+form.bin .fgroup-note { grid-column:1/-1; margin:0; font-size:12px; }
+form.bin label.wide { grid-column:1/-1; }
+form.bin small { font-size:11px; color:var(--muted); }
+form.card-form { margin-top:12px; }
+form.card-form .card-actions { grid-column:1/-1; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.actions progress { width:120px; }

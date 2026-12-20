@@ -1,7 +1,7 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
-import { DEFAULT_BIN, checkBin, toDefines, type BinSpec, type Edge } from "../model/bin.ts";
+import { CARD_LENGTHS, DEFAULT_BIN, cardDefines, checkBin, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
 import { CASES, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacements } from "../model/library.ts";
@@ -29,6 +29,9 @@ export function openInWorkshop(binId: string, version?: number) {
 }
 
 const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Customizer ranges (the generator does not check them): out-of-range or empty becomes the nearest end, or the default. */
+const clamp = (v: number, lo: number, hi: number, dflt: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
 
 const opt = (vals: readonly string[], cur: string) =>
   vals.map((v) => `<option value="${v}"${v === cur ? " selected" : ""}>${v}</option>`).join("");
@@ -68,19 +71,42 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
       <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
       <label>Divider height (%)<input name="dividerHeight" type="number" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
-      <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
+      <h3 class="fgroup">Labels</h3>
+      <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
       <label>Label edge<select name="labelEdge">${opt(EDGES, spec.labelEdge)}</select></label>
       <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing)}</select></label>
       <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
       <label>Label text<input name="labelText" maxlength="40"></label>
       <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
+      <label>Label style<select name="labelStyle">${opt(["shelf", "slot"], spec.labelStyle)}</select></label>
+      <label data-slot>Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
+      <label data-slot>Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
+      <label class="wide">Divider labels<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
+        <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front; face is the divider side (left, right, front, back).</small></label>
+      <h3 class="fgroup">Scoops</h3>
+      ${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""}> Scoop ${w.toLowerCase()} wall</label>`).join("")}
+      <label>Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
+      <h3 class="fgroup">Stacking</h3>
+      <label class="check"><input name="stackingLip" type="checkbox"${spec.stackingLip ? " checked" : ""}> Stacking lip</label>
+      <label>Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
+        <small>Counts inside the chosen height.</small></label>
+      <h3 class="fgroup">Magnets</h3>
       <label class="check"><input name="magnets" type="checkbox"${spec.magnets ? " checked" : ""}> Magnet holes</label>
+    </form>
+    <form class="bin card-form" id="card-form">
+      <h3 class="fgroup">Printed label card</h3>
+      <p class="muted fgroup-note">A card to slide into a label slot or a divider label holder. Rendered on its own; print it flat.</p>
+      <label>Card text<input name="cardText" maxlength="30" value="Label"></label>
+      <label>Card length (mm)<select name="cardLength">${opt(CARD_LENGTHS.map(String), "30")}</select></label>
+      <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="4"></label>
+      <div class="card-actions"><button type="button" class="ghost" id="render-card">Render label card</button><a class="button" id="card-download" hidden>Download label card</a><span class="muted" id="card-status"></span></div>
     </form>
     <ul class="issues" id="issues"></ul>
     <div class="actions">
       <button class="primary" id="render">Render STL</button>
       <button class="ghost" id="cancel" hidden>Cancel</button>
       <span class="muted" id="status"></span>
+      <progress id="progress" hidden></progress>
     </div>
     </div><div class="ws-side">
     <div class="result" id="result" hidden>
@@ -101,6 +127,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
   const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
   const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
+  const progress = $<HTMLProgressElement>("progress");
 
   const read = () => {
     const f = new FormData(form);
@@ -109,7 +136,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     caseKind = s("caseKind") as CaseKind;
     const hs = s("heightSel");
     spec = {
-      ...spec, // fields the form has no control for yet (scoops, lip, card slot, divider labels) stay as loaded
+      ...spec,
       footprintX: n("footprintX"), footprintY: n("footprintY"),
       height: hs === "custom" ? n("customHeight") : (hs as "H63" | "H95"),
       zonesX: s("zonesX"), zonesY: s("zonesY"), dividerHeight: n("dividerHeight"),
@@ -117,7 +144,19 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       labelTextFacing: s("labelTextFacing") as BinSpec["labelTextFacing"],
       labelHeight: n("labelHeight"), labelText: s("labelText"), textSize: n("textSize"),
       magnets: f.has("magnets"),
+      labelStyle: s("labelStyle") === "slot" ? "slot" : "shelf",
+      cardDepth: clamp(n("cardDepth"), 6, 10, DEFAULT_BIN.cardDepth),
+      cardThickness: clamp(n("cardThickness"), 0.3, 1, DEFAULT_BIN.cardThickness),
+      dividerLabels: s("dividerLabels").trim(),
+      scoopFront: f.has("scoopFront"), scoopBack: f.has("scoopBack"), scoopLeft: f.has("scoopLeft"), scoopRight: f.has("scoopRight"),
+      scoopRadius: clamp(n("scoopRadius"), 5, 30, DEFAULT_BIN.scoopRadius),
+      stackingLip: f.has("stackingLip"),
+      lipHeight: clamp(n("lipHeight"), 1, 4, DEFAULT_BIN.lipHeight),
     };
+    const slot = spec.labelStyle === "slot";
+    form.querySelectorAll<HTMLElement>("[data-slot]").forEach((e) => (e.hidden = !slot));
+    (form.elements.namedItem("scoopRadius") as HTMLInputElement).disabled = !(spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight);
+    (form.elements.namedItem("lipHeight") as HTMLInputElement).disabled = !spec.stackingLip;
     const issues = checkBin(spec, { caseKind });
     issuesEl.replaceChildren(...issues.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
     renderBtn.disabled = issues.some((i) => i.level === "block");
@@ -194,13 +233,24 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     details.open = false;
     log.textContent = "";
     const job = client.render(ENTRY, toDefines(spec));
+    const t0 = performance.now();
+    let st0 = "queued";
+    const show = () => {
+      const sec = Math.floor((performance.now() - t0) / 1000);
+      status.textContent = st0 === "queued" ? "Queued…" : st0 === "rendering" ? `${client.onPage ? "Rendering… page may pause" : "Rendering…"} ${sec} s` : "";
+    };
+    progress.hidden = false;
+    const tick = setInterval(show, 500);
     const off = client.onChange((id, st, line) => {
       if (id !== job.id) return;
       if (line && !HARMLESS.some((h) => h.test(line))) log.textContent += line + "\n";
-      status.textContent = st === "queued" ? "Queued…" : st === "rendering" ? (client.onPage ? "Rendering… page may pause" : "Rendering…") : "";
+      st0 = st;
+      show();
     });
     cancelBtn.onclick = () => client.cancel(job.id);
     const r = await job.result;
+    clearInterval(tick);
+    progress.hidden = true;
     off();
     cancelBtn.hidden = true;
     renderBtn.disabled = false;
@@ -231,6 +281,35 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       result.hidden = false;
       details.open = true;
       status.textContent = `Failed (${r.exitCode})`;
+    }
+  };
+
+  // --- printed label card (G-15): its own render, its own download -----------
+  const cardForm = $<HTMLFormElement>("card-form"), cardBtn = $<HTMLButtonElement>("render-card");
+  const cardDl = $<HTMLAnchorElement>("card-download"), cardStatus = $("card-status");
+  cardForm.onsubmit = (ev) => ev.preventDefault();
+  cardBtn.onclick = async () => {
+    read();
+    const f = new FormData(cardForm);
+    const text = String(f.get("cardText") ?? "").trim() || "Label";
+    const length = (Number(f.get("cardLength")) === 20 ? 20 : 30) as CardLength;
+    const size = clamp(Number(f.get("cardTextSize")), 2, 6, 4);
+    cardBtn.disabled = true;
+    cardDl.hidden = true;
+    const t0 = performance.now();
+    const tick = setInterval(() => (cardStatus.textContent = `Rendering… ${Math.floor((performance.now() - t0) / 1000)} s`), 500);
+    cardStatus.textContent = "Rendering…";
+    const r = await client.render(ENTRY, cardDefines(text, length, size, spec)).result;
+    clearInterval(tick);
+    cardBtn.disabled = false;
+    if (r.ok && r.stl) {
+      if (cardDl.href) URL.revokeObjectURL(cardDl.href);
+      cardDl.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
+      cardDl.download = `sortimo_card_${length}mm_${text.replace(/[^\w-]+/g, "_")}.stl`;
+      cardDl.hidden = false;
+      cardStatus.textContent = `Card ready (${(r.stl.byteLength / 1024).toFixed(0)} KB)`;
+    } else {
+      cardStatus.textContent = r.exitCode === "cancelled" ? "Cancelled" : `Card render failed (${r.exitCode}).`;
     }
   };
 }
