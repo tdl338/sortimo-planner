@@ -88,7 +88,7 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats): Built {
   const c = CASES[inst.kind];
   if (c.lidSpots > 0) {
     const W = c.cellsX * CELL_MM, D = c.cellsY * CELL_MM, top = c.maxBinHeightMm + 4;
-    // Lid at the real outer size (358 x 444), centered over the case.
+    // Lid at the real outer size (444 x 358, landscape), centered over the case.
     const o = OUTER_MM[inst.kind];
     const mx = W / 2, my = D / 2;
     const lid = new THREE.Mesh(new THREE.BoxGeometry(o.x, o.y, LID), mats.lid);
