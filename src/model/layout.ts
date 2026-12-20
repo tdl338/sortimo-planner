@@ -56,6 +56,20 @@ export function halfStripSides(spec: Foot, rot: Rot): Edge[] {
 /** True when the bin's width as placed has a half strip (1.5, 2.5 ... wide). */
 export const hasXStrip = (spec: Foot, rot: Rot) => frac(footprint(spec, rot).w) > 0.01;
 
+/** True when this placement is a bin turned to fit the 120's half column (the "rotated" tag; G-02). */
+export const turnedToFit = (kind: CaseKind, spec: Foot, rot: Rot) =>
+  rot !== 0 && !!CASES[kind].halfColumn && hasXStrip(spec, rot) && halfStripSides(spec, rot).includes("left");
+
+/**
+ * J-05 (G-02): the spec a placed copy is built from. A bin turned to fit keeps its label on the edge that is set, as
+ * placed (hinge stays at the hinge), so its generator label edge turns the other way. Every other copy is the library spec.
+ */
+export function placedSpec<S extends Foot & Pick<BinSpec, "labelEdge" | "labelTextFacing">>(kind: CaseKind, spec: S, rot: Rot): S {
+  if (!turnedToFit(kind, spec, rot)) return spec;
+  const back = ((360 - rot) % 360) as Rot;
+  return { ...spec, labelEdge: rotatedEdge(spec.labelEdge, back), labelTextFacing: spec.labelTextFacing === "auto" ? "auto" : rotatedEdge(spec.labelTextFacing, back) };
+}
+
 /** The half-strip policy alone: false when a half-strip-across bin in a 120 is not at x 0 with its strip on the left. */
 export function halfStripInColumn(kind: CaseKind, spec: Foot, rot: Rot, x: number): boolean {
   if (!HALF_STRIP_IN_HALF_COLUMN || !CASES[kind].halfColumn || !hasXStrip(spec, rot)) return true;

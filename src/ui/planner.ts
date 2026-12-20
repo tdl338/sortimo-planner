@@ -3,7 +3,7 @@
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { addSizeBin, latest, placementCount, removeBin } from "../model/library.ts";
@@ -230,13 +230,14 @@ export function mountPlanner(host: HTMLElement) {
       const o = outlineOf(rect);
       const lbin = p.library.find((b) => b.id === pl.binId);
       const name = s.labelText || lbin?.name || "";
+      const ds = placedSpec(inst.kind, s, pl.rot); // J-05: a bin turned to fit keeps its label edge as placed
       const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
       // The hit rect comes first: pointer target, and what tests measure as the bin's box.
       g += `<g class="${cls}" data-i="${i}"><rect class="hit" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="transparent"/>` +
-        binSvg(s, rect, pl.rot, { name, pxPerMm: ppm, tint: lbin ? binTint(lbin) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
+        binSvg(ds, rect, pl.rot, { name, pxPerMm: ppm, tint: lbin ? binTint(lbin) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
       // Tags sit at the bottom left, clear of the label band (I-18): above it when the band is on the front, right of
       // it when on the left. The "rotated" tag (PL-02) comes first; the outdated tag (PL-08) stacks above it.
-      const lbd = labelBand(s, rect, pl.rot), edge = rotatedEdge(s.labelEdge, pl.rot);
+      const lbd = labelBand(ds, rect, pl.rot), edge = rotatedEdge(ds.labelEdge, pl.rot);
       const th = 15 / ppm, gap = 4 / ppm;
       const tx = lbd && edge === "left" ? lbd.x + lbd.w + gap : o.x + gap;
       let ty = (lbd && edge === "front" ? lbd.y : o.y + o.h) - th - gap, onChipRow = true;

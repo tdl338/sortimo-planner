@@ -2,11 +2,19 @@
 // first (checked, with how many are placed); unplaced library bins follow so
 // they can be picked too. Versions with identical specs render once.
 import { DEFAULT_BIN, cardDefines, cardsOf, checkBin, toDefines, type BinSpec } from "../model/bin.ts";
-import type { Project } from "../model/project.ts";
+import type { Placement, Project } from "../model/project.ts";
+import { placedSpec, turnedToFit } from "../model/layout.ts";
+import type { CaseKind } from "../model/cases.ts";
 import { safeName } from "./zip.ts";
 
 /** The same STL: equal generator arguments. Fields the generator never sees (card texts) do not tell bins apart. */
 export const sameBin = (a: BinSpec, b: BinSpec) => JSON.stringify(toDefines(a)) === JSON.stringify(toDefines(b));
+
+/** J-05: the row key a placed copy renders under. A bin turned to fit the 120's half column is its own STL (its label
+ * edge turns back so the label stays on the set edge as placed), keyed binId@version@turn<rot>. */
+export function placementKey(kind: CaseKind, spec: BinSpec | undefined, q: Pick<Placement, "binId" | "version" | "rot">): string {
+  return `${q.binId}@${q.version}${spec && turnedToFit(kind, spec, q.rot) ? `@turn${q.rot}` : ""}`;
+}
 
 export interface ExportItem {
   /** "card": a printed label card (I-15), rendered with `defines`; its `spec` is a placeholder. Absent = a bin. */
@@ -25,15 +33,16 @@ export interface ExportItem {
 export function exportItems(p: Project): ExportItem[] {
   const placed = new Map<string, number>();
   const inCases = new Map<string, string[]>();
+  const specAt = (binId: string, n: number) => p.library.find((b) => b.id === binId)?.versions.find((v) => v.n === n)?.spec;
   for (const c of p.cases) for (const q of c.placements) {
-    const k = `${q.binId}@${q.version}`;
+    const k = placementKey(c.kind, specAt(q.binId, q.version), q);
     placed.set(k, (placed.get(k) ?? 0) + 1);
     const ids = inCases.get(k) ?? [];
     if (!ids.includes(c.id)) inCases.set(k, [...ids, c.id]);
   }
   const rows: ExportItem[] = [];
   const covers = new Map<ExportItem, Map<string, number[]>>(); // bin name -> versions each row covers
-  const add = (binName: string, k: string, n: number, spec: BinSpec, count: number) => {
+  const add = (binName: string, k: string, n: number, spec: BinSpec, count: number, turned = false) => {
     const ids = inCases.get(k) ?? [];
     // I-15: a bin whose "Add to export" is on brings its label cards, once per distinct card.
     if (spec.cardsInExport) for (const c of cardsOf(spec)) {
@@ -55,13 +64,16 @@ export function exportItems(p: Project): ExportItem[] {
     const issues = checkBin(spec, p.settings);
     const block = issues.find((i) => i.level === "block");
     const bed = issues.find((i) => i.code === "bed");
-    const row: ExportItem = { key: k, name: `${binName} v${n}`, file: `${safeName(binName)}_v${n}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null };
+    const row: ExportItem = { key: k, name: `${binName} v${n}${turned ? " (turned to fit)" : ""}`, file: `${safeName(binName)}_v${n}${turned ? "_turned" : ""}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null };
     rows.push(row);
     covers.set(row, new Map([[binName, [n]]]));
   };
   for (const b of p.library) for (const v of b.versions) {
     const k = `${b.id}@${v.n}`;
     if (placed.has(k)) add(b.name, k, v.n, v.spec, placed.get(k)!);
+    // J-05: copies turned to fit render from the spec with the label edge turned back (any 120 does: same rule).
+    for (const rot of [90, 180, 270] as const)
+      if (placed.has(`${k}@turn${rot}`)) add(b.name, `${k}@turn${rot}`, v.n, placedSpec("120", v.spec, rot), placed.get(`${k}@turn${rot}`)!, true);
   }
   for (const b of p.library) {
     const v = b.versions[b.versions.length - 1];

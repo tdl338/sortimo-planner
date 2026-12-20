@@ -2,7 +2,7 @@
 // renderer as the Planner: case-draw.ts and bin-draw.ts), the project print list, and the export time.
 import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
 import { heightMm, type BinSpec } from "../model/bin.ts";
-import { rectOf, specOf, caseLabel } from "../model/layout.ts";
+import { rectOf, specOf, caseLabel, placedSpec } from "../model/layout.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { exportItems } from "../export/items.ts";
@@ -50,7 +50,7 @@ export function planSvg(p: Project, inst: CaseInstance, width: number, picked?: 
     const lb = p.library.find((b) => b.id === pl.binId);
     // I-19: the lane A drawing with its lines (dividers, label band) at this small scale, and the picked bin's handles.
     bins += `<g class="ap-bin${i === picked ? " sel" : ""}" data-ap="${i}" style="cursor:pointer">` +
-      binSvg(s, rect, pl.rot, { name: s.labelText || lb?.name || "", pxPerMm: ppm, tint: lb ? binTint(lb) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `ap${i}`, lines: true, selected: i === picked }) + `</g>`;
+      binSvg(placedSpec(inst.kind, s, pl.rot), rect, pl.rot, { name: s.labelText || lb?.name || "", pxPerMm: ppm, tint: lb ? binTint(lb) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `ap${i}`, lines: true, selected: i === picked }) + `</g>`;
   });
   return `<svg class="p3-plan-svg" viewBox="0 0 ${W} ${H}" width="${width}" role="img" aria-label="Plan of ${esc(caseLabel(p, inst))}: ${inst.placements.length} bins">` +
     `${caseLayersSvg(inst.kind, ppm)}<g class="bins" transform="translate(${gx} ${gy})">${bins}</g></svg>`;
