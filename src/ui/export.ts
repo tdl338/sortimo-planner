@@ -89,13 +89,14 @@ async function runExport(client: RenderClient, only?: Row[], build = true) {
   redraw?.();
 
   const off = client.onChange((id: number, st: JobStatus) => {
-    const r = todo.find((x) => x.jobId === id);
+    const r = state.rows.find((x) => x.jobId === id);
     if (r && st === "rendering" && r.status !== "rendering") { r.status = "rendering"; r.started = performance.now(); redraw?.(); }
   });
   try {
     const generator = await waitForEngine(client);
     void evictOtherGenerators(generator);
-    const waiting = () => todo.filter((r) => r.status === "queued");
+    // Live rows, not `todo`: a Retry clicked during the run puts a row back to queued.
+    const waiting = () => state.rows.filter((r) => r.picked && !r.item.blocked && r.status === "queued");
     for (;;) {
       while (state.paused && waiting().length) await new Promise<void>((res) => (wake = res));
       const next = waiting().sort((a, b) => orderKey(a) - orderKey(b))[0];
@@ -103,7 +104,7 @@ async function runExport(client: RenderClient, only?: Row[], build = true) {
       await renderRow(client, generator, next);
     }
   } catch (e) {
-    for (const r of todo) if (r.status === "queued" || r.status === "rendering") Object.assign(r, { status: "failed", error: (e as Error).message });
+    for (const r of state.rows) if (r.status === "queued" || r.status === "rendering") Object.assign(r, { status: "failed", error: (e as Error).message });
   } finally {
     off();
     state.running = false;

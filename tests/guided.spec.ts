@@ -1,5 +1,7 @@
 // GU-01: the Guided shell, GU-02: step 1 Cases, GU-06: step 4 Export. Run with PW_PORT=4196 after npm run -s build.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const seed = (page: import("@playwright/test").Page) => page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
   p.name = "Garage kit";
@@ -171,9 +173,6 @@ test("a 120 chosen for a lid survives a reload", async ({ page }) => {
 // ---- GU-06: step 4, Export. The renders are stood in for by a fake client.render (one job per call,
 // finished by the test), so order, pause, cancel and retry are checked without waiting for OpenSCAD.
 // One test at the end renders for real.
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
 
 /** Garage kit: a 330 holding Big (2 x 2) once and a 320 holding Small (1 x 1) twice and Wide (1 x 2). */
 const seedBins = (page: Page) => page.evaluate(() => {
@@ -346,9 +345,15 @@ test("Cancel all stops the run; Retry renders a cancelled bin again", async ({ p
   await expect.poll(() => jobCount(page)).toBe(2);
   await expect(row(page, "Wide v1")).toHaveAttribute("data-status", "rendering");
   await expect(row(page, "Big v1")).toHaveAttribute("data-status", "cancelled"); // only that one
+  // A second Retry while the first renders joins the same run.
+  await row(page, "Big v1").locator("[data-retry]").click();
+  await expect(row(page, "Big v1")).toHaveAttribute("data-status", "queued");
   await finishJob(page, 1);
   await expect(row(page, "Wide v1")).toHaveAttribute("data-status", "done");
-  await expect(g.locator("#gx-zip-note")).toHaveText("1 ready");
+  await expect.poll(() => jobCount(page)).toBe(3);
+  await finishJob(page, 2);
+  await expect(row(page, "Big v1")).toHaveAttribute("data-status", "done");
+  await expect(g.locator("#gx-zip-note")).toHaveText("2 ready");
 });
 
 test("a failed bin shows Failed and Retry; the rest of the queue goes on", async ({ page }) => {
