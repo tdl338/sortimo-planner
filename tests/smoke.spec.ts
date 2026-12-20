@@ -22,6 +22,21 @@ const CASES: Record<string, Record<string, unknown>> = {
   "8x6 H95": { footprintX: 8, footprintY: 6, zonesX: "1,1,1,1,1,1,1,1", zonesY: "1,1,1,1,1,1", height: "H95", labelText: "Huge" },
 };
 
+// T37: the features added with generator f706921. Small bins: 8x6 with everything on loses the fixed
+// 0.5 mm³ bar to boolean noise (openscad-review.md §9.5). A skipped holder or scoop still renders, so each
+// case also asserts the generator's own echo line and that it printed no WARNING.
+interface Feature { o: Record<string, unknown>; off: Record<string, unknown>; echo: RegExp[]; card?: [string, 30 | 20, number] }
+const FEATURES: Record<string, Feature> = {
+  "scoops 2x1 front back right r12": { o: { footprintX: 2, scoopFront: true, scoopBack: true, scoopRight: true, scoopRadius: 12, labelText: "Scoop" }, off: { scoopFront: false, scoopBack: false, scoopRight: false }, echo: [] },
+  "stacking lip 2x1 3mm": { o: { footprintX: 2, stackingLip: true, lipHeight: 3, labelText: "Lip" }, off: { stackingLip: false }, echo: [/Stacking lip: body 60\.5 \+ lip 3 = 63\.5 mm/] },
+  "slot 3x2 left edge": { o: { footprintX: 3, footprintY: 2, zonesX: "1,2,1", labelEdge: "left", labelStyle: "slot" }, off: { labelStyle: "shelf" }, echo: [/Label card \(left edge\): 30 x 8 x 0\.5 mm/] },
+  "slot lip scoops 2x1": { o: { footprintX: 2, labelStyle: "slot", stackingLip: true, scoopFront: true, scoopLeft: true }, off: { labelStyle: "shelf", stackingLip: false, scoopFront: false, scoopLeft: false }, echo: [/Label card \(back edge\)/, /Stacking lip:/] },
+  "divider labels 3x2": { o: { footprintX: 3, footprintY: 2, zonesX: "1,2,1", zonesY: "1,1", labelStyle: "slot", dividerLabels: "1,0,left;0,0,right;0,0,back" }, off: { dividerLabels: "" }, echo: [/Divider label card \[1, 0, "left"\]: 30 x 8/, /Divider label card \[0, 0, "right"\]/, /Divider label card \[0, 0, "back"\]/] },
+  "divider labels with a scoop, 20 mm card": { o: { footprintX: 3, footprintY: 2, zonesX: "1,2,1", zonesY: "1,1", dividerHeight: 50, scoopRight: true, scoopLeft: true, scoopRadius: 30, dividerLabels: "0,0,back;1,1,front" }, off: { dividerLabels: "" }, echo: [/Divider label card \[0, 0, "back"\]: 20 x 8/, /Divider label card \[1, 1, "front"\]: 30 x 8/] },
+  "card part 30": { o: {}, off: {}, card: ["Nuts M4", 30, 4], echo: [] },
+  "card part 20 thin": { o: { cardDepth: 7, cardThickness: 0.4 }, off: {}, card: ["M3", 20, 3.5], echo: [] },
+};
+
 test.describe.configure({ mode: "serial" });
 
 test("workshop UI renders the default bin and offers a download", async ({ page, browserName }) => {
@@ -115,6 +130,57 @@ for (const [name, overrides] of Object.entries(CASES)) {
         expect(Math.abs(w.max[i] - d.max[i])).toBeLessThan(0.01);
       }
       expect(Math.abs(w.volume - d.volume)).toBeLessThan(0.5); // mm³, "SAME" bar from openscad-review.md
+    }
+    results[name] = row;
+    console.log(name, JSON.stringify(row));
+  });
+}
+
+for (const [name, f] of Object.entries(FEATURES)) {
+  test(`WASM render ${name} matches desktop`, async ({ page }) => {
+    await page.goto("#workshop");
+    await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
+    const r = await page.evaluate(async ({ o, off, card }) => {
+      const { client, toDefines, cardDefines, DEFAULT_BIN } = (window as any).sortimo;
+      const run = async (defines: string[]) => {
+        const res = await client.render("sortimo_bin_v1.3.scad", defines).result;
+        return { ok: res.ok, ms: res.ms, bytes: res.stl ? Array.from(new Uint8Array(res.stl)) : null, logs: res.logs as string[] };
+      };
+      const defines: string[] = card ? cardDefines(card[0], card[1], card[2], o) : toDefines({ ...DEFAULT_BIN, ...o });
+      const main = await run(defines);
+      const plain = card ? null : await run(toDefines({ ...DEFAULT_BIN, ...o, ...off }));
+      return { defines, main, plainBytes: plain?.bytes ?? null };
+    }, { o: f.o, off: f.off, card: f.card });
+    const logs = r.main.logs;
+    expect(r.main.ok, logs.join("\n")).toBe(true);
+    expect(logs.filter((l) => /WARNING|ERROR/.test(l))).toEqual([]);
+    for (const re of f.echo) expect(logs.join("\n")).toMatch(re);
+    const wasmStl = new Uint8Array(r.main.bytes!);
+    const slug = name.replace(/\W+/g, "_");
+    writeFileSync(join(OUT, `wasm_${slug}.stl`), wasmStl);
+    const w = stlStats(wasmStl);
+    expect(w.tris).toBeGreaterThan(f.card ? 10 : 100);
+    if (f.card) {
+      // the printed label card: length x depth x (plate + 0.6 mm text)
+      expect(Math.abs((w.max[0]! - w.min[0]!) - f.card[1])).toBeLessThan(0.01);
+      expect(Math.abs((w.max[1]! - w.min[1]!) - ((f.o.cardDepth as number) ?? 8))).toBeLessThan(0.01);
+    } else {
+      // the feature must have changed the part (guards against a define that never reached the generator)
+      const base = stlStats(new Uint8Array(r.plainBytes!));
+      expect(Math.abs(w.volume - base.volume)).toBeGreaterThan(20);
+    }
+    const row: Record<string, unknown> = { wasmMs: Math.round(r.main.ms), wasmVolume: +w.volume.toFixed(1) };
+    if (HAVE_DESKTOP) {
+      const out = join(OUT, `desktop_${slug}.stl`);
+      execFileSync(OPENSCAD, [join(SCAD, "sortimo_bin_v1.3.scad"), "-o", out, "--backend=manifold", ...r.defines],
+        { env: { ...process.env, OPENSCADPATH: SCAD }, stdio: "pipe" });
+      const d = stlStats(new Uint8Array(readFileSync(out)));
+      Object.assign(row, { desktopVolume: +d.volume.toFixed(1) });
+      for (let i = 0; i < 3; i++) {
+        expect(Math.abs(w.min[i]! - d.min[i]!)).toBeLessThan(0.01);
+        expect(Math.abs(w.max[i]! - d.max[i]!)).toBeLessThan(0.01);
+      }
+      expect(Math.abs(w.volume - d.volume)).toBeLessThan(0.5);
     }
     results[name] = row;
     console.log(name, JSON.stringify(row));
