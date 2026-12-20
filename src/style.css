@@ -283,14 +283,6 @@ li.lib-card .lib-name { font-weight:600; }
 #ver-hist li.cur .hv b { color:var(--accent); }
 .chip.use { color:#2E7D4F; border-color:#2E7D4F; background:#E3F3E9; }
 .chip.use.this { color:var(--accent); border-color:var(--accent); background:#fff; }
-.ws-lib { display:flex; flex-direction:column; gap:8px; grid-column:1 / -1; }
-.ws-lib ul.lib-cards { flex-direction:row; flex-wrap:wrap; }
-.ws-lib li.lib-card { cursor:pointer; }
-@media (min-width: 1500px) {
-  .ws-cols { grid-template-columns: 230px minmax(0,1fr) minmax(420px, 40%); }
-  .ws-lib { grid-column:auto; }
-  .ws-lib ul.lib-cards { flex-direction:column; }
-}
 li.lib-card[hidden] { display:none; }
 #board-title .legend { font-size:12px; margin-top:2px; display:flex; gap:6px; align-items:center; }
 #board-title .lg-label { display:inline-block; width:18px; height:6px; background:#fff; border:1px solid #6b6f73; border-radius:2px; }
