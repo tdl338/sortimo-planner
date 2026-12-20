@@ -1,0 +1,148 @@
+// GU-05: guided step 3, Bins. Chips of the placed bins grouped by case (done = green check, current
+// = blue), a top view of the current bin and a mini plan of where it sits, the common controls
+// (dividers, label edge and text, height), "More in the Workshop" for the rest, a notice when the
+// bin is used in more than one case, and "Save and next bin" with a save dialog: a new version
+// (copies updated) or a separate bin.
+import { CASES, CELL_MM } from "../model/cases.ts";
+import { EDGE_LABEL, heightMm, type BinSpec, type Edge } from "../model/bin.ts";
+import { caseLabel, rectOf } from "../model/layout.ts";
+import { addBin, addVersion, copyName, latest, specChanges, updatePlacements } from "../model/library.ts";
+import type { LibraryBin, Project } from "../model/project.ts";
+import { newId, store } from "../state.ts";
+import { binSvg, binTint } from "./bin-draw.ts";
+import { caseGeom, caseLayersSvg } from "./case-draw.ts";
+import { openInWorkshop } from "./workshop.ts";
+
+const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const EDGES: Edge[] = ["back", "front", "left", "right"];
+const edgeName = (e: Edge) => EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase());
+
+let current: string | null = null; // library bin id
+const done = new Set<string>();
+let draft: BinSpec | null = null;
+let rendering = false; // replacing innerHTML blurs a focused field, whose change must not re-enter
+
+/** Bin ids placed in each case, in case order, each case listing a bin once. */
+function groups(p: Project) {
+  return p.cases.map((c) => ({ c, ids: [...new Set(c.placements.map((q) => q.binId))].filter((id) => p.library.some((b) => b.id === id)) }));
+}
+
+export function mountBinsStep(el: HTMLElement) {
+  if (rendering) return;
+  rendering = true;
+  try { renderStep(el); } finally { rendering = false; }
+}
+
+function renderStep(el: HTMLElement) {
+  const p = store.project, gs = groups(p);
+  const all = [...new Set(gs.flatMap((g) => g.ids))];
+  if (!all.length) {
+    el.innerHTML = `<section class="step-bins"><h2>Bins</h2><p class="muted">No bins placed yet. Go back to Layout and place some, then shape them here.</p></section>`;
+    return;
+  }
+  if (!current || !all.includes(current)) { current = all.find((id) => !done.has(id)) ?? all[0]!; draft = null; }
+  const bin = p.library.find((b) => b.id === current)!;
+  const base = latest(bin);
+  if (!draft) draft = { ...base.spec };
+  const spec = draft;
+  const usedIn = gs.filter((g) => g.ids.includes(bin.id)).map((g) => g.c);
+  const chips = gs.filter((g) => g.ids.length).map((g) => `<div class="bin-group"><h3>${esc(caseLabel(p, g.c))}</h3><div class="chips">${g.ids.map((id) => {
+    const b = p.library.find((x) => x.id === id)!;
+    const st = id === current ? "current" : done.has(id) ? "done" : "";
+    return `<button type="button" class="chip bin-chip ${st}" data-bin="${id}"${id === current ? ' aria-current="true"' : ""}>${done.has(id) ? "✓ " : ""}${esc(b.name)}</button>`;
+  }).join("")}</div></div>`).join("");
+
+  // Top view of the bin, about 1.2 px per mm, and a mini plan of its first case.
+  const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM, ppm = 1.2;
+  const top = `<svg class="bin-top" viewBox="-4 -4 ${fx + 8} ${fy + 8}" role="img" aria-label="Top view of ${esc(bin.name)}">${binSvg(spec, { x: 0, y: 0, w: fx, h: fy }, 0, { name: spec.labelText || bin.name, pxPerMm: ppm, tint: binTint(bin), id: "gb" })}</svg>`;
+  const inst = usedIn[0]!, { W, H, gx, gy } = caseGeom(inst.kind), cy = CASES[inst.kind].cellsY;
+  const rects = inst.placements.map((q) => {
+    const r = rectOf(p.library, q);
+    return r ? `<rect x="${gx + r.x * CELL_MM + 1}" y="${gy + (cy - r.y - r.h) * CELL_MM + 1}" width="${r.w * CELL_MM - 2}" height="${r.h * CELL_MM - 2}" rx="4" class="${q.binId === bin.id ? "here" : "other"}"/>` : "";
+  }).join("");
+  const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(bin.name)} sits in ${esc(caseLabel(p, inst))}">${caseLayersSvg(inst.kind, 0.3)}${rects}</svg>`;
+
+  const zones = (z: string) => Math.max(1, z.split(",").filter(Boolean).length);
+  const changes = specChanges(base.spec, spec);
+  el.innerHTML = `<section class="step-bins">
+    <h2>Shape your bins</h2>
+    <div class="bin-groups">${chips}</div>
+    ${usedIn.length > 1 ? `<p class="notice" id="gb-multi">${esc(bin.name)} is used in ${usedIn.length} cases (${usedIn.map((c) => esc(caseLabel(p, c))).join(", ")}). A new version updates every copy.</p>` : ""}
+    <div class="bin-edit">
+      <figure>${top}<figcaption>${esc(bin.name)} · v${base.n} · ${spec.footprintX} × ${spec.footprintY} · ${heightMm(spec.height)} mm</figcaption></figure>
+      <figure>${plan}<figcaption>In ${esc(caseLabel(p, inst))}</figcaption></figure>
+      <form id="gb-form" class="gb-form">
+        <fieldset><legend>Dividers</legend>
+          <label>Across <input name="zx" type="number" min="1" max="8" value="${zones(spec.zonesX)}"></label>
+          <label>Front to back <input name="zy" type="number" min="1" max="8" value="${zones(spec.zonesY)}"></label></fieldset>
+        <fieldset><legend>Label</legend>
+          <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
+          <div class="seg" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}${spec.label ? "" : " disabled"}><span>${edgeName(e)}</span></label>`).join("")}</div>
+          <label>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(bin.name)}"${spec.label ? "" : " disabled"}></label></fieldset>
+        <fieldset><legend>Height</legend>
+          <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${spec.height === h ? " checked" : ""}><span>${h}</span></label>`).join("")}${typeof spec.height === "number" ? `<span class="muted"> custom ${spec.height} mm</span>` : ""}</div></fieldset>
+      </form>
+    </div>
+    <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, card holders</span></p>
+    <p class="gb-status muted" id="gb-status">${changes.length ? `Changed from v${base.n}: ${esc(changes.join(", "))}` : `No changes from v${base.n}.`}</p>
+    <p><button type="button" class="primary" id="gb-next">Save and next bin</button></p>
+    <dialog id="gb-save" aria-labelledby="gb-save-t"><form method="dialog">
+      <h3 id="gb-save-t">Save ${esc(bin.name)}</h3>
+      <ul>${changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+      <label class="check"><input type="radio" name="mode" value="version" checked> A new version, v${base.n + 1} (updates every placed copy)</label>
+      <label class="check"><input type="radio" name="mode" value="new"> A separate bin, "${esc(copyName(bin.name, p.library.map((b) => b.name)))}" (only this case's copies)</label>
+      <label>Version note <input name="note" id="gb-note"></label>
+      <menu><button value="cancel" class="ghost">Cancel</button> <button value="save" class="primary" id="gb-go">Save</button></menu>
+    </form></dialog>
+  </section>`;
+
+  const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>("#gb-form");
+  form.addEventListener("change", () => {
+    if (rendering) return;
+    const f = new FormData(form), n = (k: string) => Math.max(1, Math.min(8, Math.round(Number(f.get(k)) || 1)));
+    draft = {
+      ...spec,
+      zonesX: Array(n("zx")).fill("1").join(","), zonesY: Array(n("zy")).fill("1").join(","),
+      label: f.has("label"), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
+      height: (f.get("h") as BinSpec["height"] | null) ?? spec.height,
+    };
+    mountBinsStep(el);
+  });
+  el.querySelector(".bin-groups")!.addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLElement>("[data-bin]");
+    if (!b || b.dataset.bin === current) return;
+    current = b.dataset.bin!; draft = null; mountBinsStep(el);
+  });
+  $("#gb-more").onclick = () => { openInWorkshop(bin.id); location.hash = "#workshop"; };
+  const next = () => {
+    done.add(bin.id);
+    current = all.find((id) => !done.has(id)) ?? null; draft = null;
+    mountBinsStep(el);
+  };
+  const dlg = $<HTMLDialogElement>("#gb-save");
+  $("#gb-next").onclick = () => (changes.length ? dlg.showModal() : next());
+  dlg.addEventListener("close", () => {
+    if (dlg.returnValue !== "save") return;
+    const mode = (dlg.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value ?? "version");
+    const note = $<HTMLInputElement>("#gb-note").value.trim() || undefined;
+    // Move on first: the store update may remount the step.
+    done.add(bin.id); current = all.find((id) => !done.has(id)) ?? null; draft = null;
+    store.update((pr) => saveBin(pr, bin, spec, mode as "version" | "new", note, inst.id));
+    if (el.isConnected) mountBinsStep(el);
+  });
+}
+
+/** "version": v(n+1) and every copy moved to it. "new": a separate bin, and the copies in `caseId` moved to it. */
+function saveBin(p: Project, bin: LibraryBin, spec: BinSpec, mode: "version" | "new", note: string | undefined, caseId: string) {
+  if (mode === "version") {
+    const n = addVersion(p, bin.id, spec, note);
+    updatePlacements(p, bin.id, n);
+    return;
+  }
+  const nb = addBin(p, newId("bin"), copyName(bin.name, p.library.map((b) => b.name)), spec, note);
+  if (bin.tint) nb.tint = bin.tint;
+  const c = p.cases.find((x) => x.id === caseId);
+  for (const q of c?.placements ?? []) if (q.binId === bin.id) { q.binId = nb.id; q.version = 1; }
+}
+

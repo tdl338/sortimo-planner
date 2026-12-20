@@ -34,7 +34,7 @@ test("Back and Next walk the four steps; each hosts its view; Done leaves for th
   await expect(g.locator("#guided-back")).toBeEnabled();
   await g.locator("#guided-next").click();
   await expect(current).toHaveText("3 Bins");
-  await expect(g.locator("#guided-body")).toContainText("Dividers"); // the Workshop form
+  await expect(g.locator("#guided-body .step-bins")).toContainText("No bins placed yet"); // GU-05, nothing placed
   await g.locator("#guided-next").click();
   await expect(current).toHaveText("4 Export");
   await expect(g.locator("#guided-next")).toHaveText("Done");
@@ -428,4 +428,35 @@ test("the step renders a bin for real and the zip holds a valid STL", async ({ p
   expect(readFileSync(path).subarray(0, 2).toString()).toBe("PK");
   expect(execFileSync("unzip", ["-Z1", path]).toString().trim()).toBe("One_v1.stl");
   expect(execFileSync("unzip", ["-t", path]).toString()).toContain("No errors detected");
+});
+
+test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next bin makes a new version", async ({ page }) => {
+  await page.goto("#guided/cases");
+  await seedBins(page);
+  await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases[0].placements.push({ binId: "b2", version: 1, x: 2, y: 0, rot: 0 }); }); s.store.flush(); });
+  await page.goto("#guided/bins");
+  await page.reload();
+  const g = page.locator("#guided .step-bins");
+  await expect(g.locator(".bin-group h3")).toHaveText([/330 #1/, /320 #1/]);
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
+  await expect(g.locator(".bin-top")).toBeVisible();
+  await expect(g.locator(".mini-plan rect.here")).toHaveCount(1);
+  await expect(g.locator("#gb-multi")).toHaveCount(0);
+  // No change: Save and next just moves on.
+  await g.locator("#gb-next").click();
+  await expect(g.locator(".bin-chip.done")).toHaveText(["✓ Big"]);
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Small", "Small"]);
+  await expect(g.locator("#gb-multi")).toContainText("used in 2 cases");
+  // Change dividers and height, save as v2: every copy moves to v2.
+  await g.locator('input[name="zx"]').fill("3");
+  await g.locator('input[name="zx"]').dispatchEvent("change");
+  await g.getByRole("radio", { name: "H95" }).check({ force: true });
+  await expect(g.locator("#gb-status")).toContainText("Changed from v1");
+  await g.locator("#gb-next").click();
+  await expect(g.locator("#gb-save")).toBeVisible();
+  await g.locator("#gb-note").fill("taller, 3 across");
+  await g.locator("#gb-go").click();
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Wide"]);
+  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[1].spec.zonesX, h: b.versions[1].spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.binId === "b2").map((q: any) => q.version)) }; });
+  expect(st).toEqual({ n: 2, zx: "1,1,1", h: "H95", vs: [2, 2, 2] });
 });

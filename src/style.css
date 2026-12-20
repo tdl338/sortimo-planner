@@ -287,3 +287,17 @@ li.lib-card[hidden] { display:none; }
 .step-export .files { margin:0; }
 .step-export .files h3 { margin:0 0 8px; }
 .step-export .file-row { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; align-items:flex-start; }
+/* GU-05 guided step 3, Bins */
+.step-bins .bin-groups { display:flex; flex-wrap:wrap; gap:8px 24px; }
+.step-bins .bin-group h3 { margin:6px 0 4px; font-size:13px; color:var(--muted); }
+.step-bins .bin-chip { cursor:pointer; padding:2px 10px; border:1px solid var(--line); border-radius:14px; background:var(--bg); margin:0 4px 4px 0; }
+.step-bins .bin-chip.done { border-color:#16A34A; color:#15803D; }
+.step-bins .bin-chip.current { border-color:#2563EB; background:#2563EB; color:#fff; }
+.step-bins .notice { background:#FEF3C7; border:1px solid #F59E0B; border-radius:6px; padding:6px 10px; font-size:13px; }
+.step-bins .bin-edit { display:grid; grid-template-columns:minmax(160px,240px) minmax(160px,260px) 1fr; gap:16px; align-items:start; margin-top:10px; }
+@media (max-width: 900px) { .step-bins .bin-edit { grid-template-columns:1fr 1fr; } .step-bins .gb-form { grid-column:1 / -1; } }
+.step-bins figure { margin:0; } .step-bins figure svg { width:100%; height:auto; }
+.step-bins figcaption { font-size:12px; color:var(--muted); }
+.step-bins .mini-plan rect.other { fill:#E5E7EB; stroke:#9CA3AF; } .step-bins .mini-plan rect.here { fill:#BFDBFE; stroke:#2563EB; stroke-width:3; }
+.step-bins .gb-form fieldset { border:1px solid var(--line); border-radius:6px; margin:0 0 8px; padding:6px 10px; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+.step-bins .gb-form input[type=number] { width:4em; }
