@@ -32,6 +32,13 @@ export function footprint(spec: Pick<BinSpec, "footprintX" | "footprintY">, rot:
  */
 export type LandingRule = "nodes" | "half-cell";
 export const LANDING_RULE: LandingRule = "nodes";
+/**
+ * PL-01 / G-02 half-strip policy for a 120 (the case with a half column): a bin with a half strip across x
+ * (1.5 / 2.5 wide as placed) lands with that strip in the half column, x 0-0.5, turned 180° when needed. Other bins
+ * never sit at x 0. Every placement path (Place, palette or card drop, drag, arrows, R) and Checks go through
+ * landsOk, so this is the only place the rule lives. Off: a half strip may land anywhere the nodes allow.
+ */
+export const HALF_STRIP_IN_HALF_COLUMN = true;
 /** Arrow-key step, cells: one node pitch under "nodes". */
 export const moveStep = (rule: LandingRule = LANDING_RULE) => (rule === "nodes" ? 1 : 0.5);
 
@@ -46,10 +53,20 @@ export function halfStripSides(spec: Foot, rot: Rot): Edge[] {
   return sides;
 }
 
+/** True when the bin's width as placed has a half strip (1.5, 2.5 ... wide). */
+export const hasXStrip = (spec: Foot, rot: Rot) => frac(footprint(spec, rot).w) > 0.01;
+
+/** The half-strip policy alone: false when a half-strip-across bin in a 120 is not at x 0 with its strip on the left. */
+export function halfStripInColumn(kind: CaseKind, spec: Foot, rot: Rot, x: number): boolean {
+  if (!HALF_STRIP_IN_HALF_COLUMN || !CASES[kind].halfColumn || !hasXStrip(spec, rot)) return true;
+  return halfStripSides(spec, rot).includes("left") && Math.abs(x) < 1e-6;
+}
+
 /** True when a bin of this spec, turned rot, may sit with its front-left corner at (x, y). Ignores walls and other bins. */
 export function landsOk(kind: CaseKind, spec: Foot, rot: Rot, x: number, y: number, rule: LandingRule = LANDING_RULE): boolean {
   if (!onHalfGrid(x) || !onHalfGrid(y)) return false;
   if (rule === "half-cell") return true;
+  if (!halfStripInColumn(kind, spec, rot, x)) return false;
   const { w, h } = footprint(spec, rot), sides = halfStripSides(spec, rot), n = nodeLines(kind);
   const x0 = x + (sides.includes("left") ? frac(w) : 0), y0 = y + (sides.includes("front") ? frac(h) : 0);
   const on = (v: number, lines: number[]) => lines.some((l) => Math.abs(l - v) < 1e-6);
@@ -71,6 +88,34 @@ export function nearestLanding(kind: CaseKind, spec: Foot, rot: Rot, x: number, 
   return best && { x: best.x, y: best.y };
 }
 
+/**
+ * Like nearestLanding, but when the bin as turned has no landing it may be flipped 180° (a half strip moves to the other
+ * side: the 120's half column). Used by drag, arrows and R, which would otherwise leave a bin on a spot Checks reject.
+ */
+export function nearestLandingTurned(kind: CaseKind, spec: Foot, rot: Rot, x: number, y: number): { x: number; y: number; rot: Rot } | null {
+  const a = nearestLanding(kind, spec, rot, x, y);
+  if (a) return { ...a, rot };
+  const flipped = ((rot + 180) % 360) as Rot, b = nearestLanding(kind, spec, flipped, x, y);
+  return b && { ...b, rot: flipped };
+}
+
+/**
+ * The turns to try for a new bin, best first, in two tiers. In a 120 a bin that can put a half strip across x tries
+ * those turns (0°/180° for a 1.5 x 3) first, so the strip goes to the half column when it can; else one tier.
+ */
+export function turnTiers(kind: CaseKind, spec: Foot, order: Rot[] = [0, 90, 180, 270]): Rot[][] {
+  const strip = order.filter((r) => hasXStrip(spec, r));
+  if (!CASES[kind].halfColumn || !HALF_STRIP_IN_HALF_COLUMN || !strip.length || strip.length === order.length) return [order];
+  return [strip, order.filter((r) => !strip.includes(r))];
+}
+export const turnOrder = (kind: CaseKind, spec: Foot): Rot[] => turnTiers(kind, spec).flat();
+
+/** What R does: +90°, but in a 120 a bin whose width has a half strip flips 180° so the strip crosses to the other side. */
+export function nextTurn(kind: CaseKind, spec: Foot, rot: Rot): Rot {
+  const flip = !!CASES[kind].halfColumn && HALF_STRIP_IN_HALF_COLUMN && hasXStrip(spec, rot);
+  return ((rot + (flip ? 180 : 90)) % 360) as Rot;
+}
+
 export function specOf(lib: LibraryBin[], p: Pick<Placement, "binId" | "version">): BinSpec | undefined {
   return lib.find((b) => b.id === p.binId)?.versions.find((v) => v.n === p.version)?.spec;
 }
@@ -90,7 +135,7 @@ export function inside(r: Rect, kind: CaseInstance["kind"]): boolean {
 
 /** A free spot for this spec in the case, trying 0°, 90°, 180° and 270° (180° moves a half strip across). */
 export function freeSpotFor(lib: LibraryBin[], inst: CaseInstance, spec: Foot): { x: number; y: number; rot: Rot } | null {
-  for (const rot of [0, 90, 180, 270] as Rot[]) {
+  for (const rot of turnOrder(inst.kind, spec)) {
     const spot = findFreeSpot(lib, inst, spec, rot);
     if (spot) return { ...spot, rot };
   }
@@ -121,6 +166,8 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
     if (!s) return out.push({ level: "block", message: `${name} v${p.version} is not in the library.`, ...at });
     const r = rects[i]!;
     if (!onHalfGrid(p.x) || !onHalfGrid(p.y)) out.push({ level: "block", message: `${name} is not on the half-cell grid.`, ...at });
+    else if (LANDING_RULE === "nodes" && !halfStripInColumn(inst.kind, s, p.rot, p.x))
+      out.push({ level: "block", message: `${name} has its half strip on the wrong side: in the ${CASES[inst.kind].name} it belongs in the half column (turn it 180°).`, ...at });
     else if (!landsOk(inst.kind, s, p.rot, p.x, p.y))
       out.push({ level: "block", message: `${name} is off the floor nodes: its base rings would not sit on the grid.`, ...at });
     if (!inside(r, inst.kind)) out.push({ level: "block", message: `${name} (${r.w} x ${r.h}) sticks out of the ${CASES[inst.kind].name}.`, ...at });

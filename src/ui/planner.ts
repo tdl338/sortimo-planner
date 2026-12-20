@@ -3,7 +3,7 @@
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, moveStep, nearestLanding, overlaps, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
@@ -248,8 +248,9 @@ export function mountPlanner(host: HTMLElement) {
     withCase((c, p) => {
       const pl = c.placements[selected!], s = pl && specOf(p.library, pl);
       if (!pl || !s) return;
-      pl.rot = (((pl.rot + 90) % 360) as Rot);
-      // PL-01: a turn can take the rings off the nodes (or out of the case); land on the nearest valid spot.
+      pl.rot = nextTurn(c.kind, s, pl.rot); // PL-01: a half bin in a 120 flips 180°, anything else turns 90°
+      // A turn can take the rings off the nodes (or out of the case); land on the nearest valid spot. A half strip
+      // turned out of the 120's half column has none: the bin stays put and Checks name it.
       const r = rectOf(p.library, pl)!;
       if (!landsOk(c.kind, s, pl.rot, pl.x, pl.y) || !inside(r, c.kind)) { const n = nearestLanding(c.kind, s, pl.rot, pl.x, pl.y); if (n) Object.assign(pl, n); }
     });
@@ -366,16 +367,21 @@ export function mountPlanner(host: HTMLElement) {
   function dropSpot(ev: DragEvent, spec: { footprintX: number; footprintY: number }) {
     const p = store.project, inst = current(p)!, c = CASES[inst.kind], at = toCells(ev as unknown as PointerEvent);
     const taken = inst.placements.map((pl) => rectOf(p.library, pl)).filter((r): r is NonNullable<typeof r> => !!r);
-    let best: { x: number; y: number; rot: Rot; d: number } | null = null;
-    for (const rot of [0, 180, 90, 270] as Rot[]) {
-      const { w, h } = footprint(spec, rot), hx = at.x - w / 2, hy = at.y - h / 2;
-      for (let y = 0; y + h <= c.cellsY + 1e-6; y += 0.5)
-        for (let x = 0; x + w <= c.cellsX + 1e-6; x += 0.5) {
-          const d = Math.hypot(x - hx, y - hy) + (rot % 180 ? 0.3 : rot ? 0.05 : 0); // prefer the bin as dragged
-          if (d > 1.5 || (best && d >= best.d)) continue;
-          const r = { x, y, w, h };
-          if (landsOk(inst.kind, spec, rot, x, y) && !taken.some((t) => overlaps(r, t))) best = { x, y, rot, d };
-        }
+    let best = null as { x: number; y: number; rot: Rot; d: number } | null;
+    // In a 120 a half-strip-across turn (0°/180°) is tried before the rest, so the strip goes to the half column when it can.
+    const order = turnTiers(inst.kind, spec, [0, 180, 90, 270]);
+    for (const group of order) {
+      for (const rot of group) {
+        const { w, h } = footprint(spec, rot), hx = at.x - w / 2, hy = at.y - h / 2;
+        for (let y = 0; y + h <= c.cellsY + 1e-6; y += 0.5)
+          for (let x = 0; x + w <= c.cellsX + 1e-6; x += 0.5) {
+            const d = Math.hypot(x - hx, y - hy) + (rot % 180 ? 0.3 : rot ? 0.05 : 0); // prefer the bin as dragged
+            if (d > 1.5 || (best && d >= best.d)) continue;
+            const r = { x, y, w, h };
+            if (landsOk(inst.kind, spec, rot, x, y) && !taken.some((t) => overlaps(r, t))) best = { x, y, rot, d };
+          }
+      }
+      if (best) break;
     }
     if (best) return { x: best.x, y: best.y, rot: best.rot, valid: true };
     const { w, h } = footprint(spec, 0);
@@ -414,7 +420,7 @@ export function mountPlanner(host: HTMLElement) {
   });
 
   // --- drag on the grid ------------------------------------------------------
-  let drag: { i: number; dx: number; dy: number; moved: boolean } | null = null;
+  let drag: { i: number; dx: number; dy: number; moved: boolean; from: { x: number; y: number; rot: Rot } } | null = null;
   const toCells = (ev: PointerEvent) => {
     const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse()); // mm, outer top-left
     const k = current(store.project)!.kind, c = CASES[k], { gx, gy } = caseGeom(k);
@@ -426,7 +432,7 @@ export function mountPlanner(host: HTMLElement) {
     if (!g || !inst) { if (selected !== null) { selected = null; render(); } return; }
     const i = Number(g.dataset.i), pl = inst.placements[i]!;
     const at = toCells(ev);
-    drag = { i, dx: at.x - pl.x, dy: at.y - pl.y, moved: false };
+    drag = { i, dx: at.x - pl.x, dy: at.y - pl.y, moved: false, from: { x: pl.x, y: pl.y, rot: pl.rot } };
     selected = i;
     // WebKit's mousedown default moves focus off the SVG after this handler,
     // so the arrow and R keys went nowhere; stopping it keeps focus here.
@@ -444,12 +450,21 @@ export function mountPlanner(host: HTMLElement) {
     drag.moved = true;
     withCase((c, p) => {
       const q = c.placements[drag!.i]!, s = specOf(p.library, q);
-      // PL-01: snap to the nearest landing on the floor nodes.
-      const n = s && nearestLanding(c.kind, s, q.rot, nx, ny);
-      if (n) { q.x = n.x; q.y = n.y; }
+      // PL-01: snap to the nearest landing on the floor nodes (turned 180° when a half strip needs the 120's half column).
+      const n = s && nearestLandingTurned(c.kind, s, q.rot, nx, ny);
+      if (n) { q.x = n.x; q.y = n.y; q.rot = n.rot; }
     });
   });
-  const end = () => { const was = drag?.moved; drag = null; if (was) render(); };
+  // I-01: while dragging, the bin follows and the red ghost shows a blocked spot; on release a spot that overlaps
+  // another bin is not kept: the bin goes back to where the drag began, so a drag never creates an overlap.
+  const end = () => {
+    const d = drag; drag = null;
+    if (!d?.moved) return;
+    const p = store.project, inst = current(p), q = inst?.placements[d.i], r = q && rectOf(p.library, q);
+    const blocked = !!inst && !!r && inst.placements.some((o, j) => { const t = j !== d.i && rectOf(p.library, o); return !!t && overlaps(r, t); });
+    if (blocked) withCase((c) => { const m = c.placements[d.i]; if (m) Object.assign(m, d.from); setNote("That spot is taken: the bin went back."); });
+    else render();
+  };
   svg.addEventListener("pointerup", end);
   svg.addEventListener("pointercancel", end);
 
@@ -466,7 +481,7 @@ export function mountPlanner(host: HTMLElement) {
         const x = pl.x + dx, y = pl.y + dy, f = footprint(s, pl.rot);
         // Refused at a wall or off the nodes; an old off-node bin may step back onto them.
         if (inside({ x, y, ...f }, c.kind) && landsOk(c.kind, s, pl.rot, x, y)) { pl.x = x; pl.y = y; }
-        else { const n = nearestLanding(c.kind, s, pl.rot, x, y); if (n && !landsOk(c.kind, s, pl.rot, pl.x, pl.y)) Object.assign(pl, n); }
+        else { const n = nearestLandingTurned(c.kind, s, pl.rot, x, y); if (n && !landsOk(c.kind, s, pl.rot, pl.x, pl.y)) Object.assign(pl, n); }
       });
     } else if (ev.key === "r" || ev.key === "R") rotate();
     else if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); remove(); }
