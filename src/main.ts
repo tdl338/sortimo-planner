@@ -6,6 +6,7 @@ import { store } from "./state.ts";
 import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
 import { HOWTO_HASH, mountHowto } from "./ui/howto.ts";
+import { isFirstVisit, mountOnboarding } from "./ui/onboarding.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
@@ -54,6 +55,12 @@ async function route() {
     const opened = await openShared(hash.slice(SHARE_PREFIX.length));
     history.replaceState(null, "", location.pathname + location.search + "#planner");
     show(opened ? "planner" : current);
+    return;
+  }
+  if (!hash && isFirstVisit()) {
+    for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", "false");
+    view.replaceChildren();
+    mountOnboarding(view, (id) => { location.hash = "#" + id; });
     return;
   }
   show(hash || "workshop");
