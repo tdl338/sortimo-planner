@@ -237,7 +237,7 @@ test("step 4 lists the bins by case, with the Files panel beside the queue", asy
   const cases = g.locator(".qcase");
   await expect(cases).toHaveCount(2);
   await expect(cases.nth(0).locator("h3")).toContainText("330 #1");
-  await expect(cases.nth(0).locator(".qrows li")).toHaveText([/Big v1\s+2 x 2/]);
+  await expect(cases.nth(0).locator(".qrows li")).toHaveText([/Big v1\s+2 × 2/]);
   await expect(cases.nth(1).locator("h3")).toContainText("320 #1");
   await expect(cases.nth(1).locator(".qrows li .nm")).toHaveText(["Small v1 × 2", "Wide v1"]);
   await expect(g.locator("#gx-start")).toHaveText("Render 3 bins");
@@ -553,4 +553,75 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   expect(sw).toEqual({ name: "1.5x5", fx: 1.5, fy: 5, x: 0, rot: 180 });
   await expect(e.locator("#gl-edit-title")).toHaveText("1.5x5 · 1.5 × 5 half bin");
   await expect(g.locator("#grid .rotated-tag")).toHaveCount(1);
+});
+
+test("I-11 wording: a step line, a Next that names the step, a subtitle per case kind read from the model, × in headers", async ({ page }) => {
+  await page.goto("#guided/cases");
+  const g = page.locator("#guided");
+  const line = g.locator("#guided-stepline"), next = g.locator("#guided-next");
+  // Step 1: the line, the subtitles and the Next label.
+  await expect(line).toHaveText("Step 1 of 4");
+  await expect(g.locator('.kind[data-kind="320"] .sub')).toHaveText("8 × 6 cells · H63 bins");
+  await expect(g.locator('.kind[data-kind="330"] .sub')).toHaveText("8 × 6 cells · H95 bins");
+  await expect(g.locator('.kind[data-kind="120"] .sub')).toHaveText("3.5 × 5 cells · H63 bins · sits on a 320/330 lid");
+  await g.getByRole("button", { name: "One more 320" }).click();
+  await expect(next).toHaveText("Next: lay out cases");
+  // Step 2: "case n of N", the next step named, × in the plan header.
+  await seedBins(page);
+  await next.click();
+  await expect(line).toHaveText("Step 2 of 4 · case 1 of 2");
+  await expect(next).toHaveText("Next: tune bins");
+  await expect(page.locator("#board-title")).toContainText("8 × 6 cells");
+  await expect(page.locator("#board-title")).not.toContainText("8 x 6");
+  await g.locator('.gl-case:has-text("320 #1")').click();
+  await expect(line).toHaveText("Step 2 of 4 · case 2 of 2");
+  // Step 3: "bin n of N" follows the current bin chip.
+  await next.click();
+  await expect(line).toHaveText("Step 3 of 4 · bin 1 of 3");
+  await expect(next).toHaveText("Next: export");
+  await g.locator("#gb-next").click();
+  await expect(line).toHaveText("Step 3 of 4 · bin 2 of 3");
+  // Step 4: the bare line; the last button is Done; sizes use ×.
+  await next.click();
+  await expect(line).toHaveText("Step 4 of 4");
+  await expect(next).toHaveText("Done");
+  await expect(row(page, "Big v1").locator(".sz")).toHaveText("2 × 2");
+  // Back to step 1 drops the tail again.
+  await g.locator('.stepper button[data-step="cases"]').click();
+  await expect(line).toHaveText("Step 1 of 4");
+});
+
+test("I-16 step 4: every row has a tint dot, a bar and a status chip; a done row has a download for its file", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  const rows = g.locator(".qrows li");
+  await expect(rows).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    const li = rows.nth(i);
+    await expect(li.locator(".swatch")).toHaveAttribute("style", /background:#[0-9a-f]{6}/i);
+    await expect(li.locator("progress.row-progress")).toHaveCount(1);
+    await expect(li.locator(".st.rchip")).toHaveText("Not started");
+    await expect(li.locator("[data-dl]")).toHaveCount(0);
+  }
+  await g.locator("#gx-start").click();
+  await expect.poll(() => jobCount(page)).toBe(1);
+  const big = row(page, "Big v1");
+  await expect(big.locator(".st.rchip")).toHaveText(/^Rendering/);
+  await expect(big.locator("progress.row-progress")).toHaveJSProperty("max", 1); // indeterminate while it renders
+  await expect(big.locator("[data-dl]")).toHaveCount(0);
+  await finishJob(page, 0);
+  await expect(big.locator(".st.rchip")).toHaveText("Done in 1.2 s");
+  await expect(big.locator("progress.row-progress")).toHaveJSProperty("value", 1);
+  await expect(row(page, "Wide v1").locator("progress.row-progress")).toHaveJSProperty("value", 0);
+  await expect(row(page, "Wide v1").locator("[data-dl]")).toHaveCount(0);
+  const [dl] = await Promise.all([page.waitForEvent("download"), big.locator("[data-dl]").click()]);
+  expect(dl.suggestedFilename()).toBe("Big_v1.stl");
+  expect(readFileSync((await dl.path())!).length).toBeGreaterThan(84);
+  // Every row still has all three parts, whatever its state.
+  for (let i = 0; i < 3; i++) {
+    const li = rows.nth(i);
+    await expect(li.locator(".swatch")).toHaveCount(1);
+    await expect(li.locator("progress.row-progress")).toHaveCount(1);
+    await expect(li.locator(".st.rchip")).toHaveCount(1);
+  }
 });

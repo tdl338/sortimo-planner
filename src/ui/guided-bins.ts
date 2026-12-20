@@ -12,6 +12,7 @@ import { newId, store } from "../state.ts";
 import { binSvg, binTint } from "./bin-draw.ts";
 import { caseGeom, caseLayersSvg } from "./case-draw.ts";
 import { openInWorkshop } from "./workshop.ts";
+import { setStepTail } from "./guided.ts";
 import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -36,11 +37,13 @@ function renderStep(el: HTMLElement) {
   const p = store.project, gs = groups(p);
   const all = [...new Set(gs.flatMap((g) => g.ids))];
   if (!all.length) {
+    setStepTail(el, null);
     el.innerHTML = `<section class="step-bins"><h2>Bins</h2><p class="muted">No bins placed yet. Go back to Layout and place some, then shape them here.</p></section>`;
     return;
   }
   if (!current || !all.includes(current)) { current = all.find((id) => !done.has(id)) ?? all[0]!; draft = null; }
   const bin = p.library.find((b) => b.id === current)!;
+  setStepTail(el, `bin ${all.indexOf(bin.id) + 1} of ${all.length}`);
   const base = latest(bin);
   if (!draft) draft = { ...base.spec };
   const spec = draft;

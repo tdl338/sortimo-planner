@@ -2,7 +2,7 @@
 // 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
-import { CASES, CELL_MM, planPlace, type CaseKind } from "../model/cases.ts";
+import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
@@ -200,10 +200,10 @@ export function mountPlanner(host: HTMLElement) {
     const ppm = drawnPpm = measurePpm(W);
     svg.dataset.lod = lodFor(ppm);
     // PL-10: name, grid, height class, fill count, then a legend line.
-    const hClass = c.maxBinHeightMm >= 90 ? "H95" : "H63";
+    const hClass = heightClass(c.kind);
     const filled = inst.placements.reduce((a, pl) => { const r = rectOf(p.library, pl); return a + (r ? r.w * r.h : 0); }, 0);
     const total = c.cellsX * c.cellsY, n = inst.placements.length;
-    $("board-title").innerHTML = `<b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} x ${c.cellsY} cells · ${hClass} · <span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>` +
+    $("board-title").innerHTML = `<b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} cells · ${hClass} · <span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>` +
       ` · hinge at top${c.handleEdge ? ", handle at the bottom" : ""}${esc(outdatedNote(p, inst))}` +
       `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones · ${n} bin${n === 1 ? "" : "s"}</div>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));

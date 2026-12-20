@@ -6,6 +6,7 @@ import { caseLabel, findFreeSpot, rectOf } from "../model/layout.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { store } from "../state.ts";
 import { mountStepEditor } from "./guided-edit.ts";
+import { setStepTail } from "./guided.ts";
 import { mountPlanner, selectCase } from "./planner.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -34,6 +35,7 @@ export function mountLayoutStep(el: HTMLElement) {
     const pr = store.project, c = pr.cases.find((x) => x.id === currentId);
     if (!c) return;
     const def = CASES[c.kind], f = filled(pr, c);
+    setStepTail(el, `case ${pr.cases.indexOf(c) + 1} of ${pr.cases.length}`);
     el.querySelector("#gl-title")!.textContent = `Fill the ${def.name}${pr.cases.filter((x) => x.kind === c.kind).length > 1 ? ` (${caseLabel(pr, c)})` : ""}`;
     el.querySelector("#gl-fill")!.textContent = `${+f.toFixed(2)} of ${def.cellsX * def.cellsY} filled`;
     el.querySelector(".gl-cases")!.innerHTML = pr.cases.map((x) => {

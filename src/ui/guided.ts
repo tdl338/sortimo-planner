@@ -5,6 +5,14 @@ import { NEXT_HINT } from "./guided-cases.ts";
 
 export const GUIDED_HASH = "guided";
 const LABELS: Record<Step, string> = { cases: "Cases", layout: "Layout", bins: "Bins", export: "Export" };
+/** I-11: what the Next button says it opens. */
+const NEXT_LABEL: Record<Step, string> = { cases: "Next: lay out cases", layout: "Next: tune bins", bins: "Next: export", export: "Done" };
+
+/** I-11: the "Step 2 of 4" line gets a tail from the step ("case 2 of 3", "bin 7 of 18"); no tail puts it back to the bare line. */
+export function setStepTail(inside: HTMLElement, tail: string | null) {
+  const el = inside.closest("#guided")?.querySelector<HTMLElement>("#guided-stepline");
+  if (el) el.textContent = el.dataset.base + (tail ? ` · ${tail}` : "");
+}
 
 /** "#guided" or "#guided/<step>" -> the step in the hash, else null. */
 export function stepFromHash(hash: string): Step | null {
@@ -28,12 +36,13 @@ export function mountGuided(el: HTMLElement, step: Step, host: (step: Step, body
       <ol class="stepper" aria-label="Guided steps">
         ${STEPS.map((s, k) => `<li><button type="button" data-step="${s}"${s === step ? ' aria-current="step"' : ""}${k < i ? ' class="done"' : ""}><span class="num">${k + 1}</span> ${LABELS[s]}</button></li>`).join("")}
       </ol>
+      <p id="guided-stepline" class="stepline" data-base="Step ${i + 1} of ${STEPS.length}">Step ${i + 1} of ${STEPS.length}</p>
       <div id="guided-body" class="guided-body"></div>
       <footer class="guided-foot">
         <button type="button" class="ghost" id="guided-back"${i === 0 ? " disabled" : ""}>Back</button>
         <span id="guided-summary" class="muted" role="status"></span>
         <span id="guided-hint" class="hint-next" role="status"></span>
-        <button type="button" class="primary" id="guided-next">${i === STEPS.length - 1 ? "Done" : "Next"}</button>
+        <button type="button" class="primary" id="guided-next">${NEXT_LABEL[step]}</button>
       </footer>
     </section>`;
   const $ = <T extends HTMLElement>(sel: string) => el.querySelector<T>(sel)!;

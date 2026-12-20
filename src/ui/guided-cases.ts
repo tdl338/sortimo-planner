@@ -1,7 +1,7 @@
 // GU-02: guided step 1, Cases. A -/+ count per case kind with an outline picture, a chip per case
 // in the project (x removes it), and for each 120 a radio list: left or right spot on the lid of a
 // 320/330, or loose. Below it the lid map of every 320/330 shows what sits where (CaseInstance.lidSpots).
-import { CASES, type CaseKind } from "../model/cases.ts";
+import { CASES, kindSubtitle, type CaseKind } from "../model/cases.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { caseLabel } from "../model/layout.ts";
 import { newId, store } from "../state.ts";
@@ -61,6 +61,7 @@ export function mountCasesStep(el: HTMLElement) {
           <div class="kind" data-kind="${k}">
             ${outline(k)}
             <strong>${CASES[k].name}</strong>
+            <span class="sub muted">${kindSubtitle(k)}</span>
             <div class="count">
               <button type="button" class="ghost" data-less="${k}" aria-label="One less ${k}">−</button>
               <output data-count="${k}" aria-label="${k} count">0</output>

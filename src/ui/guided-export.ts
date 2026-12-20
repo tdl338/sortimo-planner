@@ -77,10 +77,13 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
         <h3>${esc(caseLabel(p, c))} <span class="muted">${ok} of ${items.length} done</span>${caseMs(items) ? ` <span class="muted case-est">· ${fmtApprox(caseMs(items))}</span>` : ""}</h3>
         <ul class="qrows">${items.map(({ row: r, n }) => `
           <li data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
+            ${q.dot(r.item.key)}
             <span class="nm">${esc(r.item.name)}${n > 1 ? ` × ${n}` : ""}</span>
-            <span class="sz muted">${r.item.spec.footprintX} x ${r.item.spec.footprintY}</span>
+            <span class="sz muted">${r.item.spec.footprintX} × ${r.item.spec.footprintY}</span>
             <span class="est muted">${q.rowMs(r) ? fmtApprox(q.rowMs(r)) : ""}</span>
-            <span class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(r.picked || r.item.blocked ? q.statusText(r) : "Not exported")}</span>
+            ${q.bar(r)}
+            ${q.chip(r)}
+            ${q.downloadButton(r)}
             ${r.status === "failed" || r.status === "cancelled" ? `<button type="button" class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}
             ${r.item.bedWarn ? `<span class="bed-warn warn">${esc(r.item.bedWarn)}</span>` : ""}
           </li>`).join("")}
@@ -112,6 +115,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
     else if (t.id === "gx-cancel") q.cancelAll(client);
     else if (t.dataset.order) q.setOrder(t.dataset.order as "case" | "small");
     else if (t.dataset.retry) q.retry(client, t.dataset.retry);
+    else if (t.dataset.dl) q.download(t.dataset.dl);
     else if (t.id === "gx-zip") void download("zip");
     else if (t.id === "gx-3mf") void download("3mf");
     else if (t.id === "gx-bed-edit") { editingBed = true; drawBed(); root.querySelector<HTMLInputElement>("[data-bed=x]")?.focus(); }
@@ -129,8 +133,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
   const tick = setInterval(() => {
     if (!root.isConnected) { clearInterval(tick); offBind(); offStore(); return; }
     for (const r of q.rows()) if (r.status === "rendering") {
-      const cell = root.querySelector(`li[data-row="${CSS.escape(r.item.key)}"] .st`);
-      if (cell) cell.textContent = q.statusText(r);
+      for (const cell of root.querySelectorAll(`li[data-row="${CSS.escape(r.item.key)}"] .st`)) cell.textContent = q.statusText(r);
     }
     const eta = root.querySelector("#gx-eta");
     if (eta && q.flags().running) eta.textContent = q.etaText();
