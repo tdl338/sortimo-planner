@@ -1,0 +1,269 @@
+// Bin drawing for the planner grid (specs/planner-grid-spec.md layers 5 and 6).
+// Pure functions that return SVG strings. All coordinates are GRID-relative millimeters:
+// origin = the grid's top-left, x to the right, y down, hinge (back) at the top, 52 mm per cell.
+// A `rect` is the bin's CELL rectangle in mm (cell x * 52, cell w * 52, ...) after rotation, so
+// rect.w / 52 is the bin's width in cells on screen. Stroke widths that stay a fixed number of
+// pixels are written as px / pxPerMm millimeters.
+import { heightMm, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
+import { CELL_MM } from "../model/cases.ts";
+import { rotatedEdge, type Rot } from "../model/layout.ts";
+
+export interface MmRect { x: number; y: number; w: number; h: number }
+export interface BinDrawOpts {
+  name: string;
+  selected?: boolean;
+  tooTall?: boolean;
+  pxPerMm: number;
+  /** One of TINTS; when left out the tint comes from the name, so the same bin keeps its color. */
+  tint?: TintName;
+  /** Prefix for the clip-path ids, when two drawings of the same rect share one page. */
+  id?: string;
+}
+
+// ---- constants (spec layer 5; named so they are easy to change) --------------------------------
+export const BIN_PER_CELL_MM = 51.75;  // outer size per cell at the rim
+export const VISUAL_GAP_MM = 0.4;      // inset per side, so neighbors read as separate parts
+export const CHAMFER_MM = 7;           // 45 degree corner cut (not rounded)
+const RIM_MM = 1.5, FLOOR_MM = 2.75;   // rim inner inset, floor inset
+const SHADOW = { low: { dx: 1, dy: 2, a: 0.14 }, tall: { dx: 1.6, dy: 3.2, a: 0.2 } };
+const TALL_FROM_MM = 90;               // "H >= 90" in the spec: H95 bins and custom heights from 90 mm up
+const INNER_SHADOW = { low: 4.5, tall: 7 };
+const RING_MM = 24, RING_WALL_MM = 1.5, RING_R_MM = 5.5; // base ring, same as the floor lattice
+const HATCH_STEP_MM = 4;
+
+export const TINT_NAMES = ["blue", "orange", "green", "purple", "yellow", "gray"] as const;
+export type TintName = (typeof TINT_NAMES)[number];
+/** Six neutral, low-saturation tints (A11: no brand colors). bg body/floor, bd outline, dk rim, fr label band. */
+export const TINTS: Record<TintName, { bg: string; bd: string; dk: string; fr: string }> = {
+  blue: { bg: "#DDE7F7", bd: "#6483C4", dk: "#B9C9E8", fr: "#A2B7DF" },
+  orange: { bg: "#FBE6D0", bd: "#C98A45", dk: "#EFCB9F", fr: "#E4B98A" },
+  green: { bg: "#DBEFE2", bd: "#58A074", dk: "#B3DBC0", fr: "#98C9AA" },
+  purple: { bg: "#EBE0F4", bd: "#9A6DB5", dk: "#D3BBE5", fr: "#C0A3D6" },
+  yellow: { bg: "#F8EFBD", bd: "#B79C35", dk: "#EBDB86", fr: "#DDC96F" },
+  gray: { bg: "#E7EAEE", bd: "#7F8998", dk: "#CCD2DB", fr: "#B5BDC9" },
+};
+
+export const tintFor = (name: string): TintName => {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return TINT_NAMES[h % TINT_NAMES.length]!;
+};
+
+const GREEN = "#2E7D4F", GREEN_FILL = "#E3F3E9", RED = "#B42318", RED_FILL = "#FDE7E4", BLUE = "#2B59C3";
+
+// ---- small helpers --------------------------------------------------------------------------------
+const f = (n: number) => String(+n.toFixed(2));
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Rectangle with 45 degree corner cuts of size c (clamped to half the short side). */
+export function chamferPath(x: number, y: number, w: number, h: number, c: number = CHAMFER_MM): string {
+  c = Math.min(c, w / 2, h / 2);
+  return `M${f(x + c)} ${f(y)}H${f(x + w - c)}L${f(x + w)} ${f(y + c)}V${f(y + h - c)}L${f(x + w - c)} ${f(y + h)}H${f(x + c)}L${f(x)} ${f(y + h - c)}V${f(y + c)}Z`;
+}
+
+/** The drawn outline of a bin inside its cell rect: 51.75 mm per cell, centered, then 0.4 mm in per side. */
+export function outlineOf(rect: MmRect): MmRect {
+  const cw = (rect.w / CELL_MM) * BIN_PER_CELL_MM, ch = (rect.h / CELL_MM) * BIN_PER_CELL_MM;
+  return {
+    x: rect.x + (rect.w - cw) / 2 + VISUAL_GAP_MM,
+    y: rect.y + (rect.h - ch) / 2 + VISUAL_GAP_MM,
+    w: cw - 2 * VISUAL_GAP_MM,
+    h: ch - 2 * VISUAL_GAP_MM,
+  };
+}
+
+/** Point (u, v) of an unrotated w x h box (y down) after turning the bin counter-clockwise by rot on screen. */
+function turn(u: number, v: number, w: number, h: number, rot: Rot): [number, number] {
+  switch (rot) {
+    case 90: return [v, w - u];
+    case 180: return [w - u, h - v];
+    case 270: return [h - v, u];
+    default: return [u, v];
+  }
+}
+
+// ---- base rings and the half strip (spec layer 6) -----------------------------------------------
+const frac = (n: number) => n - Math.floor(n + 0.001);
+
+/**
+ * Where the base rings of a bin sit, as offsets in mm from the top-left of its cell rect (screen,
+ * after rotating). Mirrors base_cutout in sortimo_bin.scad: floor(size) + 1 ring columns/rows,
+ * starting at the full-cell part's edge. A half cell is always on +X / +Y of the unrotated bin,
+ * i.e. on the right (X) and the back = top of the screen (Y), and carries no ring column.
+ */
+export function landingRings(spec: Pick<BinSpec, "footprintX" | "footprintY">, rot: Rot): { x: number; y: number }[] {
+  const fx = spec.footprintX, fy = spec.footprintY;
+  const w0 = fx * CELL_MM, h0 = fy * CELL_MM;
+  const nx = Math.floor(fx + 0.001) + 1, ny = Math.floor(fy + 0.001) + 1;
+  const v0 = frac(fy) * CELL_MM; // the half strip along the back (top) takes the first v0 mm
+  const out: { x: number; y: number }[] = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const [x, y] = turn(i * CELL_MM, v0 + j * CELL_MM, w0, h0, rot);
+    out.push({ x: +x.toFixed(3), y: +y.toFixed(3) });
+  }
+  return out.sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+/** Screen edges (back = hinge/top, front = handle/bottom) along which a 1.5 / 2.5 bin has its half strip. */
+export function halfStripSides(spec: Pick<BinSpec, "footprintX" | "footprintY">, rot: Rot): Edge[] {
+  const sides: Edge[] = [];
+  if (frac(spec.footprintX) > 0.01) sides.push(rotatedEdge("right", rot));
+  if (frac(spec.footprintY) > 0.01) sides.push(rotatedEdge("back", rot));
+  return sides;
+}
+
+/** A base ring as an SVG rounded square outline centered on (cx, cy). */
+const ringEl = (cx: number, cy: number, color: string) => {
+  const s = RING_MM - RING_WALL_MM;
+  return `<rect x="${f(cx - s / 2)}" y="${f(cy - s / 2)}" width="${s}" height="${s}" rx="${RING_R_MM - RING_WALL_MM / 2}" fill="none" stroke="${color}" stroke-width="${RING_WALL_MM}"/>`;
+};
+
+// ---- drawing --------------------------------------------------------------------------------------
+/** 45 degree hatch lines over a rect, one path (clip it to the shape it belongs to). */
+const hatch = (x: number, y: number, w: number, h: number, color: string, opacity: number, sw: number) => {
+  let d = "";
+  for (let k = HATCH_STEP_MM; k < w + h; k += HATCH_STEP_MM) {
+    const x1 = Math.min(k, w), y1 = k - x1, y2 = Math.min(k, h), x2 = k - y2;
+    d += `M${f(x + x1)} ${f(y + y1)}L${f(x + x2)} ${f(y + y2)}`;
+  }
+  return `<path d="${d}" fill="none" stroke="${color}" stroke-opacity="${opacity}" stroke-width="${f(sw)}"/>`;
+};
+
+/** Divider segments from the zone ratios, as [x1, y1, x2, y2] in the floor rect (rotated like the bin). */
+function dividerLines(spec: BinSpec, rot: Rot, fl: MmRect): [number, number, number, number][] {
+  const cuts = (z: string) => {
+    const w = zoneRatios(z).values.map((r) => Math.max(1, r)); // the generator weighs every zone at least 1
+    const total = w.reduce((a, b) => a + b, 0);
+    return w.slice(0, -1).map((_, k) => w.slice(0, k + 1).reduce((a, b) => a + b, 0) / total);
+  };
+  // Unrotated unit box: a runs along X from the left, b along Y from the front (bottom), so screen v = 1 - b.
+  const segs: [number, number, number, number][] = [
+    ...cuts(spec.zonesX).map((a): [number, number, number, number] => [a, 0, a, 1]),
+    ...cuts(spec.zonesY).map((b): [number, number, number, number] => [0, 1 - b, 1, 1 - b]),
+  ];
+  return segs.map(([u1, v1, u2, v2]) => {
+    const [x1, y1] = turn(u1, v1, 1, 1, rot), [x2, y2] = turn(u2, v2, 1, 1, rot);
+    return [fl.x + x1 * fl.w, fl.y + y1 * fl.h, fl.x + x2 * fl.w, fl.y + y2 * fl.h];
+  });
+}
+
+/** The band for an edge of a rect (inset by `ins` on all sides, `depth` mm thick). */
+function band(r: MmRect, edge: Edge, depth: number): MmRect {
+  switch (edge) {
+    case "back": return { x: r.x, y: r.y, w: r.w, h: depth };
+    case "front": return { x: r.x, y: r.y + r.h - depth, w: r.w, h: depth };
+    case "left": return { x: r.x, y: r.y, w: depth, h: r.h };
+    case "right": return { x: r.x + r.w - depth, y: r.y, w: depth, h: r.h };
+  }
+}
+const inset = (r: MmRect, d: number): MmRect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
+
+/**
+ * One bin. rect = its cell rectangle (after rotation), rot = the placement's rotation.
+ * Level of detail by pxPerMm: >= 1.6 adds the label text; >= 0.9 adds the name and the height chip;
+ * below 0.9 only the shadow, body and outline (thumbnails and the lid map).
+ */
+export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts): string {
+  const sc = opts.pxPerMm, px = (n: number) => n / sc;
+  const t = TINTS[opts.tint ?? tintFor(opts.name)];
+  const hMm = heightMm(spec.height);
+  const tall = hMm >= TALL_FROM_MM;
+  const o = outlineOf(rect);
+  const id = `${opts.id ?? "bin"}-${Math.round(rect.x * 10)}-${Math.round(rect.y * 10)}`;
+  const outline = chamferPath(o.x, o.y, o.w, o.h);
+  const sh = tall ? SHADOW.tall : SHADOW.low;
+  let s = `<g class="bin-draw">`;
+  s += `<path d="${chamferPath(o.x + sh.dx, o.y + sh.dy, o.w, o.h)}" fill="#18202E" fill-opacity="${sh.a}"/>`;
+  s += `<path d="${outline}" fill="${t.bg}" stroke="${t.bd}" stroke-width="${f(px(1.5))}"/>`;
+
+  if (sc >= 0.9) {
+    const rim = inset(o, RIM_MM), fl = inset(o, FLOOR_MM);
+    const rimPath = chamferPath(rim.x, rim.y, rim.w, rim.h, CHAMFER_MM - 0.6);
+    const floorPath = chamferPath(fl.x, fl.y, fl.w, fl.h, CHAMFER_MM - 1.2);
+    s += `<path d="${rimPath}" fill="${t.dk}" fill-opacity="0.55" stroke="${t.bd}" stroke-opacity="0.45" stroke-width="${f(px(1))}"/>`;
+    s += `<clipPath id="${id}-f"><path d="${floorPath}"/></clipPath><path d="${floorPath}" fill="${t.bg}"/>`;
+    const is = tall ? INNER_SHADOW.tall : INNER_SHADOW.low; // inner shadow on the hinge and left sides
+    s += `<g clip-path="url(#${id}-f)"><rect x="${f(o.x)}" y="${f(o.y)}" width="${f(o.w)}" height="${is}" fill="#18202E" fill-opacity="0.08"/>`;
+    s += `<rect x="${f(o.x)}" y="${f(o.y)}" width="${is}" height="${f(o.h)}" fill="#18202E" fill-opacity="0.06"/></g>`;
+
+    // half strip of a 1.5 / 2.5 bin: hatch + dashed line at the half boundary
+    const halves = halfStripSides(spec, rot);
+    if (halves.length) {
+      const hw = (CELL_MM / 2 / CELL_MM) * BIN_PER_CELL_MM; // 0.5 cell at the bin's scale
+      s += `<clipPath id="${id}-o"><path d="${outline}"/></clipPath><g clip-path="url(#${id}-o)">`;
+      for (const e of halves) {
+        const b = band(o, e, hw);
+        s += hatch(b.x, b.y, b.w, b.h, t.bd, 0.35, px(1));
+        const [x1, y1, x2, y2] = e === "back" ? [o.x + 3, b.y + hw, o.x + o.w - 3, b.y + hw]
+          : e === "front" ? [o.x + 3, b.y, o.x + o.w - 3, b.y]
+          : e === "left" ? [b.x + hw, o.y + 3, b.x + hw, o.y + o.h - 3]
+          : [b.x, o.y + 3, b.x, o.y + o.h - 3];
+        s += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${t.bd}" stroke-width="${f(px(1))}" stroke-dasharray="${f(px(3))} ${f(px(3))}"/>`;
+      }
+      s += `</g>`;
+    }
+
+    // dividers from the zone ratios, inside the floor outline
+    for (const [x1, y1, x2, y2] of dividerLines(spec, rot, fl))
+      s += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${t.bd}" stroke-width="${f(px(1.5))}"/>`;
+
+    // label band on the rotated label edge, inside the rim
+    const edge = rotatedEdge(spec.labelEdge, rot);
+    let lb: MmRect | null = null;
+    if (spec.label) {
+      lb = band(rim, edge, Math.max(4, Math.min(spec.labelHeight, Math.min(rim.w, rim.h) / 2)));
+      s += `<clipPath id="${id}-r"><path d="${rimPath}"/></clipPath>`;
+      s += `<rect clip-path="url(#${id}-r)" x="${f(lb.x)}" y="${f(lb.y)}" width="${f(lb.w)}" height="${f(lb.h)}" fill="${t.fr}" stroke="${t.bd}" stroke-width="${f(px(1))}"/>`;
+    }
+    const caps = opts.name.toUpperCase();
+    if (lb && sc >= 1.6 && caps) {
+      const cx = lb.x + lb.w / 2, cy = lb.y + lb.h / 2, vert = edge === "left" || edge === "right";
+      const room = (vert ? lb.h : lb.w) * sc, maxCh = Math.max(1, Math.floor(room / 6.5)); // ~6.5 px per cap letter at 9 px
+      const shown = caps.length > maxCh ? caps.slice(0, Math.max(1, maxCh - 1)) + "…" : caps;
+      s += `<text x="${f(cx)}" y="${f(cy)}" font-size="${f(px(9))}" font-weight="600" fill="#2A3140" text-anchor="middle" dominant-baseline="central"${vert ? ` transform="rotate(-90 ${f(cx)} ${f(cy)})"` : ""}>${esc(shown)}</text>`;
+    }
+    // name in the middle when the label band does not carry it
+    if (opts.name && !(lb && sc >= 1.6) && Math.min(rect.w, rect.h) >= CELL_MM && o.w * sc > 70) {
+      const maxCh = Math.max(1, Math.floor((o.w * sc - 16) / 7));
+      const shown = opts.name.length > maxCh ? opts.name.slice(0, Math.max(1, maxCh - 1)) + "…" : opts.name;
+      s += `<text x="${f(o.x + o.w / 2)}" y="${f(o.y + o.h / 2)}" font-size="${f(px(12))}" font-weight="600" fill="#18202E" text-anchor="middle" dominant-baseline="central">${esc(shown)}</text>`;
+    }
+
+    // height chip, bottom-right; clear of the label band when that sits on the bottom or right
+    const cw = px(opts.tooTall ? 36 : 26), ch = px(15), m = px(5);
+    const lift = lb && edge === "front" ? lb.h : 0, shift = lb && edge === "right" ? lb.w : 0;
+    const cx = o.x + o.w - cw - m - shift, cy = o.y + o.h - ch - m - lift;
+    const label = `${opts.tooTall ? "⚠ " : ""}${f(hMm)}`;
+    s += `<rect x="${f(cx)}" y="${f(cy)}" width="${f(cw)}" height="${f(ch)}" rx="${f(ch / 2)}" fill="${opts.tooTall ? RED : "#fff"}" fill-opacity="${opts.tooTall ? 1 : 0.85}" stroke="${opts.tooTall ? RED : t.bd}" stroke-width="${f(px(1))}"/>`;
+    s += `<text x="${f(cx + cw / 2)}" y="${f(cy + ch / 2)}" font-size="${f(px(10))}" font-weight="600" fill="${opts.tooTall ? "#fff" : "#18202E"}" text-anchor="middle" dominant-baseline="central">${esc(label)}</text>`;
+  }
+  if (opts.selected) s += selectionSvg(rect, sc);
+  return s + `</g>`;
+}
+
+/**
+ * Drag ghost: the bin outline dashed 6/4 px, 2 px wide. Valid = green on a light green fill, with the
+ * base rings it will sit on drawn green. Blocked = red with a red hatch and no rings.
+ */
+export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect: MmRect, rot: Rot, valid: boolean, pxPerMm = 1.6): string {
+  const px = (n: number) => n / pxPerMm, o = outlineOf(rect);
+  const d = chamferPath(o.x, o.y, o.w, o.h), color = valid ? GREEN : RED;
+  let s = `<g class="bin-ghost ${valid ? "valid" : "blocked"}">`;
+  s += `<path d="${d}" fill="${valid ? GREEN_FILL : RED_FILL}" fill-opacity="0.75" stroke="${color}" stroke-width="${f(px(2))}" stroke-dasharray="${f(px(6))} ${f(px(4))}"/>`;
+  if (valid) for (const r of landingRings(spec, rot)) s += ringEl(rect.x + r.x, rect.y + r.y, GREEN);
+  else {
+    const id = `ghost-${Math.round(rect.x * 10)}-${Math.round(rect.y * 10)}`;
+    s += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${hatch(o.x, o.y, o.w, o.h, RED, 0.45, px(1.5))}</g>`;
+  }
+  return s + `</g>`;
+}
+
+/** Selection: the outline grown 1.6 mm, 2.5 px blue, and four 8 px square handles on its corners. */
+export function selectionSvg(rect: MmRect, pxPerMm: number): string {
+  const px = (n: number) => n / pxPerMm, o = outlineOf(rect), g = 1.6;
+  const x = o.x - g, y = o.y - g, w = o.w + 2 * g, h = o.h + 2 * g;
+  let s = `<g class="bin-selection"><path d="${chamferPath(x, y, w, h, CHAMFER_MM + g * 0.4)}" fill="none" stroke="${BLUE}" stroke-width="${f(px(2.5))}"/>`;
+  for (const [hx, hy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]] as const)
+    s += `<rect x="${f(hx - px(4))}" y="${f(hy - px(4))}" width="${f(px(8))}" height="${f(px(8))}" fill="#fff" stroke="${BLUE}" stroke-width="${f(px(1.5))}"/>`;
+  return s + `</g>`;
+}

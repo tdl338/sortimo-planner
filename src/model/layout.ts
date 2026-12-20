@@ -3,7 +3,7 @@
 // right, y runs front (0) to back. A 120 is 3.5 x 5: its 1.5 column is on the
 // left (D-04), which is just the first 1.5 cells of x, so no special case is
 // needed beyond the 0.5 grid.
-import { checkBin, heightMm, type BinSpec } from "./bin.ts";
+import { checkBin, heightMm, type BinSpec, type Edge } from "./bin.ts";
 import { CASES } from "./cases.ts";
 import type { CaseInstance, LibraryBin, Placement, Project } from "./project.ts";
 
@@ -12,6 +12,11 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface LayoutIssue { level: "block" | "warn"; message: string; placement?: number; caseId: string }
 
 const EPS = 1e-9;
+const EDGE_ORDER: Edge[] = ["right", "back", "left", "front"]; // counter-clockwise, seen from above
+
+/** The edge a bin's label edge ends up on after rotating it counter-clockwise by rot (same as planner.ts's). */
+export const rotatedEdge = (e: Edge, rot: Rot): Edge => EDGE_ORDER[(EDGE_ORDER.indexOf(e) + rot / 90) % 4]!;
+
 export const onHalfGrid = (v: number) => Math.abs(v * 2 - Math.round(v * 2)) < EPS;
 export const snapHalf = (v: number) => Math.round(v * 2) / 2;
 
