@@ -67,9 +67,23 @@ const waitForEngine = (client: RenderClient) => new Promise<string>((resolve, re
   }, 100);
 });
 
+/** Queue runs in flight: the main export plus any Retry. The file is built when the last one ends. */
+let runs = 0;
+
 async function runExport(client: RenderClient) {
   const todo = state.rows.filter((r) => r.picked && !r.item.blocked);
   if (!todo.length || state.running) return;
+  await runRows(client, todo);
+}
+
+/** EX-04: render one failed bin again. The queue (if it is still going) is not touched. */
+async function retryRow(client: RenderClient, r: Row) {
+  if (r.status !== "failed" || r.item.blocked) return;
+  await runRows(client, [r]);
+}
+
+async function runRows(client: RenderClient, todo: Row[]) {
+  runs++;
   state.running = true;
   dropDownload();
   for (const r of todo) if (!(r.status === "done" && r.stl)) Object.assign(r, { status: "queued", jobId: undefined, error: undefined, ms: undefined, cached: false, started: undefined });
@@ -106,9 +120,11 @@ async function runExport(client: RenderClient) {
     for (const r of todo) if (r.status === "queued" || r.status === "rendering") Object.assign(r, { status: "failed", error: (e as Error).message });
   } finally {
     off();
-    state.running = false;
+    runs--;
+    if (!runs) state.running = false;
   }
-  await buildDownload();
+  if (!runs) await buildDownload();
+  else redraw?.();
 }
 
 function cancel(client: RenderClient, rows: Row[]) {
