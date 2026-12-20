@@ -17,6 +17,7 @@ const stl = await (await import("node:fs/promises")).readFile(await dl.path());
 const text = stl.subarray(0, 5).toString();
 const facets = (stl.toString().match(/facet normal/g) || []).length;
 console.log("status:", await p.textContent("#status"), "| file:", dl.suggestedFilename(), stl.length, "bytes,", facets, "facets, starts", JSON.stringify(text));
+if (!(await p.textContent("#result"))?.includes("STL ready")) throw new Error("no success message");
 if (facets < 100) throw new Error("STL too small");
 const NOTICE = "Not affiliated with, endorsed by or sponsored by Sortimo.";
 const footer = await p.textContent("footer.site-footer");

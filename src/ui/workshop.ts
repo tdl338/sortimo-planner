@@ -4,6 +4,8 @@ import { DEFAULT_BIN, checkBin, toDefines, type BinSpec, type Edge } from "../mo
 import { CASES, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 
+// OpenSCAD WASM always prints this; it only means translations are not bundled.
+const HARMLESS = [/^Could not initialize localization/];
 const ENTRY = "sortimo_bin_v1.3.scad";
 const EDGES: Edge[] = ["back", "front", "left", "right"];
 let spec: BinSpec = { ...DEFAULT_BIN };
@@ -38,10 +40,16 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     <div class="actions">
       <button class="primary" id="render">Render STL</button>
       <button class="ghost" id="cancel" hidden>Cancel</button>
-      <a id="download" hidden>Download STL</a>
       <span class="muted" id="status"></span>
     </div>
-    <pre class="log" id="log" hidden></pre>
+    <div class="result" id="result" hidden>
+      <strong id="result-title"></strong>
+      <a class="button primary" id="download" hidden>Download STL</a>
+    </div>
+    <details class="log-details" id="details" hidden>
+      <summary>Details (OpenSCAD log)</summary>
+      <pre class="log" id="log"></pre>
+    </details>
   </section>`;
 
   const form = el.querySelector<HTMLFormElement>("#bin-form")!;
@@ -49,6 +57,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
   const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
   const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
+  const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
 
   const read = () => {
     const f = new FormData(form);
@@ -78,12 +87,15 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     renderBtn.disabled = true;
     cancelBtn.hidden = false;
     download.hidden = true;
-    log.hidden = false;
+    result.hidden = true;
+    result.className = "result";
+    details.hidden = false;
+    details.open = false;
     log.textContent = "";
     const job = client.render(ENTRY, toDefines(spec));
     const off = client.onChange((id, st, line) => {
       if (id !== job.id) return;
-      if (line) log.textContent += line + "\n";
+      if (line && !HARMLESS.some((h) => h.test(line))) log.textContent += line + "\n";
       status.textContent = st === "queued" ? "Queued…" : st === "rendering" ? "Rendering…" : "";
     });
     cancelBtn.onclick = () => client.cancel(job.id);
@@ -96,9 +108,18 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       download.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
       download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;
       download.hidden = false;
+      resultTitle.textContent = `STL ready: ${spec.footprintX} x ${spec.footprintY} cells${spec.labelText ? `, label "${spec.labelText}"` : ""}`;
+      result.classList.add("ok");
+      result.hidden = false;
       status.textContent = `Done in ${(r.ms / 1000).toFixed(1)} s (${(r.stl.byteLength / 1024).toFixed(0)} KB)`;
+    } else if (r.exitCode === "cancelled") {
+      status.textContent = "Cancelled";
     } else {
-      status.textContent = r.exitCode === "cancelled" ? "Cancelled" : `Failed (${r.exitCode})`;
+      resultTitle.textContent = "Render failed. Open Details below for the OpenSCAD log.";
+      result.classList.add("fail");
+      result.hidden = false;
+      details.open = true;
+      status.textContent = `Failed (${r.exitCode})`;
     }
   };
 }
