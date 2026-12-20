@@ -1,5 +1,6 @@
 // ON-01: first-visit onboarding.
 import { expect, test } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 test("first visit shows onboarding; a card dismisses it to the Planner", async ({ page }) => {
   await page.goto("./");
@@ -21,7 +22,7 @@ test("Design a bin first opens the workshop; a saved project skips onboarding", 
   await expect(page).toHaveURL(/#workshop$/);
   await page.evaluate(() => (window as any).sortimo.store.flush());
   await page.goto("./");
-  await page.reload();
+  await reloadFresh(page);
   await expect(page.locator("#onboarding")).toHaveCount(0);
 });
 

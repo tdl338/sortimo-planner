@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 type P = { cases: { kind: string; placements: { x: number; y: number; rot: number }[]; lidSpots?: (string | null)[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: P } } }).sortimo.store.project);
@@ -6,7 +7,7 @@ const project = (page: Page) => page.evaluate(() => (window as unknown as { sort
 test.beforeEach(async ({ page }) => {
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
   // The engine badge changes the header height when it finishes loading; wait for it so the grid does not shift under a drag.
   await expect(page.locator("#engine")).not.toContainText("Loading", { timeout: 60_000 });
 });
@@ -61,7 +62,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
 
   // Survives a reload (autosave).
   await page.waitForTimeout(400);
-  await page.reload();
+  await reloadFresh(page);
   p = await project(page);
   expect(p.cases).toHaveLength(2);
 });

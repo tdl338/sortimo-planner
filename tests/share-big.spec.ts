@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 // S-01 on a big project: 3 cases and ~60 bins, built with real clicks (case buttons, size palette), every bin its own
 // library entry with a v2 (label text, dividers, holder text), so the link carries the worst realistic library.
@@ -13,7 +14,7 @@ test("a 3-case, ~60-bin project survives reload and a share link in a fresh brow
   test.setTimeout(120_000);
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
   page.on("dialog", (d) => void d.dismiss()); // the long-link "Save a file instead?" question: keep the link
 
   await page.fill("#project-name", "Van, full fit-out");
@@ -48,7 +49,7 @@ test("a 3-case, ~60-bin project survives reload and a share link in a fresh brow
   expect(bins).toBeGreaterThanOrEqual(50);
 
   // Autosave: a reload brings the whole project back.
-  await page.reload();
+  await reloadFresh(page);
   expect(body(await project(page))).toBe(body(before));
 
   // Share link: length, then a fresh browser context opens it.
@@ -69,7 +70,7 @@ test("a 3-case, ~60-bin project survives reload and a share link in a fresh brow
   expect(body(after)).toBe(body(before));
   await expect(other.locator("#grid g.bin").first()).toBeVisible();
   // ...and its own autosave keeps it across a reload there too.
-  await other.reload();
+  await reloadFresh(other);
   expect((await project(other)).cases.map((c) => c.placements.length)).toEqual(before.cases.map((c) => c.placements.length));
   await fresh.close();
 });

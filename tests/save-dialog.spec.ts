@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 type Proj = { library: { name: string; versions: { n: number; note?: string }[] }[]; cases: { placements: { version: number }[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: Proj } } }).sortimo.store.project);
@@ -6,7 +7,7 @@ const project = (page: Page) => page.evaluate(() => (window as unknown as { sort
 test.beforeEach(async ({ page }) => {
   await page.goto("./#workshop");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
 });
 
 test("one Save… button opens the dialog; a new bin has no version choice; Cancel saves nothing (VR-01)", async ({ page }) => {

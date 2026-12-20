@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
 import { readFileSync } from "node:fs";
 
 // EX-02 groups by case, EX-03 bar + download per row, EX-04 Retry with a banner while the queue goes on.
@@ -8,7 +9,7 @@ test("export rows: grouped by case, shared bin once, progress and download per r
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
   });
-  await page.reload();
+  await reloadFresh(page);
 
   await page.evaluate(() => {
     const w = window as any;

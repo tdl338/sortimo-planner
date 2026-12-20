@@ -1,6 +1,7 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
 import { expect, test, type Locator } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
 async function pick(input: Locator) {
@@ -140,7 +141,7 @@ test.describe("I-15 control styles", () => {
       return true;
     });
     expect(out).toBe(true);
-    await page.reload();
+    await reloadFresh(page);
     await page.goto("#workshop");
     await page.locator("#ws-lib-list li.lib-card").first().click();
     await expect(page.locator('#bin-form input[name="cardText"]')).toHaveValue("Label");

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 // J-04: when an engine file fails to fetch, Retry starts the engine again once the network is back (no page reload).
 test("Retry recovers after a failed engine load (J-04)", async ({ page }) => {
@@ -10,7 +11,7 @@ test("Retry recovers after a failed engine load (J-04)", async ({ page }) => {
   });
   let blocked = true;
   await page.route("**/vendor/openscad/openscad.wasm", (r) => (blocked ? r.abort("internetdisconnected") : r.continue()));
-  await page.reload();
+  await reloadFresh(page);
   await expect(page.locator("#engine")).toContainText("Engine failed to load", { timeout: 30_000 });
   await expect(page.locator("#engine")).toContainText("Retry a bin to try again, or reload the page");
 

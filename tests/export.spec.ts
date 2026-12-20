@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { reloadFresh } from "./reload";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readFileSync } from "node:fs";
 
@@ -8,7 +9,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
   });
-  await page.reload();
+  await reloadFresh(page);
 });
 
 async function quickAdd(page: Page, x: number, y: number) {
@@ -76,7 +77,7 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
     o.onsuccess = () => { const tx = o.result.transaction("stl", "readwrite"); tx.objectStore("stl").put(new ArrayBuffer(4), "oldcommit|x|[]"); tx.oncomplete = () => { o.result.close(); res(0); }; };
   }));
   expect(await keys()).toContain("oldcommit|x|[]");
-  await page.reload();
+  await reloadFresh(page);
   await page.click("#export-start");
   await expect(page.locator("#export-3mf")).toBeEnabled({ timeout: 60_000 });
   await expect(rows.nth(0).locator(".st")).toHaveText("Done (cached)");

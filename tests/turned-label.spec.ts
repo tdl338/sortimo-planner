@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
 import { readFileSync } from "node:fs";
 
 // J-05 (G-02): a half bin turned 180° to fit the 120's half column keeps its label on the edge that is set (hinge),
@@ -9,7 +10,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
   });
-  await page.reload();
+  await reloadFresh(page);
 });
 
 /** Mean y of an STL's vertices (ASCII or binary), and the middle of its y range. */

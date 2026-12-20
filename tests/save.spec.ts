@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { reloadFresh } from "./reload";
 import { readFileSync } from "node:fs";
 
 type Proj = { name: string; library: unknown[]; cases: { kind: string; placements: unknown[] }[] };
@@ -7,7 +8,7 @@ const project = (page: Page) => page.evaluate(() => (window as unknown as { sort
 test.beforeEach(async ({ page }) => {
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
 });
 
 test("autosave, save/open file, share link, new project (S-01)", async ({ page }) => {
@@ -24,7 +25,7 @@ test("autosave, save/open file, share link, new project (S-01)", async ({ page }
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
 
   // Autosave survives a reload right away (pagehide flush).
-  await page.reload();
+  await reloadFresh(page);
   await expect(page.locator("#project-name")).toHaveValue("Van left");
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
 
@@ -116,7 +117,7 @@ test("an old saved project (autosave) loads turned into the landscape 320 (A15)"
     (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
     localStorage.setItem("sortimo-planner/project", JSON.stringify(doc));
   }, OLD);
-  await page.reload();
+  await reloadFresh(page);
   await expect(page.locator("#project-name")).toHaveValue("Old van");
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
   await expect(page.locator("#board-title")).toContainText("8 × 6 cells");
@@ -127,7 +128,7 @@ test("an old saved project (autosave) loads turned into the landscape 320 (A15)"
   expect(p.cases[0]!.lidSpots).toEqual([null, "c2"]);
   // The next autosave is version 2 and loads again without turning a second time.
   await page.waitForTimeout(400);
-  await page.reload();
+  await reloadFresh(page);
   const again = (await project(page)) as unknown as PP;
   expect(again.cases[0]!.placements.map((q) => [q.x, q.y, q.rot])).toEqual(TURNED);
 });
@@ -145,7 +146,7 @@ test("an old share link and an old project file load turned (A15)", async ({ pag
   // The same project as an old file, opened into a new empty project.
   await page.evaluate(() => localStorage.clear());
   await page.goto("./#planner");
-  await page.reload();
+  await reloadFresh(page);
   await page.setInputFiles("#project-file", { name: "old.sortimo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(OLD)) });
   await expect(page.locator("#project-name")).toHaveValue("Old van");
   p = (await project(page)) as unknown as PP;

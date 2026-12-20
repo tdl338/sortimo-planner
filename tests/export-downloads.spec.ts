@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
 import { readFileSync } from "node:fs";
 
 // T87: every row's Download works, 12+ in a row on one page (Chromium cut off the 11th in T85).
@@ -8,7 +9,7 @@ test.beforeEach(async ({ page }) => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
   });
-  await page.reload();
+  await reloadFresh(page);
 });
 
 test("13 row Downloads in a row each hand over their STL (T87)", async ({ page }) => {

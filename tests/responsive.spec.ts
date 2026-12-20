@@ -4,6 +4,7 @@
 // (npx playwright show-report). Layout is the same in every engine, so this
 // runs once, on Chromium.
 import { test, expect, type Page } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 const SIZES = [
   { name: "phone", width: 390, height: 844 },
@@ -19,7 +20,7 @@ test.skip(({ browserName, isMobile }) => browserName !== "chromium" || !!isMobil
 async function setup(page: Page) {
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
   await page.click('[data-add-case="320"]');
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "3");

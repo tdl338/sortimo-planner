@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
 });
 
 test("library cards: thumbnail, version, size line, fits chip, search (PL-04)", async ({ page }) => {

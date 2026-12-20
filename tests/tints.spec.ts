@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
 
 type Lib = { library: { name: string; tint?: string }[] };
 const lib = (page: import("@playwright/test").Page) =>
@@ -7,7 +8,7 @@ const lib = (page: import("@playwright/test").Page) =>
 test.beforeEach(async ({ page }) => {
   await page.goto("./#planner");
   await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await reloadFresh(page);
 });
 
 test("rename and tint a bin in the Selected panel; tint shows on plan, card and export row (PL-06)", async ({ page }) => {
