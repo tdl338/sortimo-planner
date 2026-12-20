@@ -7,12 +7,16 @@
   </head>
   <body>
     <header class="topbar">
-      <strong class="brand">Sortimo Planner</strong>
-      <div id="mode-switch" class="mode-switch" role="group" aria-label="Canvas"></div>
-      <nav id="tabs" role="tablist"></nav>
-      <button type="button" id="export-pill" class="export-pill" hidden aria-label="Export progress: open the Export view"><span class="pill-text"></span><progress aria-hidden="true"></progress></button>
-      <div id="projectbar" class="projectbar"></div>
-      <span id="engine" class="muted">Loading engine…</span>
+      <div class="top-row">
+        <strong class="brand">Sortimo Planner</strong>
+        <div id="mode-switch" class="mode-switch" role="group" aria-label="Canvas"></div>
+        <nav id="tabs" role="tablist"></nav>
+      </div>
+      <div class="top-row top-sub">
+        <div id="projectbar" class="projectbar"></div>
+        <button type="button" id="export-pill" class="export-pill" hidden aria-label="Export progress: open the Export view"><span class="pill-text"></span><progress aria-hidden="true"></progress></button>
+        <span id="engine" class="muted">Loading engine…</span>
+      </div>
     </header>
     <main id="view"></main>
     <footer class="site-footer muted">Not affiliated with, endorsed by or sponsored by Sortimo. Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit.</footer>

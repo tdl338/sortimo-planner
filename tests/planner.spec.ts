@@ -161,6 +161,7 @@ test("level of detail follows the drawn size: ribs + coordinates, rings only, pl
 });
 
 test("120 is drawn upright with its half strip on the left, coordinates 1/2,1,2,3 and rows A-E; lid map shows both spots", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 }); // the board is as tall as the window allows (T78): a 357 mm 120 needs about 800 px for the full drawing
   await page.click('[data-add-case="120"]');
   await expect(page.locator("#grid")).toHaveAttribute("viewBox", "0 0 205 357");
   await expect(page.locator("#grid .cd-half")).toHaveCount(1);
