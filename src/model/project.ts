@@ -18,6 +18,8 @@ export interface CaseInstance { id: string; kind: CaseKind; placements: Placemen
 export interface Project {
   schemaVersion: typeof SCHEMA_VERSION;
   name: string;
+  /** ms since epoch of the last edit; stamped by the store (ON-02). */
+  edited?: number;
   settings: { bedX: number; bedY: number };
   library: LibraryBin[];
   cases: CaseInstance[];

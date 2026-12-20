@@ -3,6 +3,7 @@
 import { store } from "../state.ts";
 import { newProject, type Project } from "../model/project.ts";
 import { decodeShare, encodeShare, FILE_EXT, isEmpty, parseProject, SHARE_PREFIX, toFileText } from "../model/codec.ts";
+import { START_HASH } from "./onboarding.ts";
 import { safeName } from "../export/zip.ts";
 
 /** Replaces the project after asking, when there is work to lose. */
@@ -56,7 +57,7 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
   name.addEventListener("change", () => store.update((p) => { p.name = name.value.trim() || "Untitled"; }));
 
   $("project-new").onclick = () => {
-    if (replaceProject(newProject(), "a new empty project")) { remount(); say("New project."); }
+    if (replaceProject(newProject(), "a new empty project")) { store.flush(); location.hash = "#" + START_HASH; say("New project."); }
   };
 
   const file = $<HTMLInputElement>("project-file");
