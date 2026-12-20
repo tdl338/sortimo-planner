@@ -23,6 +23,21 @@ let lidPick: number | null = null; // PL-09: the empty lid spot whose 120 picker
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 
+/** PL-03 preset sizes, in cells (design X-3). */
+const SIZES: readonly [number, number][] = [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2], [3, 3], [4, 3], [1.5, 3], [1.5, 5]];
+const setNote = (t: string) => { const e = document.getElementById("place-note"); if (e) e.textContent = t; };
+
+function paletteHtml(bed: { bedX: number; bedY: number }): string {
+  const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;
+  return SIZES.map(([x, y]) => {
+    const mx = x * CELL_MM, my = y * CELL_MM;
+    const fits = (mx <= bed.bedX && my <= bed.bedY) || (my <= bed.bedX && mx <= bed.bedY);
+    return `<li><button type="button" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
+      `<span class="sz">${x} × ${y}</span><span class="chip h">${h}</span></button>` +
+      (fits ? "" : `<small class="bed-flag">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`) + `</li>`;
+  }).join("");
+}
+
 export function mountPlanner(host: HTMLElement) {
   // Own root: the tab host is reused, so listeners must not pile up on it.
   const el = host.appendChild(document.createElement("div"));
@@ -48,11 +63,14 @@ export function mountPlanner(host: HTMLElement) {
         <input id="lib-search" type="search" placeholder="Search bins" aria-label="Search bins">
         <ul id="lib-list" class="lib-cards"></ul>
         <button class="ghost" id="lib-new">New bin in Workshop</button>
+        <h3>Sizes</h3>
+        <ul id="size-palette" class="size-palette" aria-label="Preset sizes: click to make and place a bin"></ul>
         <form id="quick-add" class="quick-add">
           <label>X<input name="x" type="number" min="0.5" max="8" step="0.5" value="1"></label>
           <label>Y<input name="y" type="number" min="0.5" max="8" step="0.5" value="1"></label>
           <button class="ghost" type="submit">New bin</button>
         </form>
+        <p id="place-note" class="place-note" role="status"></p>
         <div id="sel"></div>
         <h3>Checks</h3>
         <ul class="issues" id="layout-issues"></ul>
@@ -95,6 +113,7 @@ export function mountPlanner(host: HTMLElement) {
           : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
     } else lid.innerHTML = "";
 
+    $("size-palette").innerHTML = paletteHtml(p.settings);
     $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 });
     $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders
 
@@ -227,10 +246,11 @@ export function mountPlanner(host: HTMLElement) {
       const r = pl && rectOf(p.library, pl);
       const spot = r && findFreeSpot(p.library, c, r.w, r.h);
       if (pl && spot) { c.placements.push({ ...pl, ...spot }); selected = c.placements.length - 1; }
-      else alert("No free spot for a copy in this case.");
+      else setNote("No free spot for a copy in this case.");
     });
   }
   function place(binId: string) {
+    setNote("");
     withCase((c, p) => {
       const b = p.library.find((x) => x.id === binId)!;
       const v = b.versions[b.versions.length - 1]!;
@@ -239,7 +259,7 @@ export function mountPlanner(host: HTMLElement) {
         const spot = findFreeSpot(p.library, c, f.w, f.h);
         if (spot) { c.placements.push({ binId, version: v.n, rot, ...spot }); selected = c.placements.length - 1; return; }
       }
-      alert(`${b.name} does not fit in the free space of this case.`);
+      setNote(`${b.name} does not fit in the free space of this case.`);
     });
   }
 
@@ -283,14 +303,26 @@ export function mountPlanner(host: HTMLElement) {
     ev.preventDefault();
     const f = new FormData(ev.target as HTMLFormElement);
     const x = snapHalf(Number(f.get("x"))), y = snapHalf(Number(f.get("y")));
-    if (!(x >= 0.5 && x <= 8 && y >= 0.5 && y <= 8)) return alert("Footprint must be 0.5 to 8 cells.");
+    if (!(x >= 0.5 && x <= 8 && y >= 0.5 && y <= 8)) return setNote("Footprint must be 0.5 to 8 cells.");
+    newSizeBin(x, y);
+  });
+
+  // PL-03 size palette: a click makes a bin of that size and places it (drag comes with PL-05).
+  $("size-palette").addEventListener("click", (ev) => {
+    const b = (ev.target as Element).closest<HTMLElement>("[data-size]");
+    if (!b) return;
+    const [x, y] = b.dataset.size!.split("x").map(Number);
+    newSizeBin(x!, y!);
+  });
+
+  function newSizeBin(x: number, y: number) {
     const id = newId("bin");
     store.update((p) => {
       const same = p.library.filter((b) => b.name.startsWith(`${x}x${y}`)).length;
       p.library.push({ id, name: `${x}x${y}${same ? ` (${same + 1})` : ""}`, versions: [{ n: 1, spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, createdAt: new Date().toISOString() }] });
     });
     if (current(store.project)) place(id);
-  });
+  }
 
   // --- drag on the grid ------------------------------------------------------
   let drag: { i: number; dx: number; dy: number; moved: boolean } | null = null;

@@ -206,3 +206,19 @@ test("PL-09 lid map: click an empty spot to pick a 120, click a filled spot to c
   await expect(page.locator("#lid .cd-spot.filled")).toHaveCount(0);
   await expect(page.locator(".lid-pick")).toHaveCount(0);
 });
+
+test("PL-03 size palette: a preset makes and places a bin, big sizes are flagged inline, no alert()", async ({ page }) => {
+  const dialogs: string[] = [];
+  page.on("dialog", (d) => { dialogs.push(d.message()); void d.dismiss(); });
+  await page.click('[data-add-case="320"]');
+  await expect(page.locator("#size-palette [data-size]")).toHaveCount(10);
+  await expect(page.locator('#size-palette [data-size="2x2"]')).toContainText("H63");
+  await expect(page.locator("#size-palette .bed-flag")).toHaveText(["1.5 × 5 is 78 × 260 mm: bigger than your print bed"]);
+  await page.click('#size-palette [data-size="2x2"]');
+  await expect(page.locator("#grid g.bin")).toHaveCount(1);
+  await expect(page.locator("#lib-list")).toContainText("2x2");
+  // Fill the case, then one more 4 x 3 has no room: an inline note, not an alert.
+  for (let i = 0; i < 4; i++) await page.click('#size-palette [data-size="4x3"]');
+  await expect(page.locator("#place-note")).toContainText("does not fit in the free space of this case");
+  expect(dialogs).toEqual([]);
+});
