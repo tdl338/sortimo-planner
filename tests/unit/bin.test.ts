@@ -129,6 +129,12 @@ test("label text may face auto, the label edge or the side across", () => {
   assert.deepEqual(blocks({ ...DEFAULT_BIN, labelEdge: "left", labelTextFacing: "right" }), []);
 });
 
+test("edges read as the person sees them: hinge (back), handle (front) in check messages", () => {
+  const msg = checkBin({ ...DEFAULT_BIN, labelEdge: "left", labelTextFacing: "back" })[0]!.message;
+  assert.equal(msg, "Label text can't face the hinge side on a left label: choose auto, left or right.");
+  assert.doesNotMatch(msg, /\bback\b|\bfront\b/);
+});
+
 // Expected results below were read from the generator itself (desktop OpenSCAD, dl_debug and WARNING lines).
 const dl = (o: object) => checkDividerLabels({ ...DEFAULT_BIN, ...o });
 const three = { footprintX: 3, footprintY: 2, zonesX: "1,2,1", zonesY: "1,1" };
