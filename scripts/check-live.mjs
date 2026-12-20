@@ -63,6 +63,16 @@ const [zdl] = await Promise.all([
 const zbytes = await (await import("node:fs/promises")).readFile(await zdl.path());
 console.log("export:", zdl.suggestedFilename(), zbytes.length, "bytes;", await p.textContent("#export-note"));
 if (zbytes.subarray(0, 2).toString() !== "PK" || !(await p.textContent("#export-note"))?.includes("1 bin")) throw new Error("export check failed");
+// Share link: opens the same project in a fresh browser context (S-01).
+await p.click("#project-share");
+await p.waitForSelector("#project-msg[data-link]");
+const link = await p.getAttribute("#project-msg", "data-link");
+const p2 = await b.newPage();
+await p2.goto(link);
+await p2.waitForSelector("#grid g.bin", { timeout: 30000 });
+const sharedBins = await p2.locator("#grid g.bin").count();
+console.log("share:", link.length, "chars; opened with", sharedBins, "bins at", new URL(p2.url()).hash);
+if (sharedBins !== 2) throw new Error("share link check failed");
 await b.close();
 if (bad) throw new Error(`${bad} About links failed`);
 console.log("live check ok");

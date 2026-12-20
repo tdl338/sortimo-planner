@@ -1,5 +1,5 @@
 // One in-memory project shared by all tabs, autosaved to localStorage so a
-// reload keeps the work. Files and share links are T18 (S-01).
+// reload keeps the work. Files and share links: model/codec.ts, ui/projectbar.ts (S-01).
 import { migrate, newProject, type Project } from "./model/project.ts";
 
 const KEY = "sortimo-planner/project";
@@ -27,7 +27,16 @@ class Store {
     fn(this.project);
     for (const l of this.listeners) l(this.project);
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => localStorage.setItem(KEY, JSON.stringify(this.project)), 300);
+    this.saveTimer = window.setTimeout(() => this.flush(), 300);
+  }
+  /** Writes the autosave now (also on pagehide, so a quick close keeps the last edit). */
+  flush() {
+    clearTimeout(this.saveTimer);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.project));
+    } catch (e) {
+      console.warn("Autosave failed (storage full or blocked); use Save file.", e);
+    }
   }
   replace(p: Project) {
     this.project = p;
@@ -40,3 +49,4 @@ class Store {
 }
 
 export const store = new Store();
+addEventListener("pagehide", () => store.flush());

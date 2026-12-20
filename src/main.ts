@@ -5,6 +5,8 @@ import { mountPlanner } from "./ui/planner.ts";
 import { store } from "./state.ts";
 import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
+import { mountProjectBar, openShared } from "./ui/projectbar.ts";
+import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, toDefines } from "./model/bin.ts";
 
 const client = new RenderClient();
@@ -25,6 +27,7 @@ const view = document.getElementById("view")!;
 
 function show(id: string) {
   const tab = TABS.find((t) => t.id === id) ?? TABS[1];
+  current = tab.id;
   for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab.id));
   view.replaceChildren();
   tab.mount(view);
@@ -38,8 +41,23 @@ for (const t of TABS) {
   b.onclick = () => show(t.id);
   tabs.append(b);
 }
-show(location.hash.slice(1) || "workshop");
-addEventListener("hashchange", () => show(location.hash.slice(1)));
+let current = "workshop";
+const remount = () => show(current);
+mountProjectBar(document.getElementById("projectbar")!, remount);
+
+/** #p=<code> opens a shared project (S-01), then drops the code from the URL. */
+async function route() {
+  const hash = location.hash.slice(1);
+  if (hash.startsWith(SHARE_PREFIX)) {
+    const opened = await openShared(hash.slice(SHARE_PREFIX.length));
+    history.replaceState(null, "", location.pathname + location.search + "#planner");
+    show(opened ? "planner" : current);
+    return;
+  }
+  show(hash || "workshop");
+}
+void route();
+addEventListener("hashchange", () => void route());
 
 const engine = document.getElementById("engine")!;
 const poll = setInterval(() => {

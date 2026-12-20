@@ -2,7 +2,7 @@
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
 * { box-sizing: border-box; }
 body { margin: 0; }
-.topbar { display:flex; gap:24px; align-items:center; padding:10px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+.topbar { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; padding:10px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
 .brand { font-size:15px; }
 #tabs { display:flex; gap:4px; }
 #tabs button { border:0; background:none; padding:6px 12px; border-radius:6px; cursor:pointer; color:var(--muted); font:inherit; }
@@ -80,3 +80,7 @@ dialog .row { display:flex; gap:8px; margin-top:12px; }
 .export-format { border:1px solid var(--line); border-radius:6px; padding:8px 14px; display:flex; flex-direction:column; gap:4px; font-size:14px; }
 .export-format .sub { margin-left:22px; font-size:13px; }
 #export-progress { width:160px; }
+.projectbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.projectbar #project-name { width:160px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+.projectbar button.ghost { padding:5px 10px; font-size:13px; }
+#project-msg { font-size:12px; max-width:260px; }
