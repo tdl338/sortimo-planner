@@ -1,0 +1,96 @@
+// Divider-label picker (WS-07): the plan of a bin's compartments and the edits to the
+// "col,row,face; ..." code. What fits is never decided here: every answer comes from
+// checkDividerLabels() in bin.ts, which mirrors the generator.
+import { BIN_FLOOR_MM, checkDividerLabels, dividerCenters, geometry, withDefaults, type BinSpec, type DividerLabelResult } from "./bin.ts";
+
+export type Face = "left" | "right" | "front" | "back";
+export const FACES: readonly Face[] = ["left", "right", "front", "back"];
+export const WALL_MM = 1.5; // divider thickness, as in the generator
+
+export interface Cell { i: number; j: number; x0: number; x1: number; y0: number; y1: number }
+export interface Plan {
+  nx: number; ny: number;
+  /** Cavity size in mm (x across, y front to back). */
+  w: number; h: number;
+  /** Compartments, column i from the left, row j from the FRONT (the handle side); y grows toward the back. */
+  cells: Cell[];
+  /** Divider bars, centred at the origin like the cells. */
+  dividers: { x0: number; x1: number; y0: number; y1: number }[];
+}
+
+/** Top view of the compartments, in mm, from zonesX / zonesY (the same weights the generator uses). */
+export function planOf(spec: BinSpec): Plan {
+  const s = withDefaults(spec);
+  const [w, h] = geometry(s).cavityAt(BIN_FLOOR_MM);
+  const dx = dividerCenters(s.zonesX, w), dy = dividerCenters(s.zonesY, h);
+  const nx = dx.length + 1, ny = dy.length + 1;
+  const edge = (d: number[], k: number, size: number, hi: boolean) => (hi ? (k === d.length ? size / 2 : d[k]! - WALL_MM / 2) : k === 0 ? -size / 2 : d[k - 1]! + WALL_MM / 2);
+  const cells: Cell[] = [];
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++)
+      cells.push({ i, j, x0: edge(dx, i, w, false), x1: edge(dx, i, w, true), y0: edge(dy, j, h, false), y1: edge(dy, j, h, true) });
+  const dividers = [
+    ...dx.map((d) => ({ x0: d - WALL_MM / 2, x1: d + WALL_MM / 2, y0: -h / 2, y1: h / 2 })),
+    ...dy.map((d) => ({ x0: -w / 2, x1: w / 2, y0: d - WALL_MM / 2, y1: d + WALL_MM / 2 })),
+  ];
+  return { nx, ny, w, h, cells, dividers };
+}
+
+/** The faces of compartment [i, j] that are a divider. Outer walls are never listed (not targets). */
+export function innerFaces(plan: Pick<Plan, "nx" | "ny">, i: number, j: number): Face[] {
+  return FACES.filter((f) => (f === "left" ? i > 0 : f === "right" ? i < plan.nx - 1 : f === "front" ? j > 0 : j < plan.ny - 1));
+}
+
+export const faceKey = (i: number, j: number, f: string) => `${i},${j},${f}`;
+
+// The generator reads the text as entries separated by ";" and keeps an entry when it has three
+// comma parts or any text (_parse_divider_labels). checkDividerLabels returns one result per kept entry, in order.
+const kept = (text: string) => text.split(";").filter((t) => t.split(",").length === 3 || t.trim().length > 0);
+/** Normal form of a well-formed token ("0, 1 ,right" -> "0,1,right"); the trimmed text otherwise. */
+const tokenKey = (t: string) => {
+  const p = t.split(",").map((x) => x.trim());
+  return p.length === 3 && /^[+-]?\d+$/.test(p[0]!) && /^[+-]?\d+$/.test(p[1]!) ? faceKey(Number(p[0]), Number(p[1]), p[2]) : t.trim();
+};
+const join = (tokens: string[]) => tokens.map((t) => t.trim()).filter(Boolean).join("; ");
+
+/** Add the face, or remove it when it is there. Entries the picker doesn't draw stay as typed. */
+export function toggleFace(text: string, i: number, j: number, f: Face): string {
+  const k = faceKey(i, j, f), tokens = kept(text);
+  const rest = tokens.filter((t) => tokenKey(t) !== k);
+  return join(rest.length < tokens.length ? rest : [...tokens, k]);
+}
+
+/** Drop the n-th entry (the one checkDividerLabels reports as result n). */
+export function removeEntry(text: string, n: number): string {
+  return join(kept(text).filter((_, k) => k !== n));
+}
+
+export interface FaceStatus {
+  placed: boolean;
+  /** A holder fits (or is placed and fine). */
+  ok: boolean;
+  reason: string;
+  cardLength?: number;
+}
+
+/**
+ * Per inner face: is a holder there, and does a card fit? For an empty face this asks the
+ * real check with the face added, so the corner rule (a front/back holder takes room from a
+ * left/right one) shows as it would in the generator.
+ */
+export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">): { results: DividerLabelResult[]; faces: Map<string, FaceStatus> } {
+  const s = withDefaults(spec);
+  const results = checkDividerLabels(s);
+  const placed = new Map<string, DividerLabelResult>();
+  for (const r of results) if (!placed.has(r.entry)) placed.set(r.entry, r);
+  const faces = new Map<string, FaceStatus>();
+  for (let j = 0; j < plan.ny; j++)
+    for (let i = 0; i < plan.nx; i++)
+      for (const f of innerFaces(plan, i, j)) {
+        const k = faceKey(i, j, f), p = placed.get(k);
+        if (p) { faces.set(k, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength }); continue; }
+        const probe = checkDividerLabels({ ...s, dividerLabels: join([...kept(s.dividerLabels), k]) }).find((r) => r.entry === k);
+        faces.set(k, { placed: false, ok: !!probe?.ok, reason: probe?.reason ?? "", cardLength: probe?.cardLength });
+      }
+  return { results, faces };
+}

@@ -10,6 +10,7 @@ import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacement
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview } from "./bin-preview.ts";
+import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 
 let viewer: StlViewer | null = null;
 let preview: BinPreview | null = null;
@@ -87,8 +88,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
         <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
         <label>Divider height <output id="divh-out">${spec.dividerHeight}%</output><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
-        <label class="wide">Divider labels<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
-          <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front; face is the divider side (left, right, front, back).</small></label>
+        <div class="wide" id="label-picker" data-testid="label-picker"></div>
+        <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
+          <label>Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
+            <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker above fills this in, and typing here updates the picker.</small></label>
+        </details>
       </fieldset>
       <fieldset class="grp"><legend>Label</legend>
         <label class="check wide"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
@@ -155,6 +159,15 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
   const progress = $<HTMLProgressElement>("progress");
 
+  // Divider-label picker (WS-07). Picker -> code goes through the field and read(); read() never writes the field.
+  const labelsIn = form.elements.namedItem("dividerLabels") as HTMLInputElement;
+  const cardTextIn = el.querySelector<HTMLInputElement>('#card-form input[name="cardText"]')!;
+  const picker: LabelPicker = mountLabelPicker($("label-picker"), {
+    getText: () => labelsIn.value,
+    setText: (t) => { labelsIn.value = t; read(); },
+    getCardText: () => cardTextIn.value,
+  });
+
   const read = () => {
     const f = new FormData(form);
     // Read from the element: FormData skips disabled fields (scoop radius, lip height).
@@ -197,6 +210,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     libState();
     placeBar();
     preview?.update(spec);
+    picker.update(spec);
   };
 
   // --- place / export bar (WS-06) ------------------------------------------------
@@ -364,6 +378,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const cardForm = $<HTMLFormElement>("card-form"), cardBtn = $<HTMLButtonElement>("render-card");
   const cardDl = $<HTMLAnchorElement>("card-download"), cardStatus = $("card-status");
   cardForm.onsubmit = (ev) => ev.preventDefault();
+  cardTextIn.addEventListener("input", () => picker.update(spec)); // the holder list names the card text
   cardBtn.onclick = async () => {
     read();
     const f = new FormData(cardForm);
