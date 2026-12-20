@@ -3,7 +3,7 @@
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, inside, overlaps, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
@@ -32,7 +32,7 @@ function paletteHtml(bed: { bedX: number; bedY: number }): string {
   return SIZES.map(([x, y]) => {
     const mx = x * CELL_MM, my = y * CELL_MM;
     const fits = (mx <= bed.bedX && my <= bed.bedY) || (my <= bed.bedX && mx <= bed.bedY);
-    return `<li><button type="button" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
+    return `<li><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
       `<span class="sz">${x} × ${y}</span><span class="chip h">${h}</span></button>` +
       (fits ? "" : `<small class="bed-flag">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`) + `</li>`;
   }).join("");
@@ -315,14 +315,82 @@ export function mountPlanner(host: HTMLElement) {
     newSizeBin(x!, y!);
   });
 
-  function newSizeBin(x: number, y: number) {
+  function newSizeBin(x: number, y: number, andPlace = true): string {
     const id = newId("bin");
     store.update((p) => {
       const same = p.library.filter((b) => b.name.startsWith(`${x}x${y}`)).length;
       p.library.push({ id, name: `${x}x${y}${same ? ` (${same + 1})` : ""}`, versions: [{ n: 1, spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, createdAt: new Date().toISOString() }] });
     });
-    if (current(store.project)) place(id);
+    if (andPlace && current(store.project)) place(id);
+    return id;
   }
+
+  // --- PL-05: drag a size or a library card onto the case ----------------------
+  let dropSrc: { size?: [number, number]; bin?: string } | null = null;
+  let dropAt: { x: number; y: number; valid: boolean } | null = null;
+  host.addEventListener("dragstart", (ev) => {
+    const t = ev.target as HTMLElement;
+    const size = t.closest<HTMLElement>("[data-size]"), card = t.closest<HTMLElement>("li.lib-card[data-bin]");
+    if (!size && !card) return;
+    dropSrc = size ? { size: size.dataset.size!.split("x").map(Number) as [number, number] } : { bin: card!.dataset.bin! };
+    ev.dataTransfer?.setData("text/plain", size ? `size:${size.dataset.size}` : `bin:${card!.dataset.bin}`);
+    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "copy";
+  });
+  host.addEventListener("dragend", () => { dropSrc = null; clearDrop(); });
+  const dropSpec = () => {
+    if (!dropSrc) return null;
+    if (dropSrc.size) return { footprintX: dropSrc.size[0], footprintY: dropSrc.size[1] };
+    const b = store.project.library.find((x) => x.id === dropSrc!.bin);
+    return b ? b.versions[b.versions.length - 1]!.spec : null;
+  };
+  function clearDrop() { dropAt = null; svg.querySelector("#drop-ghost")?.remove(); }
+  /** The spot under the pointer, or the nearest free one within 1.5 cells; blocked (red) otherwise. */
+  function dropSpot(ev: DragEvent, w: number, h: number) {
+    const p = store.project, inst = current(p)!, c = CASES[inst.kind], at = toCells(ev as unknown as PointerEvent);
+    const hx = snapHalf(at.x - w / 2), hy = snapHalf(at.y - h / 2);
+    const taken = inst.placements.map((pl) => rectOf(p.library, pl)).filter((r): r is NonNullable<typeof r> => !!r);
+    const ok = (x: number, y: number) => { const r = { x, y, w, h }; return inside(r, inst.kind) && !taken.some((t) => overlaps(r, t)); };
+    if (ok(hx, hy)) return { x: hx, y: hy, valid: true };
+    let best: { x: number; y: number; d: number } | null = null;
+    for (let y = 0; y + h <= c.cellsY + 1e-6; y += 0.5)
+      for (let x = 0; x + w <= c.cellsX + 1e-6; x += 0.5) {
+        const d = Math.hypot(x - hx, y - hy);
+        if (d <= 1.5 && (!best || d < best.d) && ok(x, y)) best = { x, y, d };
+      }
+    if (best) return { x: best.x, y: best.y, valid: true };
+    return { x: Math.min(Math.max(hx, 0), c.cellsX - w), y: Math.min(Math.max(hy, 0), c.cellsY - h), valid: false };
+  }
+  svg.addEventListener("dragover", (ev) => {
+    const spec = dropSpec(), inst = current(store.project);
+    if (!spec || !inst) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+    const f = footprint(spec, 0), sp = dropSpot(ev, f.w, f.h);
+    if (dropAt && dropAt.x === sp.x && dropAt.y === sp.y && dropAt.valid === sp.valid) return;
+    dropAt = sp;
+    const c = CASES[inst.kind], S = CELL_MM, rect = { x: sp.x * S, y: (c.cellsY - sp.y - f.h) * S, w: f.w * S, h: f.h * S };
+    const o = outlineOf(rect), ppm = drawnPpm;
+    const label = sp.valid ? "Fits · drop here" : "No room here";
+    const tag = `<text x="${o.x + o.w / 2}" y="${o.y + o.h / 2}" font-size="${12 / ppm}" font-weight="600" fill="${sp.valid ? "#15803D" : "#B91C1C"}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+    svg.querySelector("#drop-ghost")?.remove();
+    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}">${ghostSvg(spec, rect, 0, sp.valid, ppm)}${tag}</g>`);
+  });
+  svg.addEventListener("dragleave", (ev) => { if (!svg.contains(ev.relatedTarget as Node)) clearDrop(); });
+  svg.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    const src = dropSrc, at = dropAt;
+    dropSrc = null; clearDrop();
+    if (!src || !at) return;
+    if (!at.valid) return setNote("No room there: drop on a green spot.");
+    setNote("");
+    const binId = src.bin ?? newSizeBin(src.size![0], src.size![1], false);
+    withCase((c, p) => {
+      const b = p.library.find((x) => x.id === binId);
+      if (!b) return;
+      c.placements.push({ binId, version: b.versions[b.versions.length - 1]!.n, rot: 0, x: at.x, y: at.y });
+      selected = c.placements.length - 1;
+    });
+  });
 
   // --- drag on the grid ------------------------------------------------------
   let drag: { i: number; dx: number; dy: number; moved: boolean } | null = null;

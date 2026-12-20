@@ -1,5 +1,7 @@
-// GU-01: the Guided shell, GU-02: step 1 Cases. Run with PW_PORT=4195 after npm run -s build.
-import { expect, test } from "@playwright/test";
+// GU-01: the Guided shell, GU-02: step 1 Cases, GU-06: step 4 Export. Run with PW_PORT=4196 after npm run -s build.
+import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const seed = (page: import("@playwright/test").Page) => page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
   p.name = "Garage kit";
@@ -166,4 +168,264 @@ test("a 120 chosen for a lid survives a reload", async ({ page }) => {
   await page.goto("#guided");
   await page.reload();
   await expect(page.locator("#guided fieldset.where").getByLabel("Left spot on 320 #1")).toBeChecked();
+});
+
+// ---- GU-06: step 4, Export. The renders are stood in for by a fake client.render (one job per call,
+// finished by the test), so order, pause, cancel and retry are checked without waiting for OpenSCAD.
+// One test at the end renders for real.
+
+/** Garage kit: a 330 holding Big (2 x 2) once and a 320 holding Small (1 x 1) twice and Wide (1 x 2). */
+const seedBins = (page: Page) => page.evaluate(() => {
+  const s = (window as any).sortimo;
+  s.store.update((p: any) => {
+    p.name = "Garage kit";
+    const spec = (x: number, y: number) => ({ ...s.DEFAULT_BIN, footprintX: x, footprintY: y });
+    p.library = [
+      { id: "b1", name: "Big", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec(2, 2) }] },
+      { id: "b2", name: "Small", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec(1, 1) }] },
+      { id: "b3", name: "Wide", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: spec(1, 2) }] },
+    ];
+    p.cases = [
+      { id: "c1", kind: "330", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }] },
+      { id: "c2", kind: "320", placements: [
+        { binId: "b2", version: 1, x: 0, y: 0, rot: 0 }, { binId: "b2", version: 1, x: 1, y: 0, rot: 0 }, { binId: "b3", version: 1, x: 3, y: 0, rot: 0 },
+      ] },
+    ];
+  });
+});
+
+/** Replaces client.render with jobs the test finishes by hand; window.__jobs lists them in the order they start. */
+const fakeRenders = (page: Page) => page.evaluate(() => {
+  const w = window as any, c = w.sortimo.client;
+  w.__jobs = [];
+  let n = 1000;
+  w.__stl = () => { const b = new ArrayBuffer(134); const v = new DataView(b); v.setUint32(80, 1, true); [0, 0, 1, 0, 0, 0, 10, 0, 0, 0, 10, 0].forEach((x, i) => v.setFloat32(84 + 4 * i, x, true)); return b; };
+  c.render = (_entry: string, defines: string[]) => {
+    const job: any = { id: n++, defines, status: "rendering" }; // an idle client starts the job inside render()
+    job.result = new Promise((r) => (job.finish = r));
+    w.__jobs.push(job);
+    c.listeners.forEach((fn: any) => fn(job.id, "rendering"));
+    return job;
+  };
+  const cancel = c.cancel.bind(c);
+  c.cancel = (id: number) => {
+    const j = w.__jobs.find((x: any) => x.id === id);
+    if (j) j.finish({ ok: false, ms: 0, setupMs: 0, exitCode: "cancelled", logs: [] }); else cancel(id);
+  };
+});
+const finishJob = (page: Page, i: number, ok = true) => page.evaluate(([i, ok]) => {
+  const w = window as any;
+  w.__jobs[i as number].finish(ok ? { ok: true, stl: w.__stl(), ms: 1200, setupMs: 0, exitCode: 0, logs: [] } : { ok: false, ms: 0, setupMs: 0, exitCode: "boom", logs: [] });
+}, [i, ok] as const);
+const jobCount = (page: Page) => page.evaluate(() => (window as any).__jobs.length);
+const startedFootprints = (page: Page) => page.evaluate(() => (window as any).__jobs.map((j: any) => j.defines.filter((d: string) => /^footprint_[xy]=/.test(d)).join(",")));
+
+async function openExport(page: Page) {
+  await page.goto("#guided/export");
+  await page.evaluate(async () => {
+    await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
+  });
+  await seedBins(page);
+  await fakeRenders(page);
+}
+const row = (page: Page, name: string) => page.locator(`#guided .qrows li:has(.nm:text-is("${name}"))`);
+
+test("step 4 lists the bins by case, with the Files panel beside the queue", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  await expect(g.locator('.stepper button[aria-current="step"]')).toHaveText("4 Export");
+  const cases = g.locator(".qcase");
+  await expect(cases).toHaveCount(2);
+  await expect(cases.nth(0).locator("h3")).toContainText("330 #1");
+  await expect(cases.nth(0).locator(".qrows li")).toHaveText([/Big v1\s+2 x 2/]);
+  await expect(cases.nth(1).locator("h3")).toContainText("320 #1");
+  await expect(cases.nth(1).locator(".qrows li .nm")).toHaveText(["Small v1 × 2", "Wide v1"]);
+  await expect(g.locator("#gx-start")).toHaveText("Render 3 bins");
+  await expect(g.locator("#gx-pause")).toBeDisabled();
+  await expect(g.locator("#gx-cancel")).toBeDisabled();
+  await expect(g.locator('[data-order="case"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(g.locator("#gx-count")).toHaveText("0 of 3 done");
+  const files = g.locator("aside.files");
+  await expect(files.locator("#gx-zip")).toBeDisabled();
+  await expect(files.locator("#gx-zip-note")).toHaveText("0 ready");
+  await expect(files.locator("#gx-3mf")).toBeDisabled();
+  await expect(files.locator("#gx-3mf-note")).toHaveText("unlocks when all are done · 0 of 3");
+  await expect(files.locator("#gx-bed")).toHaveText(/Print bed 256 × 256 · Edit/);
+  await expect(files.locator("#gx-magnets")).toHaveText("Magnet holes: on");
+  await expect(files.locator("#gx-cards")).toContainText("Label cards: none needed.");
+  await expect(g.locator("#gx-done")).toHaveText("Done: open the canvas");
+});
+
+test("with no bins placed the step says so and offers nothing to render", async ({ page }) => {
+  await page.goto("#guided/export");
+  await expect(page.locator("#gx-empty")).toContainText("No bins are placed yet");
+  await expect(page.locator("#gx-actions button")).toHaveCount(0);
+  await expect(page.locator("#gx-zip")).toBeDisabled();
+});
+
+test("the queue runs by case, the zip is there mid-run, Pause holds the next bin, the 3MF unlocks at the end", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  await g.locator("#gx-start").click();
+  await expect.poll(() => jobCount(page)).toBe(1);
+  expect((await startedFootprints(page))[0]).toContain("footprint_x=2"); // the 330 first
+  await expect(row(page, "Big v1")).toHaveAttribute("data-status", "rendering");
+  await expect(row(page, "Small v1 × 2")).toHaveAttribute("data-status", "queued");
+  await expect(row(page, "Small v1 × 2").locator(".st")).toHaveText("Waiting");
+  await expect(g.locator("#gx-pause")).toBeEnabled();
+  await expect(g.locator("#gx-start")).toBeDisabled();
+
+  await finishJob(page, 0);
+  await expect(row(page, "Big v1").locator(".st")).toHaveText("Done in 1.2 s");
+  await expect(g.locator(".qcase").nth(0).locator("h3")).toContainText("1 of 1 done");
+  await expect(g.locator("#gx-count")).toHaveText("1 of 3 done");
+  await expect(g.locator("#gx-zip-note")).toHaveText("1 ready");
+  await expect(g.locator("#gx-3mf")).toBeDisabled();
+  await expect(g.locator("#gx-3mf-note")).toHaveText("unlocks when all are done · 1 of 3");
+
+  // The zip can be had now, with the one bin that is ready.
+  const [dl] = await Promise.all([page.waitForEvent("download"), g.locator("#gx-zip").click()]);
+  expect(dl.suggestedFilename()).toBe("Garage_kit_bins.zip");
+  const list = execFileSync("unzip", ["-Z1", (await dl.path())!]).toString().trim().split("\n");
+  expect(list).toEqual(["Big_v1.stl"]);
+  await expect(g.locator("#gx-file-msg")).toContainText("Garage_kit_bins.zip: 1 bin");
+
+  // Pause: the bin that renders now finishes, the next one waits.
+  await expect.poll(() => jobCount(page)).toBe(2);
+  await g.locator("#gx-pause").click();
+  await expect(g.locator("#gx-pause")).toHaveText("Resume");
+  await expect(g.locator("#gx-count")).toContainText("Paused");
+  await finishJob(page, 1);
+  await expect(g.locator("#gx-count")).toHaveText("Paused · 2 of 3 done");
+  await page.waitForTimeout(400);
+  expect(await jobCount(page)).toBe(2);
+  await expect(row(page, "Wide v1")).toHaveAttribute("data-status", "queued");
+  await g.locator("#gx-pause").click();
+  await expect.poll(() => jobCount(page)).toBe(3);
+  await finishJob(page, 2);
+  await expect(g.locator("#gx-count")).toHaveText("3 of 3 done");
+  await expect(g.locator("#gx-start")).toHaveText("All rendered");
+  await expect(g.locator("#gx-progress")).toHaveJSProperty("value", 3);
+  await expect(g.locator("#gx-3mf")).toBeEnabled();
+  await expect(g.locator("#gx-3mf-note")).toHaveText("ready");
+
+  const [mf] = await Promise.all([page.waitForEvent("download"), g.locator("#gx-3mf").click()]);
+  expect(mf.suggestedFilename()).toBe("Garage_kit_bins.3mf");
+  expect(execFileSync("unzip", ["-Z1", (await mf.path())!]).toString()).toContain("3D/3dmodel.model");
+
+  // The Export tab shows the same run.
+  await page.locator('#mode-switch button[data-mode="free"]').click();
+  await page.locator('button[data-tab="export"]').click();
+  await expect(page.locator('.export-table tr[data-status="done"]')).toHaveCount(3);
+});
+
+test("Small first starts with the smallest bin", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  await g.locator('[data-order="small"]').click();
+  await expect(g.locator('[data-order="small"]')).toHaveAttribute("aria-pressed", "true");
+  await g.locator("#gx-start").click();
+  await expect.poll(() => jobCount(page)).toBe(1);
+  expect((await startedFootprints(page))[0]).toContain("footprint_x=1"); // Small, not the 330's Big
+  await finishJob(page, 0);
+  await expect.poll(() => jobCount(page)).toBe(2);
+  expect((await startedFootprints(page))[1]).toMatch(/footprint_x=1.*footprint_y=2|footprint_y=2.*footprint_x=1/); // Wide (1 x 2) next
+});
+
+test("Cancel all stops the run; Retry renders a cancelled bin again", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  await g.locator("#gx-start").click();
+  await expect.poll(() => jobCount(page)).toBe(1);
+  await g.locator("#gx-cancel").click();
+  for (const n of ["Big v1", "Small v1 × 2", "Wide v1"]) await expect(row(page, n)).toHaveAttribute("data-status", "cancelled");
+  await expect(g.locator("#gx-cancel")).toBeDisabled();
+  await expect(g.locator("#gx-start")).toHaveText("Render 3 again");
+  await row(page, "Wide v1").locator("[data-retry]").click();
+  await expect.poll(() => jobCount(page)).toBe(2);
+  await expect(row(page, "Wide v1")).toHaveAttribute("data-status", "rendering");
+  await expect(row(page, "Big v1")).toHaveAttribute("data-status", "cancelled"); // only that one
+  // A second Retry while the first renders joins the same run.
+  await row(page, "Big v1").locator("[data-retry]").click();
+  await expect(row(page, "Big v1")).toHaveAttribute("data-status", "queued");
+  await finishJob(page, 1);
+  await expect(row(page, "Wide v1")).toHaveAttribute("data-status", "done");
+  await expect.poll(() => jobCount(page)).toBe(3);
+  await finishJob(page, 2);
+  await expect(row(page, "Big v1")).toHaveAttribute("data-status", "done");
+  await expect(g.locator("#gx-zip-note")).toHaveText("2 ready");
+});
+
+test("a failed bin shows Failed and Retry; the rest of the queue goes on", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  await g.locator("#gx-start").click();
+  await expect.poll(() => jobCount(page)).toBe(1);
+  await finishJob(page, 0, false);
+  await expect(row(page, "Big v1").locator(".st")).toHaveText("Failed (boom)");
+  await expect.poll(() => jobCount(page)).toBe(2); // the next one started anyway
+  await finishJob(page, 1);
+  await expect.poll(() => jobCount(page)).toBe(3);
+  await finishJob(page, 2);
+  await expect(g.locator("#gx-count")).toHaveText("2 of 3 done · some did not finish");
+  await expect(g.locator("#gx-3mf")).toBeDisabled(); // not all are done
+  await row(page, "Big v1").locator("[data-retry]").click();
+  await expect.poll(() => jobCount(page)).toBe(4);
+  await finishJob(page, 3);
+  await expect(row(page, "Big v1")).toHaveAttribute("data-status", "done");
+  await expect(g.locator("#gx-3mf")).toBeEnabled();
+});
+
+test("the print bed edits in place from the Files panel", async ({ page }) => {
+  await openExport(page);
+  const g = page.locator("#guided");
+  await g.locator("#gx-bed-edit").click();
+  await g.locator('[data-bed="x"]').fill("300");
+  await g.locator('[data-bed="x"]').press("Enter");
+  await expect(g.locator('[data-bed="x"]')).toHaveValue("300");
+  expect(await page.evaluate(() => (window as any).sortimo.store.project.settings.bedX)).toBe(300);
+  await g.locator("#gx-bed-ok").click();
+  await expect(g.locator("#gx-bed")).toHaveText(/Print bed 300 × 256 · Edit/);
+});
+
+test("the Files panel reports magnets and the label cards the bins need", async ({ page }) => {
+  await openExport(page);
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
+    p.library[1].versions[0].spec.magnets = false;
+    Object.assign(p.library[2].versions[0].spec, { labelStyle: "slot", labelText: "M4" });
+  }));
+  await expect(page.locator("#gx-magnets")).toHaveText("Magnet holes: on for 2 of 3 bins");
+  await expect(page.locator("#gx-cards")).toContainText("Label cards: 1 for card slots, 0 for divider holders");
+});
+
+test("Done: open the canvas leaves for the Free canvas with the same project", async ({ page }) => {
+  await openExport(page);
+  await page.locator("#gx-done").click();
+  await expect(page).toHaveURL(/#planner$/);
+  await expect(page.locator("#guided")).toHaveCount(0);
+  await expect(page.locator('#mode-switch button[data-mode="free"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#project-name")).toHaveValue("Garage kit");
+});
+
+test("the step renders a bin for real and the zip holds a valid STL", async ({ page }) => {
+  await page.goto("#guided/export");
+  await page.evaluate(async () => {
+    await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
+  });
+  await page.evaluate(() => {
+    const s = (window as any).sortimo;
+    s.store.update((p: any) => {
+      p.name = "Real";
+      p.library = [{ id: "b1", name: "One", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: { ...s.DEFAULT_BIN } }] }];
+      p.cases = [{ id: "c1", kind: "320", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }] }];
+    });
+  });
+  await page.locator("#gx-start").click();
+  await expect(row(page, "One v1")).toHaveAttribute("data-status", "done", { timeout: 180_000 });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#gx-zip").click()]);
+  expect(dl.suggestedFilename()).toBe("Real_bins.zip");
+  const path = (await dl.path())!;
+  expect(readFileSync(path).subarray(0, 2).toString()).toBe("PK");
+  expect(execFileSync("unzip", ["-Z1", path]).toString().trim()).toBe("One_v1.stl");
+  expect(execFileSync("unzip", ["-t", path]).toString()).toContain("No errors detected");
 });

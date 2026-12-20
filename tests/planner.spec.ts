@@ -222,3 +222,18 @@ test("PL-03 size palette: a preset makes and places a bin, big sizes are flagged
   await expect(page.locator("#place-note")).toContainText("does not fit in the free space of this case");
   expect(dialogs).toEqual([]);
 });
+
+test("PL-05 drag a size or a library card onto the case places it where dropped", async ({ page }) => {
+  await page.click('[data-add-case="320"]');
+  const grid = page.locator("#grid");
+  const box = (await grid.boundingBox())!;
+  // Drop a 2 x 2 near the middle.
+  await page.locator('#size-palette [data-size="2x2"]').dragTo(grid, { targetPosition: { x: box.width / 2, y: box.height / 2 } });
+  await expect(page.locator("#grid g.bin")).toHaveCount(1);
+  const pl = await page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0]);
+  expect(pl.x).toBeGreaterThan(1);
+  // Drag that library card in too: a second copy lands on a free spot.
+  await page.locator("#lib-list li.lib-card").first().dragTo(grid, { targetPosition: { x: 40, y: 40 } });
+  await expect(page.locator("#grid g.bin")).toHaveCount(2);
+  await expect(page.locator("#drop-ghost")).toHaveCount(0);
+});
