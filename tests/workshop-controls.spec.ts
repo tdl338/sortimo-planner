@@ -85,3 +85,21 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   await expect(page.locator("#download")).toBeVisible({ timeout: 90_000 });
   await expect(page.locator("#progress")).toBeHidden();
 });
+
+test("live 3D bin preview redraws on field change, no render, with caption (WS-01)", async ({ page }) => {
+  await page.goto("#workshop");
+  const host = page.locator("#bin-preview");
+  await expect(page.getByText("drawn in the browser, no render")).toBeVisible();
+  await expect(host.locator("canvas")).toBeVisible();
+  await expect(host).toHaveAttribute("data-h", "63.5");
+  const w0 = Number(await host.getAttribute("data-w"));
+  const draws = Number(await host.getAttribute("data-draws"));
+  const form = page.locator("#bin-form");
+  await form.locator('input[name="footprintX"]').fill("3");
+  await expect(host).not.toHaveAttribute("data-w", String(w0));
+  await form.locator('select[name="heightSel"]').selectOption("H95");
+  await expect(host).toHaveAttribute("data-h", "95.5");
+  expect(Number(await host.getAttribute("data-draws"))).toBeGreaterThan(draws);
+  await expect(host).toHaveAttribute("data-chamfer", "7");
+  await expect(page.locator("#result")).toBeHidden(); // nothing was rendered
+});

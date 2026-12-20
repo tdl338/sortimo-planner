@@ -7,8 +7,10 @@ import type { RenderClient } from "../render/client.ts";
 import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
+import { createBinPreview, type BinPreview } from "./bin-preview.ts";
 
 let viewer: StlViewer | null = null;
+let preview: BinPreview | null = null;
 
 // OpenSCAD WASM always prints this; it only means translations are not bundled.
 const HARMLESS = [/^Could not initialize localization/];
@@ -111,6 +113,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <progress id="progress" hidden></progress>
     </div>
     </div><div class="ws-side">
+    <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
+      <figcaption class="muted">drawn in the browser, no render</figcaption></figure>
     <div class="result" id="result" hidden>
       <strong id="result-title"></strong>
       <div class="viewer" id="viewer" hidden></div>
@@ -163,6 +167,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     issuesEl.replaceChildren(...issues.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
     renderBtn.disabled = issues.some((i) => i.level === "block");
     libState();
+    preview?.update(spec);
   };
 
   // --- library ---------------------------------------------------------------
@@ -220,6 +225,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     remount();
   };
   form.oninput = read;
+  preview?.dispose();
+  preview = null;
+  try { preview = createBinPreview($("bin-preview")); }
+  catch (e) { $("bin-preview").textContent = `Preview unavailable (${(e as Error).message}).`; }
   read();
 
   renderBtn.onclick = async () => {
