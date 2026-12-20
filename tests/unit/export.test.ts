@@ -112,12 +112,24 @@ test("exportItems: placed versions first with counts, equal specs merged, unplac
   p.cases.push({ id: "c2", kind: "120", placements: [{ binId: "b", version: 1, x: 0, y: 0, rot: 0 }] });
   const rows = exportItems(p);
   assert.deepEqual(rows.map((r) => [r.name, r.file, r.placed, !!r.blocked]), [
-    ["Screws v1", "Screws_v1", 2, false],
+    ["Screws v1, v2", "Screws_v1", 2, false], // I-05: both versions are named
     ["Big v1", "Big_v1", 2, false],
     ["Spare v1", "Spare_v1", 0, true],
   ]);
   // EX-02: which cases use each bin; "Big" is in both and is still one row, "Spare" in none.
   assert.deepEqual(rows.map((r) => r.cases), [["c1"], ["c1", "c2"], []]);
+});
+
+test("exportItems (I-05): a row of same-shape bins names each bin it covers", () => {
+  const p = newProject();
+  addBin(p, "a", "2x3", { ...DEFAULT_BIN, footprintX: 2, footprintY: 3 });
+  addBin(p, "b", "2x3 (2)", { ...DEFAULT_BIN, footprintX: 2, footprintY: 3 });
+  p.cases.push({ id: "c1", kind: "320", placements: [
+    { binId: "a", version: 1, x: 0, y: 0, rot: 0 },
+    { binId: "b", version: 1, x: 2, y: 0, rot: 0 },
+  ] });
+  const rows = exportItems(p);
+  assert.deepEqual(rows.map((r) => [r.name, r.placed]), [["2x3 v1, 2x3 (2) v1", 2]]);
 });
 
 test("cacheKey changes with generator and defines", () => {

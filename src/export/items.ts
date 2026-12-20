@@ -8,7 +8,7 @@ import { safeName } from "./zip.ts";
 
 export interface ExportItem {
   key: string;            // stable row id: binId@version of the first match
-  name: string;           // "Screws v2"
+  name: string;           // "Screws v2", or every bin of the same shape: "Screws v2, Nails v1" (I-05)
   file: string;           // "Screws_v2" (no extension)
   spec: BinSpec;
   placed: number;         // copies placed across all cases
@@ -27,10 +27,15 @@ export function exportItems(p: Project): ExportItem[] {
     if (!ids.includes(c.id)) inCases.set(k, [...ids, c.id]);
   }
   const rows: ExportItem[] = [];
+  const covers = new Map<ExportItem, Map<string, number[]>>(); // bin name -> versions each row covers
   const add = (binName: string, k: string, n: number, spec: BinSpec, count: number) => {
     const same = rows.find((r) => sameSpec(r.spec, spec));
     const ids = inCases.get(k) ?? [];
     if (same) {
+      // I-05: a row names every bin it covers ("2x3 v1, 2x3 (2) v1"; "Screws v1, v2"), not just the first.
+      const vs = covers.get(same)!, list = vs.get(binName) ?? [];
+      if (!list.includes(n)) vs.set(binName, [...list, n]);
+      same.name = [...vs].map(([b, ns]) => `${b} ${ns.map((x) => `v${x}`).join(", ")}`).join(", ");
       same.placed += count;
       same.cases = p.cases.map((c) => c.id).filter((id) => same.cases.includes(id) || ids.includes(id));
       return;
@@ -38,7 +43,9 @@ export function exportItems(p: Project): ExportItem[] {
     const issues = checkBin(spec, p.settings);
     const block = issues.find((i) => i.level === "block");
     const bed = issues.find((i) => i.code === "bed");
-    rows.push({ key: k, name: `${binName} v${n}`, file: `${safeName(binName)}_v${n}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null });
+    const row: ExportItem = { key: k, name: `${binName} v${n}`, file: `${safeName(binName)}_v${n}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null };
+    rows.push(row);
+    covers.set(row, new Map([[binName, [n]]]));
   };
   for (const b of p.library) for (const v of b.versions) {
     const k = `${b.id}@${v.n}`;
