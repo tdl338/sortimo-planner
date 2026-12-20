@@ -1,0 +1,31 @@
+// Checks the deployed site: the engine loads, the workshop renders a bin to an
+// STL download, and every license/source link on the About tab resolves.
+// Usage: node scripts/check-live.mjs [url]
+import { chromium } from "@playwright/test";
+const url = process.argv[2] || "https://tdl338.github.io/sortimo-planner/";
+const b = await chromium.launch();
+const p = await b.newPage();
+await p.goto(url + "#workshop");
+await p.waitForFunction(() => document.querySelector("#engine").textContent.includes("Engine ready"), null, { timeout: 90000 });
+console.log("engine:", await p.textContent("#engine"));
+await p.fill('input[name="labelText"]', "Live");
+const [dl] = await Promise.all([
+  p.waitForEvent("download", { timeout: 90000 }),
+  p.click("#render").then(() => p.waitForSelector("#download:not([hidden])", { timeout: 90000 })).then(() => p.click("#download")),
+]);
+const stl = await (await import("node:fs/promises")).readFile(await dl.path());
+const text = stl.subarray(0, 5).toString();
+const facets = (stl.toString().match(/facet normal/g) || []).length;
+console.log("status:", await p.textContent("#status"), "| file:", dl.suggestedFilename(), stl.length, "bytes,", facets, "facets, starts", JSON.stringify(text));
+if (facets < 100) throw new Error("STL too small");
+await p.click('button[data-tab="about"]');
+const links = await p.$$eval(".about a", (as) => as.map((a) => a.href));
+let bad = 0;
+for (const l of links) {
+  const r = await fetch(l, { method: "GET" });
+  console.log(r.status, l);
+  if (!r.ok) bad++;
+}
+await b.close();
+if (bad) throw new Error(`${bad} About links failed`);
+console.log("live check ok");
