@@ -1,6 +1,7 @@
 // GU-01: the Guided shell. A stepper (Cases, Layout, Bins, Export), a Back/Next footer and the
 // project counts. Each step hosts an existing view for now; GU-02..06 replace them one by one.
 import { STEPS, store, type Step } from "../state.ts";
+import { NEXT_HINT } from "./guided-cases.ts";
 
 export const GUIDED_HASH = "guided";
 const LABELS: Record<Step, string> = { cases: "Cases", layout: "Layout", bins: "Bins", export: "Export" };
@@ -31,12 +32,20 @@ export function mountGuided(el: HTMLElement, step: Step, host: (step: Step, body
       <footer class="guided-foot">
         <button type="button" class="ghost" id="guided-back"${i === 0 ? " disabled" : ""}>Back</button>
         <span id="guided-summary" class="muted" role="status"></span>
+        <span id="guided-hint" class="hint-next" role="status"></span>
         <button type="button" class="primary" id="guided-next">${i === STEPS.length - 1 ? "Done" : "Next"}</button>
       </footer>
     </section>`;
   const $ = <T extends HTMLElement>(sel: string) => el.querySelector<T>(sel)!;
   const line = $("#guided-summary");
-  const sync = () => { line.textContent = summary(); };
+  // Step 1 needs a case before it lets you go on (GU-02).
+  const next = $<HTMLButtonElement>("#guided-next"), hint = $("#guided-hint");
+  const sync = () => {
+    line.textContent = summary();
+    const blocked = step === "cases" && store.project.cases.length === 0;
+    next.disabled = blocked;
+    hint.textContent = blocked ? NEXT_HINT : "";
+  };
   sync();
   const off = store.subscribe(() => { if (!line.isConnected) off(); else sync(); });
   for (const b of el.querySelectorAll<HTMLButtonElement>(".stepper button")) b.onclick = () => go(`${GUIDED_HASH}/${b.dataset.step}`);
