@@ -41,15 +41,27 @@ test("export rows: grouped by case, shared bin once, progress and download per r
   await expect(page.locator('tr.shared[data-in="c2"]')).toContainText("rendered once, under 320 #1");
   await expect(page.locator("#export-start")).toHaveText("Render and export 3 bins");
 
-  // The 2nd render call (Tape) fails; the others are real.
+  // The 2nd render call (Tape) fails; the 3rd (Pens) is held back until released, so the banner
+  // is checked while the queue is still going; the others are real.
   await page.evaluate(() => {
-    const client = (window as any).sortimo.client;
+    const w = window as any;
+    const client = w.sortimo.client;
     const real = client.render.bind(client);
     let n = 0;
-    client.render = (...args: unknown[]) => ++n === 2
-      ? { id: 99999, status: "failed", result: Promise.resolve({ ok: false, ms: 0, setupMs: 0, exitCode: "boom", logs: [] }) }
-      : real(...args);
-    (window as any).__renders = () => n;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    w.__release = release;
+    client.render = (...args: unknown[]) => {
+      const i = ++n;
+      if (i === 2) return { id: 99999, status: "failed", result: Promise.resolve({ ok: false, ms: 0, setupMs: 0, exitCode: "boom", logs: [] }) };
+      if (i === 3) {
+        let res!: (v: unknown) => void;
+        const result = new Promise((r) => (res = r));
+        void gate.then(() => real(...args).result.then(res));
+        return { id: 99998, status: "queued", result };
+      }
+      return real(...args);
+    };
   });
   await page.click("#export-start");
   const tape = page.locator('tr[data-row="b@1"]');
@@ -60,6 +72,8 @@ test("export rows: grouped by case, shared bin once, progress and download per r
   // The queue keeps going: Pens is still ahead of us when the banner shows, and finishes.
   await expect(page.locator("#export-cancel")).toBeVisible();
   await expect(banner).toContainText("The rest of the queue keeps going");
+  await expect(page.locator('tr[data-row="c@1"]')).toHaveAttribute("data-status", "queued");
+  await page.evaluate(() => (window as any).__release());
   const glue = page.locator('tr[data-row="a@1"]');
   const pens = page.locator('tr[data-row="c@1"]');
   await expect(pens).toHaveAttribute("data-status", "done", { timeout: 180_000 });
