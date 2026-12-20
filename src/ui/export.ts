@@ -330,7 +330,7 @@ let onPage = () => false;
 function statusText(r: Row): string {
   if (r.item.blocked) return `Can't render: ${r.item.blocked}`;
   switch (r.status) {
-    case "idle": return "Ready";
+    case "idle": return "Not started";
     case "queued": return "Waiting";
     case "rendering": return onPage() ? "Rendering… page may pause" : `Rendering ${Math.round((performance.now() - (r.started ?? performance.now())) / 1000)} s`;
     case "done": return r.cached ? "Done (cached)" : `Done in ${((r.ms ?? 0) / 1000).toFixed(1)} s`;

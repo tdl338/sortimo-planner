@@ -151,8 +151,8 @@ test("I-16 Export screen: a tint dot, a bar and a status chip on every row (shar
   };
   await parts();
   const glue = page.locator('tr[data-row="a@1"]'), glue2 = page.locator('tr.shared[data-shared="a@1"]');
-  await expect(glue.locator(".st")).toHaveText("Ready");
-  await expect(glue2.locator(".st")).toHaveText("Ready");
+  await expect(glue.locator(".st")).toHaveText("Not started");
+  await expect(glue2.locator(".st")).toHaveText("Not started");
   await expect(glue.locator("[data-dl]")).toHaveCount(0);
   await page.click("#export-start");
   await expect.poll(() => page.evaluate(() => (window as any).__jobs.length)).toBe(1);

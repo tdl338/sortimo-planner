@@ -66,7 +66,7 @@ test("EX-01: each row, each case and the total say how long they take; the figur
   await page.locator('input[data-pick="b3@1"]').uncheck();
   await expect(page.locator('tr[data-row="b3@1"] td.est')).toHaveText("");
   // Nothing in the status column changed: the figures sit in their own cells.
-  await expect(page.locator('tr[data-row="b1@1"] .st')).toHaveText("Ready");
+  await expect(page.locator('tr[data-row="b1@1"] .st')).toHaveText("Not started");
 });
 
 test("EX-01: the guided Export step shows the same figures", async ({ page }) => {

@@ -600,7 +600,7 @@ test("I-16 step 4: every row has a tint dot, a bar and a status chip; a done row
     const li = rows.nth(i);
     await expect(li.locator(".swatch")).toHaveAttribute("style", /background:#[0-9a-f]{6}/i);
     await expect(li.locator("progress.row-progress")).toHaveCount(1);
-    await expect(li.locator(".st.rchip")).toHaveText("Ready");
+    await expect(li.locator(".st.rchip")).toHaveText("Not started");
     await expect(li.locator("[data-dl]")).toHaveCount(0);
   }
   await g.locator("#gx-start").click();
