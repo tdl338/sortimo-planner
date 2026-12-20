@@ -1,8 +1,11 @@
-// Bin workshop (skeleton): edit one BinSpec, run the checks, render it with
-// OpenSCAD WASM and download the STL. Library and versions come later (W-01).
+// Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
+// WASM and download the STL. Saves to the project library as a new bin or a
+// new version (W-01, W-02); placed bins update only if the person says so.
 import { DEFAULT_BIN, checkBin, toDefines, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
+import { addBin, addVersion, latest, placementsBehind, sameSpec, updatePlacements } from "../model/library.ts";
+import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 
 let viewer: StlViewer | null = null;
@@ -13,15 +16,48 @@ const ENTRY = "sortimo_bin_v1.3.scad";
 const EDGES: Edge[] = ["back", "front", "left", "right"];
 let spec: BinSpec = { ...DEFAULT_BIN };
 let caseKind: CaseKind = "320";
+/** The library bin + version loaded in the form, or null for a new, unsaved bin. */
+let editing: { binId: string; version: number } | null = null;
+
+/** Load a library bin version into the workshop (used by the planner). */
+export function openInWorkshop(binId: string, version?: number) {
+  const b = store.project.library.find((x) => x.id === binId);
+  if (!b) return;
+  const v = b.versions.find((x) => x.n === version) ?? latest(b);
+  editing = { binId, version: v.n };
+  spec = { ...v.spec };
+}
+
+const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const opt = (vals: readonly string[], cur: string) =>
   vals.map((v) => `<option value="${v}"${v === cur ? " selected" : ""}>${v}</option>`).join("");
 
 export function mountWorkshop(el: HTMLElement, client: RenderClient) {
+  const lib = store.project.library;
+  if (editing && !lib.some((b) => b.id === editing!.binId)) editing = null;
+  const eb = editing ? lib.find((b) => b.id === editing!.binId)! : null;
   const custom = typeof spec.height === "number";
   el.innerHTML = `
   <section class="panel">
     <h2>Bin workshop</h2>
+    <div class="lib-bar">
+      <label>Library bin<select id="lib-pick"><option value="">New bin (not saved)</option>
+        ${lib.map((b) => `<option value="${b.id}"${b.id === eb?.id ? " selected" : ""}>${escH(b.name)} (v${latest(b).n})</option>`).join("")}</select></label>
+      <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
+        ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
+      <label>Name<input id="bin-name" value="${escH(eb?.name ?? "")}" placeholder="e.g. Screws M3"></label>
+      <label>Version note<input id="ver-note" placeholder="optional"></label>
+      <div class="lib-actions">
+        <button class="primary" id="save-ver"${eb ? "" : " hidden"}>Save as v${eb ? latest(eb).n + 1 : 1}</button>
+        <button class="ghost" id="save-new">Save as new bin</button>
+        <span class="muted" id="lib-state"></span>
+      </div>
+    </div>
+    <dialog id="upd-dialog"><form method="dialog">
+      <p id="upd-text"></p>
+      <div class="row"><button class="primary" value="update" id="upd-yes">Update them</button><button class="ghost" value="keep" id="upd-no">Keep their versions</button></div>
+    </form></dialog>
     <form class="bin" id="bin-form">
       <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
       <label>Footprint X (cells)<input name="footprintX" type="number" min="0.5" max="8" step="0.5" value="${spec.footprintX}"></label>
@@ -81,6 +117,62 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const issues = checkBin(spec, { caseKind });
     issuesEl.replaceChildren(...issues.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
     renderBtn.disabled = issues.some((i) => i.level === "block");
+    libState();
+  };
+
+  // --- library ---------------------------------------------------------------
+  const nameIn = $<HTMLInputElement>("bin-name"), noteIn = $<HTMLInputElement>("ver-note");
+  const saveVer = $<HTMLButtonElement>("save-ver"), libStateEl = $("lib-state");
+  function libState() {
+    if (!eb || !editing) { libStateEl.textContent = "Not in the library yet."; return; }
+    const opened = eb.versions.find((v) => v.n === editing!.version)!;
+    const changed = !sameSpec(spec, opened.spec);
+    const top = latest(eb);
+    saveVer.disabled = sameSpec(spec, top.spec) && nameIn.value.trim() === eb.name;
+    libStateEl.textContent = changed ? `Changed from v${opened.n}, not saved.` : opened.n === top.n ? `Same as v${opened.n}.` : `Showing v${opened.n} of ${top.n}.`;
+  }
+  nameIn.oninput = libState;
+  const defaultName = () => nameIn.value.trim() || `${spec.footprintX}x${spec.footprintY}${spec.labelText ? " " + spec.labelText : ""}`;
+  const remount = () => mountWorkshop(el, client);
+
+  $<HTMLSelectElement>("lib-pick").onchange = (ev) => {
+    const id = (ev.target as HTMLSelectElement).value;
+    if (id) openInWorkshop(id);
+    else { editing = null; spec = { ...DEFAULT_BIN }; }
+    remount();
+  };
+  $<HTMLSelectElement>("ver-pick").onchange = (ev) => { if (eb) openInWorkshop(eb.id, Number((ev.target as HTMLSelectElement).value)); remount(); };
+
+  $<HTMLButtonElement>("save-new").onclick = () => {
+    read();
+    const id = newId("bin");
+    store.update((p) => addBin(p, id, defaultName(), spec, noteIn.value.trim() || undefined));
+    editing = { binId: id, version: 1 };
+    remount();
+  };
+
+  saveVer.onclick = async () => {
+    if (!eb) return;
+    read();
+    let n = 0;
+    store.update((p) => {
+      const b = p.library.find((x) => x.id === eb.id)!;
+      b.name = defaultName();
+      if (!sameSpec(spec, latest(b).spec)) n = addVersion(p, b.id, spec, noteIn.value.trim() || undefined);
+    });
+    if (n) {
+      editing = { binId: eb.id, version: n };
+      const behind = placementsBehind(store.project, eb.id, n);
+      if (behind) {
+        const dlg = $<HTMLDialogElement>("upd-dialog");
+        $("upd-text").textContent = `${behind} placed ${behind === 1 ? "bin uses" : "bins use"} an older version of ${eb.name}. Update ${behind === 1 ? "it" : "them"} to v${n}?`;
+        $("upd-yes").textContent = `Update to v${n}`;
+        dlg.showModal();
+        await new Promise((res) => dlg.addEventListener("close", res, { once: true }));
+        if (dlg.returnValue === "update") store.update((p) => updatePlacements(p, eb.id, n));
+      }
+    }
+    remount();
   };
   form.oninput = read;
   read();

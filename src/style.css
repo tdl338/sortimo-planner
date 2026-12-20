@@ -66,3 +66,8 @@ button.x { background:none; border:0; font-size:18px; color:var(--muted); cursor
 #grid g.bin text { fill:#1f2a24; pointer-events:none; }
 #grid g.bin text.dim { fill:#5b665f; }
 .issues li.ok { color:var(--accent); }
+.lib-bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; padding:12px; margin-bottom:14px; border:1px solid var(--line); border-radius:6px; background:var(--bg); }
+.lib-bar label { display:flex; flex-direction:column; font-size:13px; gap:2px; }
+.lib-actions { display:flex; gap:8px; align-items:center; }
+dialog { border:1px solid var(--line); border-radius:8px; padding:18px; max-width:420px; }
+dialog .row { display:flex; gap:8px; margin-top:12px; }

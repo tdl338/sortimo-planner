@@ -25,7 +25,7 @@ function show(id: string) {
   for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === tab.id));
   view.replaceChildren();
   tab.mount(view);
-  history.replaceState(null, "", "#" + tab.id);
+  if (location.hash !== "#" + tab.id) history.replaceState(null, "", "#" + tab.id);
 }
 for (const t of TABS) {
   const b = document.createElement("button");
@@ -36,6 +36,7 @@ for (const t of TABS) {
   tabs.append(b);
 }
 show(location.hash.slice(1) || "workshop");
+addEventListener("hashchange", () => show(location.hash.slice(1)));
 
 const engine = document.getElementById("engine")!;
 const poll = setInterval(() => {

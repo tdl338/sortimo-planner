@@ -6,6 +6,8 @@ import { CASES, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
+import { latest, placementCount, removeBin } from "../model/library.ts";
+import { openInWorkshop } from "./workshop.ts";
 
 const S = 64; // px per cell in the SVG
 const PAD = 14;
@@ -88,7 +90,8 @@ export function mountPlanner(host: HTMLElement) {
     $("lib-list").innerHTML = p.library.map((b) => {
       const v = b.versions[b.versions.length - 1]!;
       return `<li><span>${esc(b.name)} <span class="muted">${b.name.startsWith(`${v.spec.footprintX}x${v.spec.footprintY}`) ? "" : `${v.spec.footprintX}x${v.spec.footprintY} · `}v${v.n}</span></span>
-        <button class="ghost" data-place="${b.id}"${inst ? "" : " disabled"}>Place</button></li>`;
+        <span class="row"><button class="ghost" data-place="${b.id}"${inst ? "" : " disabled"}>Place</button>
+        <button class="ghost" data-edit="${b.id}">Edit</button>${placementCount(p, b.id) ? "" : `<button class="x" title="Remove from library" data-del-bin="${b.id}">×</button>`}</span></li>`;
     }).join("") || `<li class="muted">No bins yet.</li>`;
 
     drawGrid(p, inst, issues);
@@ -99,8 +102,14 @@ export function mountPlanner(host: HTMLElement) {
       const b = p.library.find((x) => x.id === pl.binId);
       const s = specOf(p.library, pl);
       sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} v${pl.version}${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at (${pl.x}, ${pl.y}) · ${pl.rot}°` : ""}</p>
-        <div class="row"><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
+        <div class="row">${b && latest(b).n !== pl.version ? `<button class="primary" id="upd">Update to v${latest(b).n}</button>` : ""}
+        <button class="ghost" id="edit">Edit in workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
       $("rot").addEventListener("click", () => rotate());
+      $("edit").addEventListener("click", () => { openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
+      el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
+        const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
+        if (q && lb) q.version = latest(lb).n;
+      }));
       $("dup").addEventListener("click", () => duplicate());
       $("del").addEventListener("click", () => remove());
     } else sel.innerHTML = "";
@@ -181,7 +190,7 @@ export function mountPlanner(host: HTMLElement) {
   }
 
   el.addEventListener("click", (ev) => {
-    const t = (ev.target as Element).closest<HTMLElement>("[data-add-case],[data-case],[data-del-case],[data-place]");
+    const t = (ev.target as Element).closest<HTMLElement>("[data-add-case],[data-case],[data-del-case],[data-place],[data-edit],[data-del-bin]");
     if (!t) return;
     const d = t.dataset;
     if (d.addCase) {
@@ -197,6 +206,8 @@ export function mountPlanner(host: HTMLElement) {
           for (const x of pr.cases) if (x.lidSpots) x.lidSpots = x.lidSpots.map((s) => (s === d.delCase ? null : s)) as [string | null, string | null];
         });
     } else if (d.place) place(d.place);
+    else if (d.edit) { openInWorkshop(d.edit); location.hash = "#workshop"; }
+    else if (d.delBin) store.update((p) => { removeBin(p, d.delBin!); });
   });
 
   el.addEventListener("change", (ev) => {
