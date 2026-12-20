@@ -156,14 +156,14 @@ export function zoneRatios(s: string): { values: number[]; bad: string[] } {
 }
 
 /** _divider_centers: divider positions along one axis of the cavity (weights are max(1, ratio), as in the generator). */
-function dividerCenters(zones: string, cavity: number): number[] {
+export function dividerCenters(zones: string, cavity: number): number[] {
   const w = zoneRatios(zones).values.map((r) => Math.max(1, r));
   if (w.length < 2) return [];
   const clear = cavity - (w.length - 1) * WALL, total = w.reduce((a, b) => a + b, 0);
   return w.slice(1).map((_, k) => -cavity / 2 + (clear * w.slice(0, k + 1).reduce((a, b) => a + b, 0)) / total + (k + 0.5) * WALL);
 }
 
-interface Geometry {
+export interface Geometry {
   total: number;      // chosen height (lip included)
   body: number;       // the generator's `height`: total minus the lip
   cavityAt: (z: number) => [number, number];
@@ -173,7 +173,7 @@ interface Geometry {
   divTop: number;
 }
 
-function geometry(s: BinSpec): Geometry {
+export function geometry(s: BinSpec): Geometry {
   const total = Math.max(heightMm(s.height), minHeightMm(s));
   const body = s.stackingLip ? total - s.lipHeight : total;
   const alongX = s.labelEdge === "back" || s.labelEdge === "front";
