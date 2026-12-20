@@ -10,6 +10,7 @@ import type { CaseInstance, Project } from "../model/project.ts";
 import { store } from "../state.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { exportQueue as q, type QueueRow } from "./export.ts";
+import { fmtApprox } from "../export/estimate.ts";
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const FINISHED = new Set(["done", "failed", "cancelled"]);
@@ -26,6 +27,9 @@ export function rowsOfCase(p: Project, c: CaseInstance, rows: QueueRow[]): { row
   }
   return out;
 }
+
+/** EX-01: what the bins of a case still cost to render. A bin shared with an earlier case counts there, once. */
+const caseMs = (items: { row: QueueRow }[]) => items.reduce((t, i) => t + q.rowMs(i.row), 0);
 
 function magnetsLine(rows: QueueRow[]): string {
   if (!rows.length) return "Magnet holes: on";
@@ -98,7 +102,8 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
         <button type="button" data-order="small" aria-pressed="${f.order === "small"}">Small first</button>
       </span>
       <progress id="gx-progress" max="${todo.length || 1}" value="${finished}"></progress>
-      <span id="gx-count" class="muted" role="status">${f.paused ? "Paused · " : ""}${done} of ${todo.length} done${failed && idle ? " · some did not finish" : ""}</span>` : "";
+      <span id="gx-count" class="muted" role="status">${f.paused ? "Paused · " : ""}${done} of ${todo.length} done${failed && idle ? " · some did not finish" : ""}</span>
+      <span id="gx-eta" class="muted">${q.etaText()}</span>` : "";
     const p = store.project;
     $("gx-queue").innerHTML = rows.length ? p.cases.map((c) => {
       const items = rowsOfCase(p, c, q.rows());
@@ -106,11 +111,12 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
       const ok = items.filter((i) => i.row.status === "done").length;
       return `
       <section class="qcase" data-case="${esc(c.id)}">
-        <h3>${esc(caseLabel(p, c))} <span class="muted">${ok} of ${items.length} done</span></h3>
+        <h3>${esc(caseLabel(p, c))} <span class="muted">${ok} of ${items.length} done</span>${caseMs(items) ? ` <span class="muted case-est">· ${fmtApprox(caseMs(items))}</span>` : ""}</h3>
         <ul class="qrows">${items.map(({ row: r, n }) => `
           <li data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
             <span class="nm">${esc(r.item.name)}${n > 1 ? ` × ${n}` : ""}</span>
             <span class="sz muted">${r.item.spec.footprintX} x ${r.item.spec.footprintY}</span>
+            <span class="est muted">${q.rowMs(r) ? fmtApprox(q.rowMs(r)) : ""}</span>
             <span class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(r.picked || r.item.blocked ? q.statusText(r) : "Not exported")}</span>
             ${r.status === "failed" || r.status === "cancelled" ? `<button type="button" class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}
             ${r.item.bedWarn ? `<span class="bed-warn warn">${esc(r.item.bedWarn)}</span>` : ""}
@@ -180,6 +186,8 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
       const cell = root.querySelector(`li[data-row="${CSS.escape(r.item.key)}"] .st`);
       if (cell) cell.textContent = q.statusText(r);
     }
+    const eta = root.querySelector("#gx-eta");
+    if (eta && q.flags().running) eta.textContent = q.etaText();
   }, 500);
   drawBed();
   drawQueue();

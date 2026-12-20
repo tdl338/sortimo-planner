@@ -13,6 +13,7 @@ import { caseLabel } from "../model/layout.ts";
 import { cacheKey, exportItems, type ExportItem } from "../export/items.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
+import { estimateMs, fmtApprox, remainingMs } from "../export/estimate.ts";
 
 const ENTRY = "sortimo_bin_v1.3.scad";
 
@@ -37,12 +38,37 @@ const state = {
   paused: false,           // EX-05: hold back the next bin; the one that renders now finishes
   order: "case" as "case" | "small", // EX-05: which waiting bin goes next
   building: false,
+  starting: false,         // a run was started and the engine is not ready yet
   download: null as { url: string; name: string; note: string; sig: string } | null,
 };
 let redraw: (() => void) | null = null;
+/** SH-01: views that are not the one on screen (the top-bar pill) hear about every change of the queue. */
+const listeners = new Set<() => void>();
+const changed = () => { redraw?.(); for (const fn of listeners) fn(); };
 
 /** What a finished file was built from; any change makes it stale. */
 const signature = (rows: Row[]) => JSON.stringify(rows.map((r) => [r.item.key, r.item.placed, r.item.spec]));
+
+const FINISHED = new Set<RowStatus>(["done", "failed", "cancelled"]);
+const toRender = () => state.rows.filter((r) => r.picked && !r.item.blocked);
+/** EX-01: what a row still costs (nothing once it is finished or was not picked), in ms. */
+const rowMs = (r: Row) => r.picked && !r.item.blocked && (r.status === "idle" || r.status === "queued" || r.status === "rendering") ? estimateMs(r.item.spec) : 0;
+
+/**
+ * Where the run stands, for every view of it (EX-01, SH-01). `n` is the bin being worked on: the finished
+ * count plus one, so "Exporting 1 of 3" while the first renders. `etaMs` is the time left while a run is on
+ * (queued bins in full, the rendering one less what it used), else what rendering the picked bins would take.
+ */
+function progress() {
+  const rows = toRender();
+  const finished = rows.filter((r) => FINISHED.has(r.status)).length;
+  const etaMs = state.running
+    ? remainingMs(rows.map((r) => ({ spec: r.item.spec, status: r.status, started: r.started })), performance.now())
+    : rows.filter((r) => r.status !== "done").reduce((t, r) => t + estimateMs(r.item.spec), 0);
+  return { running: state.running, paused: state.paused, starting: state.starting, finished, total: rows.length, n: Math.min(rows.length, finished + 1), etaMs };
+}
+/** "≈ 8 s left" during a run, "≈ 8 s to render" before one, "" when nothing is left to render. */
+const etaText = () => { const p = progress(); return p.etaMs > 0 || p.running ? `${fmtApprox(p.etaMs)} ${p.running ? "left" : "to render"}` : ""; };
 
 function dropDownload() {
   if (state.download) URL.revokeObjectURL(state.download.url);
@@ -87,16 +113,18 @@ async function runExport(client: RenderClient, only?: Row[], build = true) {
   if (!todo.length || state.running) return;
   state.running = true;
   state.paused = false;
+  state.starting = true;
   dropDownload();
   for (const r of todo) if (!(r.status === "done" && r.stl)) Object.assign(r, { status: "queued", jobId: undefined, error: undefined, ms: undefined, cached: false, started: undefined });
-  redraw?.();
+  changed();
 
   const off = client.onChange((id: number, st: JobStatus) => {
     const r = state.rows.find((x) => x.jobId === id);
-    if (r && st === "rendering" && r.status !== "rendering") { r.status = "rendering"; r.started = performance.now(); redraw?.(); }
+    if (r && st === "rendering" && r.status !== "rendering") { r.status = "rendering"; r.started = performance.now(); changed(); }
   });
   try {
     const generator = await waitForEngine(client);
+    state.starting = false;
     void evictOtherGenerators(generator);
     // Live rows, not `todo`: a Retry clicked during the run puts a row back to queued.
     const waiting = () => state.rows.filter((r) => r.picked && !r.item.blocked && r.status === "queued");
@@ -112,9 +140,10 @@ async function runExport(client: RenderClient, only?: Row[], build = true) {
     off();
     state.running = false;
     state.paused = false;
+    state.starting = false;
   }
   if (build) await buildDownload();
-  else redraw?.();
+  else changed();
 }
 
 async function renderRow(client: RenderClient, generator: string, r: Row) {
@@ -122,11 +151,11 @@ async function renderRow(client: RenderClient, generator: string, r: Row) {
   const key = cacheKey(generator, ENTRY, defines);
   const hit = await getStl(key);
   if (r.status !== "queued") return; // cancelled while reading the cache
-  if (hit) { Object.assign(r, { status: "done", stl: hit, cached: true }); redraw?.(); return; }
+  if (hit) { Object.assign(r, { status: "done", stl: hit, cached: true }); changed(); return; }
   const job = client.render(ENTRY, defines);
   r.jobId = job.id;
   // An idle client starts the job inside render(), before the id above was set, so onChange missed it.
-  if (job.status === "rendering" && r.status === "queued") { r.status = "rendering"; r.started = performance.now(); redraw?.(); }
+  if (job.status === "rendering" && r.status === "queued") { r.status = "rendering"; r.started = performance.now(); changed(); }
   const res = await job.result;
   if (res.ok && res.stl) {
     Object.assign(r, { status: "done", stl: res.stl, ms: res.ms });
@@ -136,7 +165,7 @@ async function renderRow(client: RenderClient, generator: string, r: Row) {
   } else {
     Object.assign(r, { status: "failed", error: String(res.exitCode) });
   }
-  redraw?.();
+  changed();
 }
 
 function cancel(client: RenderClient, rows: Row[]) {
@@ -148,7 +177,7 @@ function cancel(client: RenderClient, rows: Row[]) {
     else r.status = "cancelled"; // still waiting for the engine or the cache
   }
   nudge();
-  redraw?.();
+  changed();
 }
 
 /** Packs the finished bins of the picked rows as a zip or a 3MF. Null when nothing is finished. */
@@ -181,9 +210,9 @@ async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: stri
 
 async function buildDownload() {
   dropDownload();
-  if (!state.rows.some((r) => r.picked && r.status === "done" && r.stl)) { redraw?.(); return; }
+  if (!state.rows.some((r) => r.picked && r.status === "done" && r.stl)) { changed(); return; }
   state.building = true;
-  redraw?.();
+  changed();
   try {
     const f = await packFile(state.format);
     state.download = f && { url: URL.createObjectURL(f.blob), name: f.name, note: f.note, sig: signature(state.rows) };
@@ -192,7 +221,7 @@ async function buildDownload() {
     alert(`Could not build the file: ${(e as Error).message}`);
   } finally {
     state.building = false;
-    redraw?.();
+    changed();
   }
 }
 
@@ -225,6 +254,9 @@ function groups(): Group[] {
   return out;
 }
 
+/** EX-01: what the bins a case group renders still cost. */
+const groupMs = (g: Group) => g.rows.reduce((t, r) => t + rowMs(r), 0);
+
 const caseTitle = (id: string) => { const c = store.project.cases.find((x) => x.id === id); return c ? caseLabel(store.project, c) : id; };
 
 /** EX-03: a bar per row. Empty while it waits, moving while it renders (the engine gives no percent), full when done. */
@@ -242,6 +274,7 @@ function rowHtml(r: Row): string {
           <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running || state.building ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
           <td>${swatch(r.item.key)}${esc(r.item.name)}${others.length ? ` <span class="muted also">also in ${esc(others.map(caseTitle).join(", "))}</span>` : ""}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
           <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
+          <td class="est muted">${rowMs(r) ? fmtApprox(rowMs(r)) : ""}</td>
           <td>${r.item.placed || "not placed"}</td>
           <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>
           <td class="pg">${rowProgress(r)}</td>
@@ -251,7 +284,7 @@ function rowHtml(r: Row): string {
 
 const sharedHtml = (r: Row, caseId: string) => `
         <tr class="shared" data-shared="${esc(r.item.key)}" data-in="${esc(caseId)}">
-          <td></td><td colspan="6">${swatch(r.item.key)}${esc(r.item.name)} <span class="muted">rendered once, under ${esc(caseTitle(r.item.cases[0]!))}</span></td>
+          <td></td><td colspan="7">${swatch(r.item.key)}${esc(r.item.name)} <span class="muted">rendered once, under ${esc(caseTitle(r.item.cases[0]!))}</span></td>
         </tr>`;
 
 /** EX-04: one line per failed bin; the queue goes on without it. */
@@ -276,7 +309,7 @@ function downloadRow(r: Row) {
 function retryOne(client: RenderClient, key: string) {
   const r = state.rows.find((x) => x.item.key === key);
   if (!r || r.status !== "failed" || r.item.blocked) return;
-  if (state.running) { Object.assign(r, { status: "queued", error: undefined, jobId: undefined }); nudge(); redraw?.(); }
+  if (state.running) { Object.assign(r, { status: "queued", error: undefined, jobId: undefined }); nudge(); changed(); }
   else void runExport(client, [r]);
 }
 
@@ -312,9 +345,9 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
       <p class="muted">Renders each bin once, in your browser, one at a time. A big bin can take about a minute.</p>
       ${failedBanner()}
       <div class="export-scroll"><table class="export-table">
-        <tr><th></th><th>Bin</th><th>Size</th><th>Placed</th><th>Status</th><th>Progress</th><th></th></tr>
+        <tr><th></th><th>Bin</th><th>Size</th><th>≈ Time</th><th>Placed</th><th>Status</th><th>Progress</th><th></th></tr>
         ${groups().map((g) => `
-        <tr class="case-group" data-group="${esc(g.id)}"><th colspan="7" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span></th></tr>
+        <tr class="case-group" data-group="${esc(g.id)}"><th colspan="8" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span>${groupMs(g) ? ` <span class="muted group-est">· ${fmtApprox(groupMs(g))}</span>` : ""}</th></tr>
         ${g.rows.map(rowHtml).join("")}
         ${g.shared.map((r) => sharedHtml(r, g.id)).join("")}`).join("")}
       </table></div>
@@ -329,6 +362,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
         ${state.running ? `<button class="ghost" id="export-cancel">Cancel all</button>` : ""}
         <progress id="export-progress" max="${picked.length || 1}" value="${finished}" ${state.running ? "" : "hidden"}></progress>
         <span id="export-count" class="muted">${state.running ? `${finished} of ${picked.length} finished` : state.building ? "Packing…" : ""}</span>
+        <span id="export-eta" class="muted">${etaText()}</span>
       </div>
       ${state.download ? `
       <div class="result ok" id="export-result">
@@ -371,6 +405,8 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
       const cell = root.querySelector(`tr[data-row="${CSS.escape(r.item.key)}"] .st`);
       if (cell) cell.textContent = statusText(r);
     }
+    const eta = root.querySelector("#export-eta");
+    if (eta && state.running) eta.textContent = etaText();
   }, 500);
   new MutationObserver((_, obs) => {
     if (root.isConnected) return;
@@ -392,18 +428,24 @@ export const exportQueue = {
   rows: () => state.rows,
   flags: () => ({ running: state.running, paused: state.paused, order: state.order, building: state.building, copies: state.copies }),
   statusText: (r: Row) => statusText(r),
+  /** EX-01: ms one row still costs, and the "≈ 8 s left" / "≈ 8 s to render" line. */
+  rowMs,
+  etaText,
+  /** SH-01: the run as the top bar shows it, and a hook that fires on every change of it. */
+  progress,
+  subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
   bind(fn: () => void) { redraw = fn; return () => { if (redraw === fn) redraw = null; }; },
   /** Renders every picked bin that is not done yet. The files are packed on request, not at the end. */
   start(client: RenderClient) { onPage = () => client.onPage; return runExport(client, undefined, false); },
   retry(client: RenderClient, key: string) {
     const r = state.rows.find((x) => x.item.key === key);
     if (!r || r.status !== "failed" && r.status !== "cancelled") return;
-    if (state.running) { Object.assign(r, { status: "queued", error: undefined, jobId: undefined }); nudge(); redraw?.(); }
+    if (state.running) { Object.assign(r, { status: "queued", error: undefined, jobId: undefined }); nudge(); changed(); }
     else void runExport(client, [r], false);
   },
   cancelAll(client: RenderClient) { cancel(client, state.rows); },
-  setPaused(on: boolean) { state.paused = on && state.running; if (!on) nudge(); redraw?.(); },
-  setOrder(o: "case" | "small") { state.order = o; redraw?.(); },
-  copies(on: boolean) { state.copies = on; redraw?.(); },
+  setPaused(on: boolean) { state.paused = on && state.running; if (!on) nudge(); changed(); },
+  setOrder(o: "case" | "small") { state.order = o; changed(); },
+  copies(on: boolean) { state.copies = on; changed(); },
   pack: packFile,
 };
