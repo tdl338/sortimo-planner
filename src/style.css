@@ -112,3 +112,4 @@ form.bin small { font-size:11px; color:var(--muted); }
 form.card-form { margin-top:12px; }
 form.card-form .card-actions { grid-column:1/-1; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .actions progress { width:120px; }
+form.bin [hidden] { display:none; }
