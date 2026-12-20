@@ -64,6 +64,8 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   if (ppm >= 0.9) {
     const first = page.locator("#grid g.bin").first();
     await expect(first.locator("g.outdated")).toContainText("v1 · v3 available");
+    // J-01: light text on the dark pill.
+    await expect(first.locator("g.outdated text")).toHaveCSS("fill", "rgb(255, 255, 255)");
     // I-18: a dark tag at the bottom left of the bin, clear of the label band.
     const [tag, hit, band] = await first.evaluate((g) => {
       const box = (el: Element | null) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, b: r.bottom, r: r.right }; };

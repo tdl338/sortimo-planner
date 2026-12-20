@@ -101,6 +101,7 @@ button.x { background:none; border:0; font-size:18px; color:var(--muted); cursor
 #grid g.bin .label { fill:var(--accent); opacity:.55; }
 #grid g.bin text { fill:#1f2a24; pointer-events:none; }
 #grid g.bin text.dim { fill:#5b665f; }
+#grid g.bin .outdated text { fill:#fff; } /* J-01: light on the dark tag */
 .issues li.ok { color:var(--accent); }
 .lib-bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; padding:12px; margin-bottom:14px; border:1px solid var(--line); border-radius:6px; background:var(--bg); }
 .lib-bar label { display:flex; flex-direction:column; font-size:13px; gap:2px; }
