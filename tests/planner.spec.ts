@@ -233,7 +233,7 @@ test("PL-05 drag a size or a library card onto the case places it where dropped"
   const pl = await page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0]);
   expect(pl.x).toBeGreaterThan(1);
   // Drag that library card in too: a second copy lands on a free spot.
-  await page.locator("#lib-list li.lib-card").first().dragTo(grid, { targetPosition: { x: 40, y: 40 } });
+  await page.locator("#lib-list li.lib-card").first().dragTo(grid, { targetPosition: { x: box.width * 0.2, y: box.height * 0.5 } });
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
   await expect(page.locator("#drop-ghost")).toHaveCount(0);
 });
