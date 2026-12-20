@@ -401,3 +401,33 @@ test("3D bins: a bin floor seen from above has the plan's tint color", async ({ 
   expect(keys).toHaveLength(6);
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-tints.png" });
 });
+
+// ---- T77: AS-04 Export project from a 3D view that was opened in Guided -------------------------
+test("3D plan panel: opened from Guided, Export project goes to the guided Export step; from the free canvas it goes to #export", async ({ page }) => {
+  await loadSeed(page); // 3D, free canvas
+  // Guided, then the 3D tab: the button goes to the guided step.
+  await page.locator('#mode-switch button[data-mode="guided"]').click();
+  await expect(page).toHaveURL(/#guided\/\w+$/);
+  await page.locator('button[data-tab="preview"]').click();
+  await expect(page.locator("#p3-export")).toHaveText("Export project · 6 bins");
+  await page.locator("#p3-export").click();
+  await expect(page).toHaveURL(/#guided\/export$/);
+  await expect(page.locator('#guided .stepper button[aria-current="step"]')).toHaveText("4 Export");
+  await expect(page.locator('#mode-switch button[data-mode="guided"]')).toHaveAttribute("aria-pressed", "true");
+
+  // Back to the free canvas (its last tab is 3D): that 3D is not "from Guided", so the button opens the Export tab.
+  await page.locator('#mode-switch button[data-mode="free"]').click();
+  await expect(page).toHaveURL(/#preview$/);
+  await page.locator("#p3-export").click();
+  await expect(page).toHaveURL(/#export$/);
+  await expect(page.locator('button[data-tab="export"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#guided")).toHaveCount(0);
+
+  // The flag clears with any other tab: Guided -> 3D -> Planner -> 3D (free) -> #export.
+  await page.locator('#mode-switch button[data-mode="guided"]').click();
+  await page.locator('button[data-tab="preview"]').click();
+  await page.locator('button[data-tab="planner"]').click();
+  await page.locator('button[data-tab="preview"]').click();
+  await page.locator("#p3-export").click();
+  await expect(page).toHaveURL(/#export$/);
+});

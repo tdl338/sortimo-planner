@@ -283,7 +283,8 @@ function layoutProject(p: Project, mats: Mats, mode: ViewMode) {
   return { root, stacks };
 }
 
-export function mountPreview(el: HTMLElement) {
+/** `exportHash`: where the AS-04 Export project button goes (the free Export tab, or the guided Export step when 3D was opened from Guided). */
+export function mountPreview(el: HTMLElement, exportHash = "export") {
   const root = document.createElement("div");
   root.className = "preview3d";
   el.append(root);
@@ -550,10 +551,10 @@ export function mountPreview(el: HTMLElement) {
     else if (t.closest("#p3-addcase")) { adding = !adding; renderStacks(); }
   });
 
-  // AS-04: the Export project button goes to the Export view (the guided step in guided mode), as the top-bar pill does.
+  // AS-04: the Export project button goes to the Export view (the guided step when 3D was opened from Guided), as the top-bar pill does.
   planBox.addEventListener("click", (e) => {
     if (!(e.target as HTMLElement).closest("#p3-export")) return;
-    location.hash = store.ui.mode === "guided" ? "#guided/export" : "#export";
+    location.hash = "#" + exportHash;
   });
 
   const select = (id: string) => { if (id === selectedCase) return; selectedCase = id; build(false); };
