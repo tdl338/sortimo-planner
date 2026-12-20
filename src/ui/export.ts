@@ -4,7 +4,6 @@
 // level so it keeps going when the person switches tabs.
 import type { JobStatus, RenderClient } from "../render/client.ts";
 import { toDefines } from "../model/bin.ts";
-import { sameSpec } from "../model/library.ts";
 import { store } from "../state.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { wireBedField } from "./bed-field.ts";
@@ -12,7 +11,7 @@ import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, 
 import { binTint, TINTS } from "./bin-draw.ts";
 import { CASES } from "../model/cases.ts";
 import { caseLabel } from "../model/layout.ts";
-import { cacheKey, exportItems, type ExportItem } from "../export/items.ts";
+import { cacheKey, exportItems, sameBin, type ExportItem } from "../export/items.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
 import { estimateMs, fmtApprox, remainingMs } from "../export/estimate.ts";
@@ -24,7 +23,7 @@ export function rowsOfCase(p: Project, c: CaseInstance, rows: Row[]): { row: Row
   const out: { row: Row; n: number }[] = [];
   for (const pl of c.placements) {
     const spec = p.library.find((b) => b.id === pl.binId)?.versions.find((v) => v.n === pl.version)?.spec;
-    const row = rows.find((r) => r.item.key === `${pl.binId}@${pl.version}`) ?? (spec && rows.find((r) => sameSpec(r.item.spec, spec)));
+    const row = rows.find((r) => r.item.key === `${pl.binId}@${pl.version}`) ?? (spec && rows.find((r) => r.item.kind !== "card" && sameBin(r.item.spec, spec)));
     if (!row) continue;
     const hit = out.find((o) => o.row === row);
     if (hit) hit.n++; else out.push({ row, n: 1 });
@@ -85,7 +84,7 @@ function syncRows() {
   const old = state.rows;
   const items = exportItems(store.project);
   state.rows = items.map((item) => {
-    const prev = old.find((r) => r.item.key === item.key && sameSpec(r.item.spec, item.spec));
+    const prev = old.find((r) => r.item.key === item.key && sameBin(r.item.spec, item.spec));
     const row: Row = { item, picked: prev ? prev.picked : item.placed > 0 && !item.blocked, status: "idle" };
     if (prev?.status === "done" && prev.stl) Object.assign(row, { status: "done", stl: prev.stl, ms: prev.ms, cached: prev.cached });
     if (item.blocked) row.picked = false;
@@ -148,7 +147,7 @@ async function runExport(client: RenderClient, only?: Row[]) {
 }
 
 async function renderRow(client: RenderClient, generator: string, r: Row) {
-  const defines = toDefines(r.item.spec);
+  const defines = r.item.defines ?? toDefines(r.item.spec);
   const key = cacheKey(generator, ENTRY, defines);
   const hit = await getStl(key);
   if (r.status !== "queued") return; // cancelled while reading the cache
@@ -274,7 +273,7 @@ function rowHtml(r: Row): string {
         <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
           <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
           <td>${swatch(r.item.key)}${esc(r.item.name)}${others.length ? ` <span class="muted also">also in ${esc(others.map(caseTitle).join(", "))}</span>` : ""}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
-          <td>${r.item.spec.footprintX} x ${r.item.spec.footprintY}</td>
+          <td>${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} x ${r.item.spec.footprintY}`}</td>
           <td class="est muted">${rowMs(r) ? fmtApprox(rowMs(r)) : ""}</td>
           <td>${r.item.placed || "not placed"}</td>
           <td class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(statusText(r))}</td>

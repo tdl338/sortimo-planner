@@ -41,6 +41,11 @@ export function specChanges(from: BinSpec, to: BinSpec): string[] {
   if (a.scoopRadius !== b.scoopRadius) out.push(`scoop radius ${mm(a.scoopRadius)} → ${mm(b.scoopRadius)} mm`);
   if (a.stackingLip !== b.stackingLip) out.push(`stacking lip ${yn(a.stackingLip)} → ${yn(b.stackingLip)}`);
   if (a.lipHeight !== b.lipHeight) out.push(`lip height ${mm(a.lipHeight)} → ${mm(b.lipHeight)} mm`);
+  const ht = (s: BinSpec) => s.holderTexts.map(([k, t]) => `${k} “${t}”`).join(", ") || "none";
+  if (ht(a) !== ht(b)) out.push(`holder card texts ${ht(a)} → ${ht(b)}`);
+  if (a.cardText !== b.cardText) out.push(`card text ${q(a.cardText)} → ${q(b.cardText)}`);
+  if (a.cardTextSize !== b.cardTextSize) out.push(`card text size ${mm(a.cardTextSize)} → ${mm(b.cardTextSize)}`);
+  if (a.cardsInExport !== b.cardsInExport) out.push(`cards in export ${yn(a.cardsInExport)} → ${yn(b.cardsInExport)}`);
   return out;
 }
 

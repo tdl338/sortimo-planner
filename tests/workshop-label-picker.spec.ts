@@ -131,8 +131,8 @@ test("faces where no card fits are hatched red with the reason from the check", 
 test("the card length is the one the check picks: 30 mm, else 20 mm", async ({ page }) => {
   const form = await threeByTwo(page);
   await form.locator('input[name="dividerHeight"]').fill("50");
-  await form.locator('input[name="scoopRight"]').check();
-  await form.locator('input[name="scoopLeft"]').check();
+  await form.locator('input[name="scoopRight"]').check({ force: true });
+  await form.locator('input[name="scoopLeft"]').check({ force: true });
   await form.locator('input[name="scoopRadius"]').fill("30");
   const p = picker(page);
   await p.locator('[data-cell="0,0"]').click();

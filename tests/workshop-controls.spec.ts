@@ -9,12 +9,12 @@ test("new workshop controls reach the spec; refused options block with a reason"
 
   // Slot-only fields appear only for the slot style.
   await expect(form.locator('input[name="cardDepth"]')).toBeHidden();
-  await form.locator('select[name="labelStyle"]').selectOption("slot");
+  await form.locator('input[name="labelStyle"][value="slot"]').check({ force: true });
   await expect(form.locator('input[name="cardDepth"]')).toBeVisible();
 
   // Scoop radius and lip height are off until a scoop / the lip is on.
   await expect(form.locator('input[name="scoopRadius"]')).toBeDisabled();
-  await form.locator('input[name="scoopFront"]').check();
+  await form.locator('input[name="scoopFront"]').check({ force: true });
   await expect(form.locator('input[name="scoopRadius"]')).toBeEnabled();
   await expect(form.locator('input[name="lipHeight"]')).toBeDisabled();
   await form.locator('input[name="stackingLip"]').check();
@@ -35,7 +35,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   });
   expect(saved).toMatchObject({ labelStyle: "slot", scoopFront: true, scoopRadius: 30, stackingLip: true, lipHeight: 1, dividerLabels: "0,0,right" });
   // Reloaded from the library, the controls show the saved values.
-  await expect(form.locator('select[name="labelStyle"]')).toHaveValue("slot");
+  await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
   await expect(form.locator('input[name="scoopFront"]')).toBeChecked();
   await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("0,0,right");
 
@@ -50,27 +50,9 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await form.locator('input[name="footprintX"]').dispatchEvent("input");
   await expect(page.locator("#issues li.block")).toContainText("No label card fits");
   await expect(page.locator("#render")).toBeDisabled();
-  await form.locator('select[name="labelStyle"]').selectOption("shelf");
+  await form.locator('input[name="labelStyle"][value="shelf"]').check({ force: true });
   await expect(page.locator("#issues li.block")).toHaveCount(0);
   await expect(page.locator("#render")).toBeEnabled();
-});
-
-test("the printed label card renders and downloads on its own", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.goto("#workshop");
-  await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
-  const card = page.locator("#card-form");
-  await card.locator('input[name="cardText"]').fill("M3 nuts");
-  await card.locator('select[name="cardLength"]').selectOption("20");
-  await page.click("#render-card");
-  await expect(page.locator("#card-download")).toBeVisible({ timeout: 90_000 });
-  await expect(page.locator("#card-status")).toContainText("Card ready");
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#card-download")]);
-  expect(dl.suggestedFilename()).toBe("sortimo_card_20mm_M3_nuts.stl");
-  const head = (await (await import("node:fs/promises")).readFile((await dl.path())!)).subarray(0, 5).toString();
-  expect(head).toBe("solid");
-  // The bin result is untouched by a card render.
-  await expect(page.locator("#download")).toBeHidden();
 });
 
 test("render shows a progress bar and elapsed seconds while it runs", async ({ page }) => {
@@ -82,7 +64,7 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   await form.locator('input[name="footprintX"]').fill("6");
   await form.locator('input[name="footprintY"]').fill("4");
   await form.locator('input[name="zonesX"]').fill("1,1,1,1");
-  await form.locator('input[name="scoopFront"]').check();
+  await form.locator('input[name="scoopFront"]').check({ force: true });
   await page.click("#render");
   await expect(page.locator("#progress")).toBeVisible();
   await expect(page.locator("#status")).toContainText(/Queued|Rendering/);
@@ -118,7 +100,7 @@ test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({
   await form.locator('input[name="zonesX"]').fill("1,2");
   await form.locator('input[name="zonesY"]').fill("1,1,1");
   await expect(host).toHaveAttribute("data-dividers", "3");
-  await form.locator('input[name="scoopFront"]').check();
+  await form.locator('input[name="scoopFront"]').check({ force: true });
   await expect(host).toHaveAttribute("data-scoops", "front");
   await form.locator('input[name="stackingLip"]').check();
   await expect(host).not.toHaveAttribute("data-lip", "0");

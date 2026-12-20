@@ -1,12 +1,17 @@
 // What the Export tab offers: one row per distinct bin spec. Placed bins come
 // first (checked, with how many are placed); unplaced library bins follow so
 // they can be picked too. Versions with identical specs render once.
-import { checkBin, type BinSpec } from "../model/bin.ts";
-import { sameSpec } from "../model/library.ts";
+import { DEFAULT_BIN, cardDefines, cardsOf, checkBin, toDefines, type BinSpec } from "../model/bin.ts";
 import type { Project } from "../model/project.ts";
 import { safeName } from "./zip.ts";
 
+/** The same STL: equal generator arguments. Fields the generator never sees (card texts) do not tell bins apart. */
+export const sameBin = (a: BinSpec, b: BinSpec) => JSON.stringify(toDefines(a)) === JSON.stringify(toDefines(b));
+
 export interface ExportItem {
+  /** "card": a printed label card (I-15), rendered with `defines`; its `spec` is a placeholder. Absent = a bin. */
+  kind?: "card";
+  defines?: string[];
   key: string;            // stable row id: binId@version of the first match
   name: string;           // "Screws v2"
   file: string;           // "Screws_v2" (no extension)
@@ -28,8 +33,15 @@ export function exportItems(p: Project): ExportItem[] {
   }
   const rows: ExportItem[] = [];
   const add = (binName: string, k: string, n: number, spec: BinSpec, count: number) => {
-    const same = rows.find((r) => sameSpec(r.spec, spec));
     const ids = inCases.get(k) ?? [];
+    // I-15: a bin whose "Add to export" is on brings its label cards, once per distinct card.
+    if (spec.cardsInExport) for (const c of cardsOf(spec)) {
+      const ckey = `card|${c.text}|${c.length}|${c.size}|${spec.cardDepth}|${spec.cardThickness}`;
+      const n = c.count * Math.max(1, count), hit = rows.find((r) => r.key === ckey);
+      if (hit) hit.placed += n;
+      else rows.push({ kind: "card", defines: cardDefines(c.text, c.length, c.size, spec), key: ckey, name: `Card “${c.text}” ${c.length} mm`, file: `card_${c.length}mm_${safeName(c.text)}`, spec: DEFAULT_BIN, placed: n, cases: [], blocked: null, bedWarn: null });
+    }
+    const same = rows.find((r) => r.kind !== "card" && sameBin(r.spec, spec));
     if (same) {
       same.placed += count;
       same.cases = p.cases.map((c) => c.id).filter((id) => same.cases.includes(id) || ids.includes(id));

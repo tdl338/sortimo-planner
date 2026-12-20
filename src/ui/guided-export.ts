@@ -43,7 +43,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>("#" + id)!;
   let editingBed = false;
 
-  const placed = () => q.rows().filter((r) => r.item.placed > 0);
+  const placed = () => q.rows().filter((r) => r.item.placed > 0 && r.item.kind !== "card"); // label cards (I-15) are listed on the Export tab only
   const exported = () => placed().filter((r) => r.picked && !r.item.blocked);
 
   const drawBed = () => {
@@ -78,7 +78,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
         <ul class="qrows">${items.map(({ row: r, n }) => `
           <li data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
             <span class="nm">${esc(r.item.name)}${n > 1 ? ` × ${n}` : ""}</span>
-            <span class="sz muted">${r.item.spec.footprintX} x ${r.item.spec.footprintY}</span>
+            <span class="sz muted">${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} x ${r.item.spec.footprintY}`}</span>
             <span class="est muted">${q.rowMs(r) ? fmtApprox(q.rowMs(r)) : ""}</span>
             <span class="st ${r.status}${r.item.blocked ? " block" : ""}">${esc(r.picked || r.item.blocked ? q.statusText(r) : "Not exported")}</span>
             ${r.status === "failed" || r.status === "cancelled" ? `<button type="button" class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}

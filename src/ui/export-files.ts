@@ -40,7 +40,8 @@ export function bedLineHtml(p: string, editing: boolean): string {
     : `Print bed ${bedX} × ${bedY} · <button type="button" class="ghost" id="${p}-bed-edit">Edit</button>`;
 }
 
-export function magnetsLine(rows: QueueRow[]): string {
+export function magnetsLine(all: QueueRow[]): string {
+  const rows = all.filter((r) => r.item.kind !== "card");
   if (!rows.length) return "Magnet holes: on";
   const on = rows.filter((r) => r.item.spec.magnets).length;
   return on === rows.length ? "Magnet holes: on" : on === 0 ? "Magnet holes: off" : `Magnet holes: on for ${on} of ${rows.length} bins`;
@@ -50,6 +51,7 @@ export function magnetsLine(rows: QueueRow[]): string {
 export function labelCards(rows: QueueRow[]): { slots: number; dividers: number } {
   let slots = 0, dividers = 0;
   for (const r of rows) {
+    if (r.item.kind === "card") continue;
     const s = withDefaults(r.item.spec);
     if (geometry(s).slot) slots += Math.max(1, r.item.placed);
     dividers += checkDividerLabels(s).filter((d) => d.ok).length * Math.max(1, r.item.placed);

@@ -3,7 +3,7 @@
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
-import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, heightMm, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
+import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, freeSpotFor } from "../model/layout.ts";
@@ -35,7 +35,7 @@ export function openInWorkshop(binId: string, version?: number) {
   if (!b) return;
   const v = b.versions.find((x) => x.n === version) ?? latest(b);
   editing = { binId, version: v.n };
-  spec = { ...v.spec };
+  spec = withDefaults(v.spec);
   wsView = spec.dividerLabels.trim() ? "holders" : "3d";
 }
 
@@ -46,6 +46,7 @@ export function newInWorkshop() {
   wsView = "3d";
 }
 
+const cap = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
 const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Customizer ranges (the generator does not check them): out-of-range or empty becomes the nearest end, or the default. */
@@ -145,7 +146,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     </div><div class="ws-side">
     <p class="size-line" id="size-line"><span id="size-mm"></span> · ${bedFieldHtml("ws-bed")}</p>
     <form class="bin grouped" id="bin-form">
-      <fieldset class="grp"><legend>Size</legend>
+      <fieldset class="grp"><legend>Size <span class="muted size-hint">up to 6 × 8</span></legend>
         <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
         ${stepper("footprintX", "Footprint X (cells)", spec.footprintX)}
         ${stepper("footprintY", "Footprint Y (cells)", spec.footprintY)}
@@ -170,12 +171,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
         <label>Label text<input name="labelText" maxlength="40"></label>
         <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
-        <label>Label style<select name="labelStyle">${opt(["shelf", "slot"], spec.labelStyle)}</select></label>
+        <div class="wide"><span class="lbl">Label style</span><div class="seg" role="radiogroup" aria-label="Label style">${([["shelf", "Text shelf"], ["slot", "Card slot"]] as const).map(([v, t]) => `<label><input type="radio" name="labelStyle" value="${v}"${spec.labelStyle === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
         <label data-slot>Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
         <label data-slot>Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
       </fieldset>
-      <fieldset class="grp"><legend>Scoops</legend>
-        ${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""}> Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall</label>`).join("")}
+      <fieldset class="grp"><legend>Scoops <span class="muted size-hint">finger scoops, per wall</span></legend>
+        <div class="wide chips" role="group" aria-label="Scoop walls">${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="chip-check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""} aria-label="Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall"><span>${cap(EDGE_LABEL[w.toLowerCase() as Edge])}</span></label>`).join("")}</div>
         <label>Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
       </fieldset>
       <fieldset class="grp"><legend>Base</legend>
@@ -184,20 +185,20 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label>Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
           <small>Counts inside the chosen height.</small></label>
       </fieldset>
-    </form>
-    <form class="bin card-form" id="card-form">
-      <h3 class="fgroup">Printed label card</h3>
-      <p class="muted fgroup-note">A card to slide into a label slot or a divider label holder. Rendered on its own; print it flat.</p>
-      <label>Card text<input name="cardText" maxlength="30" value="Label"></label>
-      <label>Card length (mm)<select name="cardLength">${opt(CARD_LENGTHS.map(String), "30")}</select></label>
-      <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="4"></label>
-      <div class="card-actions"><button type="button" class="ghost" id="render-card">Render label card</button><a class="button" id="card-download" hidden>Download label card</a><span class="muted" id="card-status"></span></div>
+      <fieldset class="grp" id="card-form"><legend>Label cards</legend>
+        <label>Card text<input name="cardText" maxlength="30" aria-describedby="card-text-help"></label>
+        <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="${spec.cardTextSize}"></label>
+        <label class="check wide cards-toggle"><input name="cardsInExport" type="checkbox"${spec.cardsInExport ? " checked" : ""}> <span id="cards-n">0 cards</span> <span>· Add to export</span></label>
+        <small class="wide" id="card-text-help">Card text is used by every holder that has no text of its own. Cards are rendered with the export; the toggle is saved with the bin.</small>
+        <p class="wide muted cards-list" id="cards-list"></p>
+      </fieldset>
     </form>
     </div></div>
   </section>`;
 
   const form = el.querySelector<HTMLFormElement>("#bin-form")!;
   (form.elements.namedItem("labelText") as HTMLInputElement).value = spec.labelText;
+  (form.elements.namedItem("cardText") as HTMLInputElement).value = spec.cardText;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
   const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
   const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
@@ -206,7 +207,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
 
   // Divider-label picker (WS-07). Picker -> code goes through the field and read(); read() never writes the field.
   const labelsIn = form.elements.namedItem("dividerLabels") as HTMLInputElement;
-  const cardTextIn = el.querySelector<HTMLInputElement>('#card-form input[name="cardText"]')!;
+  const cardTextIn = form.elements.namedItem("cardText") as HTMLInputElement;
   const picker: LabelPicker = mountLabelPicker($("label-picker"), {
     getText: () => labelsIn.value,
     setText: (t) => { labelsIn.value = t; read(); },
@@ -246,7 +247,16 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       scoopRadius: clamp(n("scoopRadius"), 5, 30, DEFAULT_BIN.scoopRadius),
       stackingLip: f.has("stackingLip"),
       lipHeight: clamp(n("lipHeight"), 1, 4, DEFAULT_BIN.lipHeight),
+      cardText: s("cardText"),
+      cardTextSize: clamp(n("cardTextSize"), 2, 6, DEFAULT_BIN.cardTextSize),
+      cardsInExport: (form.elements.namedItem("cardsInExport") as HTMLInputElement).checked,
     };
+    // A holder that is no longer in the code loses its own text.
+    const keys = new Set(checkDividerLabels(spec).map((r) => r.entry));
+    if (spec.holderTexts.some(([k]) => !keys.has(k))) spec.holderTexts = spec.holderTexts.filter(([k]) => keys.has(k));
+    const cards = cardsOf(spec), nCards = cards.reduce((t, c) => t + c.count, 0);
+    $("cards-n").textContent = `${nCards} ${nCards === 1 ? "card" : "cards"}`;
+    $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use the card slot style.";
     form.querySelectorAll<HTMLElement>("[data-custom]").forEach((e) => (e.hidden = hs !== "custom"));
     $("divh-out").textContent = `${spec.dividerHeight}%`;
     const slot = spec.labelStyle === "slot";
@@ -511,36 +521,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       result.hidden = false;
       details.open = true;
       status.textContent = `Failed (${r.exitCode})`;
-    }
-  };
-
-  // --- printed label card (G-15): its own render, its own download -----------
-  const cardForm = $<HTMLFormElement>("card-form"), cardBtn = $<HTMLButtonElement>("render-card");
-  const cardDl = $<HTMLAnchorElement>("card-download"), cardStatus = $("card-status");
-  cardForm.onsubmit = (ev) => ev.preventDefault();
-  cardTextIn.addEventListener("input", () => picker.update(spec)); // the holder list names the card text
-  cardBtn.onclick = async () => {
-    read();
-    const f = new FormData(cardForm);
-    const text = String(f.get("cardText") ?? "").trim() || "Label";
-    const length = (Number(f.get("cardLength")) === 20 ? 20 : 30) as CardLength;
-    const size = clamp(Number(f.get("cardTextSize")), 2, 6, 4);
-    cardBtn.disabled = true;
-    cardDl.hidden = true;
-    const t0 = performance.now();
-    const tick = setInterval(() => (cardStatus.textContent = `Rendering… ${Math.floor((performance.now() - t0) / 1000)} s`), 500);
-    cardStatus.textContent = "Rendering…";
-    const r = await client.render(ENTRY, cardDefines(text, length, size, spec)).result;
-    clearInterval(tick);
-    cardBtn.disabled = false;
-    if (r.ok && r.stl) {
-      if (cardDl.href) URL.revokeObjectURL(cardDl.href);
-      cardDl.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
-      cardDl.download = `sortimo_card_${length}mm_${text.replace(/[^\w-]+/g, "_")}.stl`;
-      cardDl.hidden = false;
-      cardStatus.textContent = `Card ready (${(r.stl.byteLength / 1024).toFixed(0)} KB)`;
-    } else {
-      cardStatus.textContent = r.exitCode === "cancelled" ? "Cancelled" : `Card render failed (${r.exitCode}).`;
     }
   };
 }
