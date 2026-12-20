@@ -10,6 +10,7 @@ import { isFirstVisit, START_HASH, mountOnboarding } from "./ui/onboarding.ts";
 import { mountCasesStep } from "./ui/guided-cases.ts";
 import { mountExportStep } from "./ui/guided-export.ts";
 import { mountBinsStep } from "./ui/guided-bins.ts";
+import { mountLayoutStep } from "./ui/guided-layout.ts";
 import { GUIDED_HASH, isGuidedHash, mountGuided, mountModeSwitch, stepFromHash } from "./ui/guided.ts";
 import type { Step } from "./state.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
@@ -54,13 +55,13 @@ let current = "workshop";
 let lastFree = ""; // the free-canvas tab the switch returns to
 const remount = () => (store.ui.mode === "guided" ? showGuided(stepFromHash(location.hash.slice(1)) ?? store.ui.step) : show(current));
 
-/** GU-01: each step hosts an existing view until GU-03..05 build the real ones (GU-02, GU-05 and GU-06 are built). */
+/** GU-01: each step hosts an existing view until GU-03..05 build the real ones (GU-02, GU-03, GU-05 and GU-06 are built). */
 const STEP_TAB: Record<Step, string> = { cases: "planner", layout: "planner", bins: "workshop", export: "export" };
 function showGuided(step: Step) {
   store.setUi({ mode: "guided", step });
   for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", "false");
   view.replaceChildren();
-  mountGuided(view, step, (s, body) => (s === "cases" ? mountCasesStep(body) : s === "bins" ? mountBinsStep(body) : s === "export" ? mountExportStep(body, client, (h) => { location.hash = "#" + h; }) : TABS.find((t) => t.id === STEP_TAB[s])!.mount(body)), (h) => { location.hash = "#" + h; });
+  mountGuided(view, step, (s, body) => (s === "cases" ? mountCasesStep(body) : s === "bins" ? mountBinsStep(body) : s === "layout" ? mountLayoutStep(body) : s === "export" ? mountExportStep(body, client, (h) => { location.hash = "#" + h; }) : TABS.find((t) => t.id === STEP_TAB[s])!.mount(body)), (h) => { location.hash = "#" + h; });
 }
 mountModeSwitch(document.getElementById("mode-switch")!, (mode) => {
   location.hash = mode === "guided" ? "#" + GUIDED_HASH + "/" + store.ui.step : "#" + (lastFree || "planner");

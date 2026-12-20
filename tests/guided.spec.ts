@@ -460,3 +460,27 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[1].spec.zonesX, h: b.versions[1].spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.binId === "b2").map((q: any) => q.version)) }; });
   expect(st).toEqual({ n: 2, zx: "1,1,1", h: "H95", vs: [2, 2, 2] });
 });
+
+test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, only sizes with a valid spot", async ({ page }) => {
+  await page.goto("#guided/cases");
+  await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases = [{ id: "a", kind: "120", placements: [] }, { id: "b", kind: "320", placements: [] }]; }); s.store.flush(); });
+  await page.goto("#guided/layout");
+  await page.reload();
+  const g = page.locator("#guided .step-layout");
+  await expect(g.locator("#gl-title")).toHaveText("Fill the T-BOXX 120");
+  await expect(g.locator("#gl-fill")).toHaveText("0 of 17.5 filled");
+  await expect(g.locator(".gl-case.current")).toHaveText("120 #1");
+  await expect(g.locator(".planner-cols > .cases")).toBeHidden();
+  // Empty 120: a 4 x 3 fits (rotated). After a 3 x 3 it has no valid spot left: no longer offered.
+  await expect(g.locator('#size-palette [data-size="4x3"]')).toBeVisible();
+  await g.locator('#size-palette [data-size="3x3"]').click();
+  await expect(g.locator("#gl-fill")).toHaveText("9 of 17.5 filled");
+  await expect(g.locator("#grid g.bin")).toHaveCount(1);
+  await expect(g.locator('#size-palette [data-size="4x3"]')).toBeHidden();
+  await expect(g.locator('#size-palette [data-size="1x1"]')).toBeVisible();
+  // The 320 chip switches the case.
+  await g.locator('.gl-case:has-text("320 #1")').click();
+  await expect(g.locator("#gl-title")).toHaveText("Fill the T-BOXX 320");
+  await expect(g.locator("#gl-fill")).toHaveText("0 of 48 filled");
+  await expect(g.locator("#grid g.bin")).toHaveCount(0);
+});

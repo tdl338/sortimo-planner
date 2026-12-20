@@ -253,3 +253,16 @@ test("PL-01 landing rule: a 1 x 1 in the 120 never lands in the half column's x 
   await expect(page.locator("#layout-issues")).toContainText("off the floor nodes");
   await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
 });
+
+test("PL-02 a 1.5 bin dropped in the 120's half column turns its half strip to the left and shows 'rotated'", async ({ page }) => {
+  await page.click('[data-add-case="120"]');
+  const grid = page.locator("#grid"), g = (await grid.boundingBox())!, h = (await page.locator("#grid .cd-half").boundingBox())!;
+  await page.locator('#size-palette [data-size="1.5x3"]').dragTo(grid, { targetPosition: { x: h.x - g.x + h.width / 2, y: h.y - g.y + h.height / 2 } });
+  const p = await project(page);
+  expect(p.cases[0]!.placements[0]).toMatchObject({ x: 0, rot: 180 });
+  await expect(page.locator("#grid .rotated-tag")).toHaveCount(1);
+  await expect(page.locator("#sel-rotated")).toHaveText("rotated to fit");
+  await expect(page.locator("#layout-issues")).toContainText("No problems");
+  // The label edge in the library is what the user set.
+  expect(p.library[0]!.versions[0]!.spec.labelEdge).toBe("back");
+});

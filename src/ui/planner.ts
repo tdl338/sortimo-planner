@@ -3,7 +3,7 @@
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, freeSpotFor, inside, landsOk, moveStep, nearestLanding, overlaps, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, moveStep, nearestLanding, overlaps, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
@@ -20,6 +20,9 @@ let selectedCase: string | null = null;
 let selected: number | null = null; // placement index in the selected case
 let lidPick: number | null = null; // PL-09: the empty lid spot whose 120 picker is open
 
+/** GU-03: the guided Layout step shows one case at a time. */
+export function selectCase(id: string | null) { if (id !== selectedCase) { selectedCase = id; selected = null; lidPick = null; } }
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 
@@ -27,12 +30,13 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const SIZES: readonly [number, number][] = [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2], [3, 3], [4, 3], [1.5, 3], [1.5, 5]];
 const setNote = (t: string) => { const e = document.getElementById("place-note"); if (e) e.textContent = t; };
 
-function paletteHtml(bed: { bedX: number; bedY: number }): string {
+function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
   const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;
   return SIZES.map(([x, y]) => {
     const mx = x * CELL_MM, my = y * CELL_MM;
     const fits = (mx <= bed.bedX && my <= bed.bedY) || (my <= bed.bedX && mx <= bed.bedY);
-    return `<li><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
+    const spot = hasSpot(x, y);
+    return `<li${spot ? "" : ' class="nospot"'}><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
       `<span class="sz">${x} × ${y}</span><span class="chip h">${h}</span></button>` +
       (fits ? "" : `<small class="bed-flag">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`) + `</li>`;
   }).join("");
@@ -56,7 +60,7 @@ export function mountPlanner(host: HTMLElement) {
       <div class="board">
         <div id="board-title" class="muted"></div>
         <svg id="grid" xmlns="${SVGNS}" tabindex="0" aria-label="Case grid"></svg>
-        <p class="muted hint">Drag bins to move (half-cell steps). Keys on a selected bin: arrows move, R rotates, Delete removes.</p>
+        <p class="muted hint">Drag bins to move: they snap to the floor nodes. Keys on a selected bin: arrows move, R rotates, Delete removes.</p>
       </div>
       <aside class="library">
         <h3>Bins</h3>
@@ -113,7 +117,7 @@ export function mountPlanner(host: HTMLElement) {
           : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
     } else lid.innerHTML = "";
 
-    $("size-palette").innerHTML = paletteHtml(p.settings);
+    $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
     $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 });
     $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders
 
@@ -132,7 +136,7 @@ export function mountPlanner(host: HTMLElement) {
       const where = (n: number) => { const u = usedIn(n); return u.length === 0 ? "not placed" : [...new Set(u)].map((c) => `${u.filter((x) => x === c).length}× ${c}`).join(", "); };
       const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
       const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><b>v${v.n}</b> · ${esc(when(v.createdAt))}${v.note ? ` · ${esc(v.note)}` : ""} · ${heightMm(v.spec.height)} mm · ${esc(where(v.n))}</li>`).join("") : "";
-      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at (${pl.x}, ${pl.y}) · ${pl.rot}°` : ""}</p>
+      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at (${pl.x}, ${pl.y}) · ${pl.rot}°${inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}` : ""}</p>
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         <div class="row">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
         <button class="ghost" id="edit">Open v${pl.version} in Workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>
@@ -223,6 +227,12 @@ export function mountPlanner(host: HTMLElement) {
         const tw = 92 / ppm, th = 15 / ppm, tx = o.x + 4 / ppm, ty = o.y + 4 / ppm;
         g += `<g class="outdated"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
           `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">v${pl.version} · v${latest(lb).n} available</text></g>`;
+      }
+      // PL-02: a half bin in the 120 turned so its half strip lies in the half column gets a "rotated" tag.
+      if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9) {
+        const tw = 52 / ppm, th = 15 / ppm, tx = o.x + 4 / ppm, ty = o.y + o.h - th - 4 / ppm;
+        g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#2B59C3"/>` +
+          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
       }
       g += `</g>`;
       if (i === selected) sel = selectionSvg(rect, ppm);
