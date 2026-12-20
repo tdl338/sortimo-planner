@@ -151,7 +151,7 @@ const seed = {
   schemaVersion: 2, name: "Seed", settings: { bedX: 256, bedY: 256 },
   library: [
     lib("b-fast", "Fasteners", "green", { footprintX: 2, footprintY: 1, zonesX: "1,1", labelEdge: "back" }),
-    lib("b-tools", "Tools", "orange", { footprintX: 3, footprintY: 2, zonesX: "1,2", zonesY: "1", labelEdge: "left", dividerHeight: 60 }),
+    lib("b-tools", "Tools", "orange", { footprintX: 3, footprintY: 2, zonesX: "1,2", zonesY: "1", labelEdge: "left", dividerHeight: 60, labelStyle: "slot", labelHeight: 14 }),
     lib("b-bare", "Bare", "purple", { footprintX: 2, footprintY: 2, label: false, zonesX: "1,1,1", zonesY: "1,1" }),
   ],
   cases: [
@@ -168,7 +168,7 @@ const seed = {
     { id: "c120b", kind: "120", placements: [] },
   ],
 };
-type Detail = { name: string; tint: string; color: string; shelfEdge: string | null; dividers: { axis: "x" | "y"; at: number; h: number }[]; w: number; d: number; h: number };
+type Detail = { name: string; tint: string; color: string; shelfEdge: string | null; shelfDepth: number | null; shelfTop: number | null; dividers: { axis: "x" | "y"; at: number; h: number }[]; w: number; d: number; h: number };
 const loadSeed = async (page: import("@playwright/test").Page) => {
   // The page flushes its own (empty) project on pagehide, which would overwrite the seed; stop that for this reload.
   await page.evaluate((doc) => {
@@ -275,6 +275,13 @@ test("3D bins: dividers and the label shelf on the real, rotated edge; tints mat
   expect(d["bin-5"]!.shelfEdge).toBeNull();
   expect(d["bin-5"]!.dividers.map((v) => v.axis).sort()).toEqual(["x", "x", "y"]);
 
+  // The label shelf is as deep and as high as the generator makes it (geometry(): label_height, top 1 mm under the rim,
+  // lowered by the card frame for a slot), not a guess: Fasteners 10 mm shelf, Tools a 14 mm slot shelf.
+  expect(d["bin-0"]!.shelfDepth).toBeCloseTo(10, 1); expect(d["bin-0"]!.shelfTop).toBeCloseTo(63.5 - 1, 1);
+  expect(d["bin-2"]!.shelfDepth).toBeCloseTo(10, 1);
+  expect(d["bin-3"]!.shelfDepth).toBeCloseTo(14, 1); expect(d["bin-3"]!.shelfTop).toBeCloseTo(63.5 - 1 - 1.6, 1);
+  expect(d["bin-4"]!.shelfDepth).toBeCloseTo(14, 1);
+
   // Tints are the plan's colors for the same library bin.
   expect(d["bin-0"]!.tint).toBe("green"); expect(d["bin-0"]!.color).toBe("#DBEFE2");
   expect(d["bin-3"]!.tint).toBe("orange"); expect(d["bin-3"]!.color).toBe("#FBE6D0");
@@ -333,4 +340,35 @@ test("3D plan panel: a project with no bins says so and the Export button is off
   await expect(panel.locator("#p3-print-empty")).toBeVisible();
   await expect(panel.locator("#p3-export")).toBeDisabled();
   await expect(panel.locator("#p3-export")).toHaveText("Export project · 0 bins");
+});
+
+// ---- T77: tints under the scene lighting -------------------------------------------------------
+/** The canvas's pixels at the given points (css px from its top left), read back from a screenshot. */
+const pixelsAt = async (page: import("@playwright/test").Page, pts: [number, number][]) => {
+  const png = (await page.locator("#p3-view canvas").screenshot()).toString("base64");
+  return page.evaluate(async ({ png, pts }) => {
+    const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const cv = new OffscreenCanvas(bmp.width, bmp.height), cx = cv.getContext("2d")!;
+    cx.drawImage(bmp, 0, 0);
+    return pts.map(([x, y]) => [...cx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+  }, { png, pts });
+};
+const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+
+test("3D bins: a bin floor seen from above has the plan's tint color", async ({ page }) => {
+  await loadSeed(page);
+  await page.locator('#p3-mode [data-mode="side"]').click();
+  const pv = page.locator(".preview3d");
+  await pv.evaluate((el) => (el as unknown as { p3: { topDown(): void } }).p3.topDown());
+  const floors = JSON.parse((await pv.getAttribute("data-bin-floor"))!) as Record<string, [number, number]>;
+  const keys = Object.keys(floors).filter((k) => k.startsWith("c320/")).sort();
+  const px = await pixelsAt(page, keys.map((k) => floors[k]!));
+  const all = JSON.parse((await pv.getAttribute("data-bin-detail"))!) as Record<string, Detail[]>;
+  keys.forEach((k, i) => {
+    const want = hex(all["c320"]!.find((x) => `c320/${x.name}` === k)!.color);
+    // The scene lights must not darken the tint: a floor pixel is the plan's color within a few levels.
+    for (let ch = 0; ch < 3; ch++) expect(Math.abs(px[i]![ch]! - want[ch]!), `${k} channel ${ch}: ${px[i]} vs ${want}`).toBeLessThanOrEqual(6);
+  });
+  expect(keys).toHaveLength(6);
+  await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-tints.png" });
 });

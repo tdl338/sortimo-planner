@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { newId, store } from "../state.ts";
 import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
-import { BIN_FLOOR_MM, dividerCenters, geometry, type BinSpec } from "../model/bin.ts";
+import { BIN_FLOOR_MM, dividerCenters, geometry, withDefaults, type BinSpec } from "../model/bin.ts";
 import { footprint, specOf, caseLabel } from "../model/layout.ts";
 import { planPanelHtml } from "./assembly-plan.ts";
 import { binTint, TINT_NAMES, TINTS, type TintName } from "./bin-draw.ts";
@@ -17,6 +17,7 @@ import type { CaseKind } from "../model/cases.ts";
 const WALL = 6;        // mm, drawn case wall (not measured)
 const FLOOR = 6;       // mm, drawn case floor
 const LID = 8;         // mm, drawn lid thickness
+const LIT_UP = 0.743;  // share of an up-facing face's color the scene lights give it (see makeMats)
 const GAP = 2;         // mm between neighboring bins, so edges read
 
 let selectedCase: string | null = null;
@@ -28,8 +29,9 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
  * the dividers from the zone ratios and the label shelf on the label edge. The caller turns the group by the
  * placement's rotation, so the shelf and dividers land on the real edge (AS-05). Colors are the plan's tint.
  */
-function buildBin(s: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE.Group {
+function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE.Group {
   const g = new THREE.Group();
+  const s = withDefaults(spec); // an older save may lack newer fields (card thickness, label style)
   const geo = geometry(s);
   const w0 = s.footprintX * CELL_MM - GAP, d0 = s.footprintY * CELL_MM - GAP, bh = geo.total, T = 1.5;
   const part = (name: string, w: number, d: number, h: number, x: number, y: number, z: number, m: THREE.Material) => {
@@ -162,7 +164,10 @@ function makeMats(): Mats {
   const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
   const free = new THREE.LineDashedMaterial({ color: 0x2563eb, dashSize: 8, gapSize: 6 });
   // The plan's colors: body = bg, dividers = bd (its outline), label shelf = fr (its label band).
-  const mk = (c: string) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c), roughness: 0.7 });
+  // Under the scene's lights an up-facing face comes out at LIT_UP of its albedo (measured: a floor pixel is ~0.88 of the
+  // plan's color in sRGB, ~0.74 in linear light). The emissive term tops up exactly that part, so floors and rims show the
+  // plan's color and the walls still shade a little darker.
+  const mk = (c: string) => { const col = new THREE.Color(c); return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7 }); };
   const bins = new Map(TINT_NAMES.map((t) => [t, { name: t, body: mk(TINTS[t].bg), divider: mk(TINTS[t].bd), shelf: mk(TINTS[t].fr) }] as const));
   return { free, edge, shell, lid, label, handle, bin: (t) => bins.get(t)!, dispose() { [free, edge, shell, lid, label, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.dispose(); b.divider.dispose(); b.shelf.dispose(); } } };
 }
@@ -358,6 +363,16 @@ export function mountPreview(el: HTMLElement) {
       c[id] = [Math.round(((tmp.x + 1) / 2) * w), Math.round(((1 - tmp.y) / 2) * h)];
     }
     root.dataset.caseCenters = JSON.stringify(c);
+    // Where a floor point of each bin lands on screen (tests sample the pixel there to compare the tint with the plan's).
+    const fl: Record<string, [number, number]> = {};
+    for (const s of stacks) s.group.traverse((o) => {
+      const floor = o.name === "floor" && o.parent?.name.startsWith("bin-") ? (o as THREE.Mesh) : null;
+      if (!floor) return;
+      const gp = (floor.geometry as THREE.BoxGeometry).parameters;
+      const q = floor.localToWorld(new THREE.Vector3(-gp.width / 4, -gp.height / 4, gp.depth / 2)).project(camera);
+      fl[`${(floor.parent!.parent as THREE.Object3D).userData.caseId}/${floor.parent!.name}`] = [Math.round(((q.x + 1) / 2) * w), Math.round(((1 - q.y) / 2) * h)];
+    });
+    root.dataset.binFloor = JSON.stringify(fl);
   };
   const draw = () => { renderer.render(scene, camera); placeLabels(); };
   controls.addEventListener("change", draw);
@@ -387,6 +402,20 @@ export function mountPreview(el: HTMLElement) {
     controls.update();
     draw();
   };
+  // Test hook: look straight down at the selected stack, so a test can read what a bin's floor really looks like.
+  (root as HTMLElement & { p3?: { topDown(): void } }).p3 = { topDown() {
+    const mine = stacks.find((s) => s.ids.includes(selectedCase!));
+    if (!mine) return;
+    const box = new THREE.Box3().setFromObject(mine.group), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const dist = Math.max(size.y / 2 / tan, size.x / 2 / (tan * camera.aspect)) * 1.1 + box.max.z;
+    camera.position.set(c.x, c.y - dist * 0.001, dist);
+    camera.near = dist / 100; camera.far = dist * 10;
+    camera.updateProjectionMatrix();
+    controls.target.set(c.x, c.y, 0);
+    controls.update();
+    draw();
+  } };
   const resize = () => {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
