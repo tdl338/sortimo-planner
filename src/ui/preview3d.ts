@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { store } from "../state.ts";
-import { CASES, CELL_MM } from "../model/cases.ts";
+import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
 import { heightMm } from "../model/bin.ts";
 import { footprint, specOf, caseLabel } from "../model/layout.ts";
 import { rotatedEdge } from "./planner.ts";
@@ -80,21 +80,27 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats): Built {
   const c = CASES[inst.kind];
   if (c.lidSpots > 0) {
     const W = c.cellsX * CELL_MM, D = c.cellsY * CELL_MM, top = c.maxBinHeightMm + 4;
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(W + 2 * WALL, D + 2 * WALL, LID), mats.lid);
-    lid.position.set(W / 2, D / 2, top + LID / 2);
+    // Lid at the real outer size (358 x 444), centered over the case.
+    const o = OUTER_MM[inst.kind];
+    const mx = W / 2, my = D / 2;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(o.x, o.y, LID), mats.lid);
+    lid.position.set(mx, my, top + LID / 2);
     lid.name = "lid";
     root.add(lid);
     const spots = inst.lidSpots ?? [null, null];
     const k = CASES["120"];
-    const w120 = k.cellsX * CELL_MM + 2 * WALL, d120 = k.cellsY * CELL_MM + 2 * WALL;
-    // Two spots side by side, one on each half (P-02), centered front to back.
-    const gap = 10, startX = W / 2 - w120 - gap / 2;
+    const w120 = k.cellsX * CELL_MM, d120 = k.cellsY * CELL_MM; // inner grid of a 120
+    // Two 120s turned 90 degrees, one on each half of the lid (P-02), both inside it.
+    const centers = lidSpotCenters(inst.kind);
     spots.forEach((id, i) => {
       if (!id) return;
       const small = p.cases.find((x) => x.id === id && x.kind === "120");
       if (!small) return void issues.push(`Lid spot ${i + 1}: case not found.`);
       const g = buildCase(p, small, mats);
-      g.position.set(startX + i * (w120 + gap) + WALL, (D - d120) / 2 + WALL, top + LID + FLOOR);
+      const { cx, cy } = centers[i]!;
+      // Rotating +90 degrees maps local (x, y) to (-y, x): inner center (w/2, d/2) -> (-d/2, w/2).
+      g.rotation.z = Math.PI / 2;
+      g.position.set(mx + cx + d120 / 2, my + cy - w120 / 2, top + LID + FLOOR);
       g.name = `lid-${i}`;
       root.add(g);
     });
@@ -113,7 +119,7 @@ export function mountPreview(el: HTMLElement) {
         <button id="p3-fit">Fit to view</button></div>
       <p class="muted hint" id="p3-note"></p>
       <div id="p3-view" class="viewer3d"></div>
-      <p class="muted hint">Drag to orbit, scroll to zoom. Cases are simple boxes drawn to the grid, not to real outer sizes. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
+      <p class="muted hint">Drag to orbit, scroll to zoom. The lid is drawn at its real outer size (358 x 444 mm). Cases are simple boxes drawn to the grid, not to real outer sizes. Bins are boxes at their real footprint and height; the dark strip marks the label edge. To see one bin's real shape, render it in the Bin workshop.</p>
     </section>`;
   const sel = root.querySelector<HTMLSelectElement>("#p3-case")!;
   const note = root.querySelector<HTMLElement>("#p3-note")!;
@@ -183,6 +189,16 @@ export function mountPreview(el: HTMLElement) {
       (CASES[inst.kind].lidSpots ? `, ${on} T-BOXX 120 on the lid` + (on ? "" : " (set lid spots in the Planner)") : "") + "." +
       (issues.length ? " " + issues.join(" ") : "");
     root.dataset.meshes = String(group.children.length);
+    // Bounding boxes of the lid and the 120s on it, [minX, minY, minZ, maxX, maxY, maxZ] in mm,
+    // so tests can check the 120s sit inside the lid.
+    const bounds: Record<string, number[]> = {};
+    for (const name of ["lid", "lid-0", "lid-1"]) {
+      const o = group.getObjectByName(name);
+      if (!o) continue;
+      const b = new THREE.Box3().setFromObject(o);
+      bounds[name] = [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map((v) => Math.round(v * 100) / 100);
+    }
+    root.dataset.bounds = JSON.stringify(bounds);
     fit();
   };
   sel.onchange = () => { selectedCase = sel.value; build(); };

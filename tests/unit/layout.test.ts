@@ -70,3 +70,15 @@ test("lid spots: only 120s, each on one spot, none on a 120 (P-01, P-02)", () =>
   const on120: CaseInstance = { id: "s3", kind: "120", placements: [], lidSpots: ["s1", null] };
   assert.ok(lidIssues(proj({}, [on120, s1])).some((i) => i.message.includes("has no lid spots")));
 });
+
+import { lidSpotCenters, OUTER_MM } from "../../src/model/cases.ts";
+test("two 120s fit within the 320/330 lid footprint (Q33)", () => {
+  for (const kind of ["320", "330"] as const) {
+    const lid = OUTER_MM[kind], [a, b] = lidSpotCenters(kind) as [ReturnType<typeof lidSpotCenters>[0], ReturnType<typeof lidSpotCenters>[0]];
+    for (const s of [a, b]) {
+      assert.ok(Math.abs(s.cx) + s.sx / 2 <= lid.x / 2, "inside lid in x");
+      assert.ok(Math.abs(s.cy) + s.sy / 2 <= lid.y / 2, "inside lid in y");
+    }
+    assert.ok(a.cy + a.sy / 2 <= b.cy - b.sy / 2, "the two 120s do not overlap");
+  }
+});
