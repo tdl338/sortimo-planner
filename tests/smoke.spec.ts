@@ -24,7 +24,7 @@ const CASES: Record<string, Record<string, unknown>> = {
 
 test.describe.configure({ mode: "serial" });
 
-test("workshop UI renders the default bin and offers a download", async ({ page }) => {
+test("workshop UI renders the default bin and offers a download", async ({ page, browserName }) => {
   await page.goto("#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   await page.click("#render");
@@ -34,6 +34,9 @@ test("workshop UI renders the default bin and offers a download", async ({ page 
   await expect(page.locator("#viewer canvas")).toBeVisible();
   await expect(page.locator("#details")).not.toHaveAttribute("open", "");
   await expect(page.locator("#log")).not.toContainText("Could not initialize localization");
+  // WebKit worker stacks are too small for the generator: renders fall back to
+  // the page thread there (T30); every other engine stays on the worker.
+  expect(await page.evaluate(() => (window as any).sortimo.client.onPage)).toBe(browserName === "webkit");
 });
 
 test("a missing engine file shows a load error instead of hanging", async ({ page }) => {

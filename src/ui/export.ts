@@ -160,12 +160,14 @@ async function buildDownload() {
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
+let onPage = () => false;
+
 function statusText(r: Row): string {
   if (r.item.blocked) return `Can't render: ${r.item.blocked}`;
   switch (r.status) {
     case "idle": return "";
     case "queued": return "Waiting";
-    case "rendering": return `Rendering ${Math.round((performance.now() - (r.started ?? performance.now())) / 1000)} s`;
+    case "rendering": return onPage() ? "Rendering… page may pause" : `Rendering ${Math.round((performance.now() - (r.started ?? performance.now())) / 1000)} s`;
     case "done": return r.cached ? "Done (cached)" : `Done in ${((r.ms ?? 0) / 1000).toFixed(1)} s`;
     case "failed": return `Failed (${r.error})`;
     case "cancelled": return "Cancelled";
@@ -173,6 +175,7 @@ function statusText(r: Row): string {
 }
 
 export function mountExport(el: HTMLElement, client: RenderClient) {
+  onPage = () => client.onPage;
   syncRows();
   const root = el.appendChild(document.createElement("section"));
   root.className = "panel export";

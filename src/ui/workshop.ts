@@ -193,7 +193,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const off = client.onChange((id, st, line) => {
       if (id !== job.id) return;
       if (line && !HARMLESS.some((h) => h.test(line))) log.textContent += line + "\n";
-      status.textContent = st === "queued" ? "Queued…" : st === "rendering" ? "Rendering…" : "";
+      status.textContent = st === "queued" ? "Queued…" : st === "rendering" ? (client.onPage ? "Rendering… page may pause" : "Rendering…") : "";
     });
     cancelBtn.onclick = () => client.cancel(job.id);
     const r = await job.result;
