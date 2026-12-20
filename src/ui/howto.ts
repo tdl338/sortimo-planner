@@ -18,12 +18,13 @@ export function mountHowto(el: HTMLElement) {
     <p>Every case is a grid of ${CELL_MM} mm cells. The 320 and 330 are ${c320.cellsX} cells across and ${c320.cellsY} deep.
     The 320 takes bins up to ${c320.maxBinHeightMm} mm tall, the 330 up to ${CASES["330"].maxBinHeightMm} mm.
     A bin covers whole or half cells, in steps of 0.5, up to 8 x 6 cells (one side at most 6).
-    Drag bins in the Planner to move them in half-cell steps, press R to rotate, and watch the Checks list for overlaps and bins that stick out.</p>
+    Drag bins in the Planner and they snap to the floor nodes, one whole cell at a time (arrow keys do the same). Press R to rotate.
+    A drop on a spot that is taken or off the floor nodes is refused. The Checks list names overlaps, bins that stick out and bins off the nodes.</p>
 
     <h3 id="howto-120">The 120 half column</h3>
-    <p>The T-BOXX 120 is ${c120.cellsX} x ${c120.cellsY} cells. Its left column is only 1.5 cells wide:
-    one full cell plus a half cell. Bins with a half cell on one side (1.5 or 2.5) go there,
-    and you can rotate a bin (press R) to make it fit. The Planner draws the half column with its own grid lines.</p>
+    <p>The T-BOXX 120 is ${c120.cellsX} x ${c120.cellsY} cells, and its left edge is a half column: half a cell wide (1.5 cells with the column next to it), drawn hatched in the Planner.
+    A bin with a half cell on one side (1.5 or 2.5) puts that half in the half column. When you drop one in the 120 it turns to fit on its own and shows a <em>rotated</em> tag.
+    Whole bins sit to the right of it.</p>
 
     <h3 id="howto-edges">Label edges: hinge, handle, left, right</h3>
     <p>A bin's label sits on one edge. Edges are named the way you see the case from the front:</p>
@@ -32,20 +33,20 @@ export function mountHowto(el: HTMLElement) {
       <li><strong>Handle</strong> is the front, the bottom edge in the Planner, where the carrying handle of a 320 or 330 is.</li>
       <li><strong>Left</strong> and <strong>right</strong> are the side edges.</li>
     </ul>
-    <p>Pick the label edge in the Bin workshop. The Planner always draws the hinge at the top.</p>
+    <p>Pick the label edge from the four pictures in guided step 3 (Bins) or in the Bin workshop. Turning a bin to fit does not change its label edge. The Planner always draws the hinge at the top.</p>
 
     <h3 id="howto-lid">Lid spots</h3>
-    <p>A 320 or 330 lid holds two 120 cases, side by side: a left half and a right half. Add a 120 to the project,
-    then choose it under <em>Lid spots</em> in the Planner while a 320 or 330 is selected.
-    A 120 on a lid spot is also shown in the 3D tab. Deleting a 120 empties its spot.</p>
+    <p>A 320 or 330 lid holds two 120 cases, side by side: a left spot and a right spot. Add a 120 to the project,
+    select the 320 or 330 in the Planner, then click a spot on the lid map to put a 120 on it. Click a filled spot to clear it.
+    The 3D tab shows the 120s on their lids, and its stack panel can unhook them too. Deleting a 120 empties its spot.</p>
 
     <h3 id="howto-export">Export formats</h3>
-    <p>On the Export tab, tick the bins to render, then choose one format:</p>
+    <p>The Export tab (or guided step 4) lists the bins by case; placed bins are picked for you. Start the run, then download from the Files panel:</p>
     <ul>
-      <li><strong>Zip of STL files</strong>: one STL per bin.</li>
-      <li><strong>One 3MF</strong>: all bins in a single file, with an option for one copy per placed bin.</li>
+      <li><strong>STL per bin (.zip)</strong>: one STL per bin, ready as soon as the first bin is done.</li>
+      <li><strong>One 3MF per case</strong>: unlocks when every bin is done, with an option for one copy per placed bin.</li>
     </ul>
-    <p>Rendering takes a few seconds per bin. You can cancel a row, or the whole run, and switch tabs while it works.</p>
+    <p>Rendering takes a few seconds per bin. You can pause, cancel a row or the whole run, retry a failed bin, and switch tabs while it works: the top bar shows the progress.</p>
 
     <h3 id="howto-print">Print tips</h3>
     <ul>
