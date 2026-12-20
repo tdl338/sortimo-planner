@@ -35,6 +35,12 @@ export interface BinSpec {
   cardDepth: number;         // mm, 6..10
   cardThickness: number;     // mm, 0.3..1
   dividerLabels: string;     // "col,row,face; ..." as the generator parses it
+  // Label cards (I-14, I-15). App-only: the generator draws no text on a holder or slot (card_text is read only for
+  // part = "card"), so none of these reach toDefines and the bin's STL does not depend on them.
+  holderTexts: [face: string, text: string][]; // card text per divider holder, keyed "col,row,face", sorted by key; never mutate, replace
+  cardText: string;          // card text of a holder that has none of its own
+  cardTextSize: number;      // mm, 2..6
+  cardsInExport: boolean;    // the cards this bin calls for are also in the Export queue
 }
 
 export const DEFAULT_BIN: BinSpec = {
@@ -45,6 +51,7 @@ export const DEFAULT_BIN: BinSpec = {
   scoopFront: false, scoopBack: false, scoopLeft: false, scoopRight: false, scoopRadius: 15,
   stackingLip: false, lipHeight: 2.5,
   labelStyle: "shelf", cardDepth: 8, cardThickness: 0.5, dividerLabels: "",
+  holderTexts: [], cardText: "Label", cardTextSize: 4, cardsInExport: false,
 };
 
 export const PRESET_HEIGHT_MM = { H63: 63.5, H95: 95.5 } as const;
@@ -358,5 +365,35 @@ function checkGenerator(s: BinSpec): Issue[] {
     if (ds.some((d) => sgn * d + WALL / 2 > shelfY0 - s.labelHeight))
       out.push({ level: "warn", code: "divider-under-label", message: `A divider sits under the ${edgeName} label shelf and leaves a sliver zone; use fewer or smaller zones on that side.` });
   }
+  return out;
+}
+
+// ---- Label cards a bin calls for (I-14, I-15) ----
+
+export const holderTextOf = (s: Pick<BinSpec, "holderTexts">, key: string): string =>
+  (Array.isArray(s.holderTexts) ? s.holderTexts : []).find((p) => p?.[0] === key)?.[1] ?? "";
+
+/** The texts with `key` set to `text` (removed when blank), sorted by key so equal specs compare equal. */
+export const withHolderText = (list: BinSpec["holderTexts"], key: string, text: string): BinSpec["holderTexts"] =>
+  [...(Array.isArray(list) ? list : []).filter((p) => p[0] !== key), ...(text.trim() ? [[key, text] as [string, string]] : [])].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+
+/** The card a divider holder gets: its own text, else the bin's default card text. */
+export const holderCardText = (s: BinSpec, key: string): string => holderTextOf(s, key).trim() || s.cardText.trim() || "Label";
+
+export interface CardNeed { text: string; length: CardLength; size: number; count: number; source: "holder" | "slot" }
+
+/**
+ * The printed cards this bin needs: one per divider holder the generator builds (the longest card that fits,
+ * as checkDividerLabels says), plus one for the label slot. Same text and length are one entry with a count.
+ */
+export function cardsOf(spec: BinSpec): CardNeed[] {
+  const s = withDefaults(spec), out: CardNeed[] = [];
+  const add = (text: string, length: CardLength, source: CardNeed["source"]) => {
+    const hit = out.find((c) => c.text === text && c.length === length && c.source === source);
+    if (hit) hit.count++; else out.push({ text, length, size: s.cardTextSize, count: 1, source });
+  };
+  const g = geometry(s);
+  if (g.slot) add(s.labelText.trim() || s.cardText.trim() || "Label", ([...CARD_LENGTHS].sort((a, b) => b - a).find((l) => l <= g.cardMax) ?? 20) as CardLength, "slot");
+  for (const r of checkDividerLabels(s)) if (r.ok && r.cardLength) add(holderCardText(s, r.entry), r.cardLength as CardLength, "holder");
   return out;
 }

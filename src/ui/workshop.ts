@@ -3,7 +3,7 @@
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
-import { CARD_LENGTHS, DEFAULT_BIN, EDGE_LABEL, cardDefines, checkBin, heightMm, toDefines, type BinSpec, type CardLength, type Edge } from "../model/bin.ts";
+import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, freeSpotFor } from "../model/layout.ts";
@@ -25,6 +25,9 @@ let spec: BinSpec = { ...DEFAULT_BIN };
 let caseKind: CaseKind = "320";
 /** The library bin + version loaded in the form, or null for a new, unsaved bin. */
 let editing: { binId: string; version: number } | null = null;
+/** I-13: what the centre column shows. Picked by the person; a bin that already has card holders opens on them. */
+type WsView = "holders" | "3d";
+let wsView: WsView = "3d";
 
 /** Load a library bin version into the workshop (used by the planner). */
 export function openInWorkshop(binId: string, version?: number) {
@@ -32,15 +35,18 @@ export function openInWorkshop(binId: string, version?: number) {
   if (!b) return;
   const v = b.versions.find((x) => x.n === version) ?? latest(b);
   editing = { binId, version: v.n };
-  spec = { ...v.spec };
+  spec = withDefaults(v.spec);
+  wsView = spec.dividerLabels.trim() ? "holders" : "3d";
 }
 
 /** Start a new, unsaved bin from the defaults (WS-04 "New bin", planner "New bin in Workshop"). */
 export function newInWorkshop() {
   editing = null;
   spec = { ...DEFAULT_BIN };
+  wsView = "3d";
 }
 
+const cap = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
 const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Customizer ranges (the generator does not check them): out-of-range or empty becomes the nearest end, or the default. */
@@ -62,11 +68,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const custom = typeof spec.height === "number";
   el.innerHTML = `
   <section class="panel workshop">
+    <div class="ws-head">
     <h2>Bin workshop</h2>
-    <div class="ws-cols"><aside class="ws-lib" aria-label="Library">
-      <button class="ghost" id="ws-new">New bin</button>
-      <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
-    </aside><div class="ws-main">
+    <span class="chip ws-chip" id="ws-chip" data-testid="ws-chip"></span>
     <div class="lib-bar">
       <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
         ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
@@ -75,6 +79,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <button class="primary" id="save-open" aria-haspopup="dialog">Save…</button>
         <span class="muted" id="lib-state"></span>
       </div>
+    </div>
     </div>
     <dialog id="save-dialog" class="upd sv"><form method="dialog" id="sv-form">
       <h3 id="sv-title">Save to the library</h3>
@@ -102,9 +107,46 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <button class="primary" value="selected" id="upd-yes">Update selected</button>
       </div>
     </form></dialog>
+    <div class="ws-cols"><aside class="ws-lib" aria-label="Library">
+      <button class="ghost" id="ws-new">New bin</button>
+      <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
+    </aside><div class="ws-main">
+      <div class="ws-tabs">
+        <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["holders", "Card holders"], ["3d", "3D"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
+        <span class="muted ws-hint" id="ws-view-hint"></span>
+      </div>
+      <ul class="issues" id="issues"></ul>
+      <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
+      <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "3d" ? "" : " hidden"}>
+        <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
+          <figcaption class="muted">drawn in the browser, no render</figcaption></figure>
+        <div class="result" id="result" hidden>
+          <strong id="result-title"></strong>
+          <div class="viewer" id="viewer" hidden></div>
+          <a class="button primary" id="download" hidden>Download STL</a>
+        </div>
+        <details class="log-details" id="details" hidden>
+          <summary>Details (OpenSCAD log)</summary>
+          <pre class="log" id="log"></pre>
+        </details>
+      </div>
+      <div class="ws-foot">
+        <div class="place-bar" id="place-bar">
+          <span id="place-text"></span>
+          <button type="button" class="primary" id="place-btn" hidden></button>
+          <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
+        </div>
+        <div class="actions">
+          <button class="primary" id="render">Render STL</button>
+          <button class="ghost" id="cancel" hidden>Cancel</button>
+          <span class="muted" id="status"></span>
+          <progress id="progress" hidden></progress>
+        </div>
+      </div>
+    </div><div class="ws-side">
     <p class="size-line" id="size-line"><span id="size-mm"></span> · ${bedFieldHtml("ws-bed")}</p>
     <form class="bin grouped" id="bin-form">
-      <fieldset class="grp"><legend>Size</legend>
+      <fieldset class="grp"><legend>Size <span class="muted size-hint">up to 6 × 8</span></legend>
         <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
         ${stepper("footprintX", "Footprint X (cells)", spec.footprintX)}
         ${stepper("footprintY", "Footprint Y (cells)", spec.footprintY)}
@@ -117,10 +159,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
         <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
         <label>Divider height <output id="divh-out">${spec.dividerHeight}%</output><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
-        <div class="wide" id="label-picker" data-testid="label-picker"></div>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
           <label>Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
-            <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker above fills this in, and typing here updates the picker.</small></label>
+            <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker fills this in, and typing here updates the picker.</small></label>
         </details>
       </fieldset>
       <fieldset class="grp"><legend>Label</legend>
@@ -130,12 +171,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
         <label>Label text<input name="labelText" maxlength="40"></label>
         <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
-        <label>Label style<select name="labelStyle">${opt(["shelf", "slot"], spec.labelStyle)}</select></label>
+        <div class="wide"><span class="lbl">Label style</span><div class="seg" role="radiogroup" aria-label="Label style">${([["shelf", "Text shelf"], ["slot", "Card slot"]] as const).map(([v, t]) => `<label><input type="radio" name="labelStyle" value="${v}"${spec.labelStyle === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
         <label data-slot>Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
         <label data-slot>Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
       </fieldset>
-      <fieldset class="grp"><legend>Scoops</legend>
-        ${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""}> Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall</label>`).join("")}
+      <fieldset class="grp"><legend>Scoops <span class="muted size-hint">finger scoops, per wall</span></legend>
+        <div class="wide chips" role="group" aria-label="Scoop walls">${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="chip-check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""} aria-label="Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall"><span>${cap(EDGE_LABEL[w.toLowerCase() as Edge])}</span></label>`).join("")}</div>
         <label>Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
       </fieldset>
       <fieldset class="grp"><legend>Base</legend>
@@ -144,44 +185,20 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label>Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
           <small>Counts inside the chosen height.</small></label>
       </fieldset>
+      <fieldset class="grp" id="card-form"><legend>Label cards</legend>
+        <label>Card text<input name="cardText" maxlength="30" aria-describedby="card-text-help"></label>
+        <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="${spec.cardTextSize}"></label>
+        <label class="check wide cards-toggle"><input name="cardsInExport" type="checkbox"${spec.cardsInExport ? " checked" : ""}> <span id="cards-n">0 cards</span> <span>· Add to export</span></label>
+        <small class="wide" id="card-text-help">Card text is used by every holder that has no text of its own. Cards are rendered with the export; the toggle is saved with the bin.</small>
+        <p class="wide muted cards-list" id="cards-list"></p>
+      </fieldset>
     </form>
-    <form class="bin card-form" id="card-form">
-      <h3 class="fgroup">Printed label card</h3>
-      <p class="muted fgroup-note">A card to slide into a label slot or a divider label holder. Rendered on its own; print it flat.</p>
-      <label>Card text<input name="cardText" maxlength="30" value="Label"></label>
-      <label>Card length (mm)<select name="cardLength">${opt(CARD_LENGTHS.map(String), "30")}</select></label>
-      <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="4"></label>
-      <div class="card-actions"><button type="button" class="ghost" id="render-card">Render label card</button><a class="button" id="card-download" hidden>Download label card</a><span class="muted" id="card-status"></span></div>
-    </form>
-    <ul class="issues" id="issues"></ul>
-    <div class="place-bar" id="place-bar">
-      <span id="place-text"></span>
-      <button type="button" class="primary" id="place-btn" hidden></button>
-      <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
-    </div>
-    <div class="actions">
-      <button class="primary" id="render">Render STL</button>
-      <button class="ghost" id="cancel" hidden>Cancel</button>
-      <span class="muted" id="status"></span>
-      <progress id="progress" hidden></progress>
-    </div>
-    </div><div class="ws-side">
-    <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
-      <figcaption class="muted">drawn in the browser, no render</figcaption></figure>
-    <div class="result" id="result" hidden>
-      <strong id="result-title"></strong>
-      <div class="viewer" id="viewer" hidden></div>
-      <a class="button primary" id="download" hidden>Download STL</a>
-    </div>
-    <details class="log-details" id="details" hidden>
-      <summary>Details (OpenSCAD log)</summary>
-      <pre class="log" id="log"></pre>
-    </details>
     </div></div>
   </section>`;
 
   const form = el.querySelector<HTMLFormElement>("#bin-form")!;
   (form.elements.namedItem("labelText") as HTMLInputElement).value = spec.labelText;
+  (form.elements.namedItem("cardText") as HTMLInputElement).value = spec.cardText;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
   const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
   const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
@@ -190,12 +207,22 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
 
   // Divider-label picker (WS-07). Picker -> code goes through the field and read(); read() never writes the field.
   const labelsIn = form.elements.namedItem("dividerLabels") as HTMLInputElement;
-  const cardTextIn = el.querySelector<HTMLInputElement>('#card-form input[name="cardText"]')!;
+  const cardTextIn = form.elements.namedItem("cardText") as HTMLInputElement;
   const picker: LabelPicker = mountLabelPicker($("label-picker"), {
     getText: () => labelsIn.value,
     setText: (t) => { labelsIn.value = t; read(); },
     getCardText: () => cardTextIn.value,
+    setHolderText: (k, t) => { spec = { ...spec, holderTexts: withHolderText(spec.holderTexts, k, t) }; read(); },
   });
+
+  // I-13: the centre column shows the holder picker or the 3D preview. Both stay in the page (hidden), so
+  // the picker keeps its selection and the preview keeps its size; the 3D view resizes itself when it shows.
+  const showView = (v: WsView) => {
+    wsView = v;
+    el.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== v));
+    el.querySelectorAll<HTMLInputElement>('input[name="wsView"]').forEach((r) => (r.checked = r.value === v));
+  };
+  $("ws-view").addEventListener("change", (e) => showView((e.target as HTMLInputElement).value as WsView));
 
   const read = () => {
     const f = new FormData(form);
@@ -221,7 +248,16 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       scoopRadius: clamp(n("scoopRadius"), 5, 30, DEFAULT_BIN.scoopRadius),
       stackingLip: f.has("stackingLip"),
       lipHeight: clamp(n("lipHeight"), 1, 4, DEFAULT_BIN.lipHeight),
+      cardText: s("cardText"),
+      cardTextSize: clamp(n("cardTextSize"), 2, 6, DEFAULT_BIN.cardTextSize),
+      cardsInExport: (form.elements.namedItem("cardsInExport") as HTMLInputElement).checked,
     };
+    // A holder that is no longer in the code loses its own text.
+    const keys = new Set(checkDividerLabels(spec).map((r) => r.entry));
+    if (spec.holderTexts.some(([k]) => !keys.has(k))) spec.holderTexts = spec.holderTexts.filter(([k]) => keys.has(k));
+    const cards = cardsOf(spec), nCards = cards.reduce((t, c) => t + c.count, 0);
+    $("cards-n").textContent = `${nCards} ${nCards === 1 ? "card" : "cards"}`;
+    $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use the card slot style.";
     form.querySelectorAll<HTMLElement>("[data-custom]").forEach((e) => (e.hidden = hs !== "custom"));
     $("divh-out").textContent = `${spec.dividerHeight}%`;
     const slot = spec.labelStyle === "slot";
@@ -274,10 +310,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const nameIn = $<HTMLInputElement>("bin-name"), noteIn = $<HTMLInputElement>("ver-note");
   const saveOpen = $<HTMLButtonElement>("save-open"), libStateEl = $("lib-state");
   function libState() {
-    if (!eb || !editing) { libStateEl.textContent = "Not in the library yet."; return; }
-    const opened = eb.versions.find((v) => v.n === editing!.version)!;
-    const changed = !sameSpec(spec, opened.spec);
-    const top = latest(eb);
+    // I-13 header chip: "2x2 · 2×2·H63 · v2 not saved" (name, size and height, and the version this would save as).
+    const size = `${spec.footprintX}×${spec.footprintY}·${typeof spec.height === "number" ? `${spec.height}mm` : spec.height}`;
+    const top = eb ? latest(eb) : null, opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
+    const changed = !!opened && !sameSpec(spec, opened.spec);
+    const ver = !eb || !top ? "not saved" : changed ? `v${top.n + 1} not saved` : opened && opened.n !== top.n ? `v${opened.n} of ${top.n}` : `v${top.n} saved`;
+    $("ws-chip").textContent = `${defaultName()} · ${size} · ${ver}`;
+    $("ws-chip").classList.toggle("unsaved", ver.endsWith("not saved"));
+    if (!eb || !editing || !opened || !top) { libStateEl.textContent = "Not in the library yet."; return; }
     saveOpen.disabled = false;
     libStateEl.textContent = changed ? `Changed from v${opened.n}, not saved.` : opened.n === top.n ? `Same as v${opened.n}.` : `Showing v${opened.n} of ${top.n}.`;
   }
@@ -423,6 +463,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   renderBtn.onclick = async () => {
     read();
     if (renderBtn.disabled) return;
+    showView("3d"); // the result shows under the preview
     renderBtn.disabled = true;
     cancelBtn.hidden = false;
     download.hidden = true;
@@ -481,36 +522,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       result.hidden = false;
       details.open = true;
       status.textContent = `Failed (${r.exitCode})`;
-    }
-  };
-
-  // --- printed label card (G-15): its own render, its own download -----------
-  const cardForm = $<HTMLFormElement>("card-form"), cardBtn = $<HTMLButtonElement>("render-card");
-  const cardDl = $<HTMLAnchorElement>("card-download"), cardStatus = $("card-status");
-  cardForm.onsubmit = (ev) => ev.preventDefault();
-  cardTextIn.addEventListener("input", () => picker.update(spec)); // the holder list names the card text
-  cardBtn.onclick = async () => {
-    read();
-    const f = new FormData(cardForm);
-    const text = String(f.get("cardText") ?? "").trim() || "Label";
-    const length = (Number(f.get("cardLength")) === 20 ? 20 : 30) as CardLength;
-    const size = clamp(Number(f.get("cardTextSize")), 2, 6, 4);
-    cardBtn.disabled = true;
-    cardDl.hidden = true;
-    const t0 = performance.now();
-    const tick = setInterval(() => (cardStatus.textContent = `Rendering… ${Math.floor((performance.now() - t0) / 1000)} s`), 500);
-    cardStatus.textContent = "Rendering…";
-    const r = await client.render(ENTRY, cardDefines(text, length, size, spec)).result;
-    clearInterval(tick);
-    cardBtn.disabled = false;
-    if (r.ok && r.stl) {
-      if (cardDl.href) URL.revokeObjectURL(cardDl.href);
-      cardDl.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
-      cardDl.download = `sortimo_card_${length}mm_${text.replace(/[^\w-]+/g, "_")}.stl`;
-      cardDl.hidden = false;
-      cardStatus.textContent = `Card ready (${(r.stl.byteLength / 1024).toFixed(0)} KB)`;
-    } else {
-      cardStatus.textContent = r.exitCode === "cancelled" ? "Cancelled" : `Card render failed (${r.exitCode}).`;
     }
   };
 }

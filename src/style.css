@@ -145,14 +145,34 @@ dialog.sv .row { justify-content:flex-end; }
 .projectbar button.ghost { padding:5px 10px; font-size:13px; }
 #project-msg { font-size:12px; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-/* Workshop: form and result side by side once there is room (T35). */
-.ws-cols { display:grid; grid-template-columns: minmax(0,1fr); gap:20px; }
-.ws-side .result { margin-top:0; }
-.ws-side .result, .ws-side .viewer { width:100%; }
-@media (min-width: 1200px) {
-  .ws-cols { grid-template-columns: minmax(0,1fr) minmax(420px, 44%); align-items:start; }
-  .ws-side { position:sticky; top:12px; }
-}
+/* Workshop (T35, I-13): one column on narrow screens; from 1000 px three columns (library, picker or 3D, control rail). */
+.ws-cols { display:grid; grid-template-columns: minmax(0,1fr); gap:16px; }
+.ws-head { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin-bottom:10px; }
+.ws-head h2 { margin:0; font-size:18px; }
+.ws-head .lib-bar { margin:0; padding:0; border:0; background:none; flex:1 1 auto; align-items:center; justify-content:flex-end; }
+.ws-chip { font-size:12px; padding:3px 10px; border-radius:12px; background:var(--bg); color:var(--ink); white-space:nowrap; }
+.ws-chip.unsaved { border-color:var(--warn); color:var(--warn); }
+.ws-tabs { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-bottom:8px; }
+.ws-pane[hidden] { display:none; }
+.ws-main .bin-preview { margin:0 0 8px; }
+.ws-main .bin-preview .viewer { aspect-ratio:auto; height:clamp(260px, 52vh, 560px); max-height:none; }
+.ws-main .result .viewer { aspect-ratio:auto; height:clamp(220px, 40vh, 420px); }
+.ws-main .result { margin:0 0 8px; }
+.ws-foot { margin-top:8px; }
+.ws-side .size-line { margin:0 0 8px; }
+.size-hint { font-weight:400; font-size:12px; margin-left:4px; }
+/* Scoops: one chip per wall; the checkbox is hidden and the chip shows it. */
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+form.bin label.chip-check { display:block; position:relative; flex-direction:row; }
+.chip-check input { position:absolute; opacity:0; pointer-events:none; }
+.chip-check span { display:block; padding:4px 12px; border:1px solid var(--line); border-radius:14px; cursor:pointer; background:var(--panel); color:var(--ink); font-size:13px; }
+.chip-check input:checked + span { background:var(--accent); border-color:var(--accent); color:#fff; }
+.chip-check input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+.cards-toggle { font-weight:600; }
+.cards-list { margin:0; font-size:12px; }
+.ws-lib { display:flex; flex-direction:column; gap:8px; }
+.ws-lib ul.lib-cards { flex-direction:row; flex-wrap:wrap; }
+.ws-lib li.lib-card { cursor:pointer; }
 @media (max-width: 600px) {
   main { padding:10px; }
   .panel { padding:12px; }
@@ -225,6 +245,21 @@ form.bin.grouped input[type=range] { width:100%; }
 .lp-list li.bad { color:var(--bad); }
 .lp-list li.none { border-top:0; }
 .lp-list button { padding:2px 8px; font-size:12px; }
+.lp-list li { flex-wrap:wrap; }
+.lp-list .lp-where { flex:1 1 150px; min-width:0; }
+.lp-list li.bad .lp-where { flex:1 1 100%; order:0; }
+.lp-text { flex:0 1 150px; min-width:90px; font:inherit; padding:3px 6px; border:1px solid var(--line); border-radius:5px; }
+.lp-len { background:#e3f3e9; border-color:var(--accent); color:var(--accent); }
+.lp-list-h { margin:10px 0 0; font-size:13px; }
+.lp-faces { list-style:none; margin:4px 0; padding:0; font-size:13px; }
+.lp-face-row { padding:3px 8px; border-left:3px solid var(--line); margin-bottom:3px; }
+.lp-face-row.held { border-left-color:var(--accent); }
+.lp-face-row.free { border-left-color:var(--accent); border-left-style:dashed; }
+.lp-face-row.nofit { border-left-color:var(--bad); color:var(--bad); background:rgba(161,45,45,.06); }
+.lp-legend { list-style:none; display:flex; flex-wrap:wrap; gap:4px 16px; margin:6px 0 0; padding:0; font-size:12px; color:var(--muted); }
+.lp-legend li { display:flex; align-items:center; gap:6px; }
+.lp-legend svg { width:26px; height:12px; }
+.lp-legend .lp-face { pointer-events:none; }
 details.advanced { margin-top:4px; }
 details.advanced > summary { cursor:pointer; color:var(--muted); font-size:13px; }
 details.advanced > label { margin-top:8px; display:block; }
@@ -450,6 +485,18 @@ li.lib-card[hidden] { display:none; }
   #layout-issues { margin-top:0; }
 }
 @media (min-width: 1000px) and (min-height: 600px) {
+  /* Workshop: the three columns are the window's height below the top bar; each scrolls on its own. */
+  .workshop { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  .ws-cols { flex:1; min-height:0; grid-template-columns: clamp(170px, 14vw, 230px) minmax(0,1fr) clamp(290px, 26vw, 380px); grid-template-rows:minmax(0,1fr); gap:0 14px; }
+  /* position:relative: the hidden radios inside are absolutely placed and must scroll with their column, not stretch the page. */
+  .ws-cols > * { min-height:0; overflow-y:auto; padding-right:2px; position:relative; }
+  .ws-lib ul.lib-cards { flex-direction:column; flex-wrap:nowrap; }
+  .ws-main { display:flex; flex-direction:column; overflow:hidden; }
+  .ws-main > .ws-tabs, .ws-main > .issues, .ws-main > .ws-foot { flex:none; }
+  .ws-main > .issues { max-height:18%; overflow-y:auto; margin:0 0 6px; }
+  .ws-main > .ws-pane { flex:1 1 auto; min-height:0; overflow-y:auto; }
+  .ws-main .bin-preview .viewer { height:clamp(240px, 46vh, 520px); }
+  .ws-foot .actions { margin-top:4px; }
   .add-case { flex-wrap:wrap; }
   .planner-cols > .cases li { padding:2px 0; }
   .case-item { padding:5px 8px; }

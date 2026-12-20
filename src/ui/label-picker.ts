@@ -1,7 +1,7 @@
 // Divider-label picker (WS-07, frame D-2): a plan view of the compartments. Click a
 // compartment, then one of its divider faces, to add or remove a card holder. The code
 // field under "Advanced" stays the source of truth: the picker reads it and writes it back.
-import type { BinSpec } from "../model/bin.ts";
+import { holderTextOf, type BinSpec } from "../model/bin.ts";
 import { faceKey, faceStatuses, innerFaces, planOf, removeEntry, toggleFace, type Face, type FaceStatus } from "../model/label-picker.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -14,17 +14,25 @@ export interface LabelPicker { update(spec: BinSpec): void }
  * `getText` / `setText` read and write the divider-labels code; `setText` must run the
  * workshop's read() so the spec, the checks and this picker update.
  */
-export function mountLabelPicker(host: HTMLElement, io: { getText: () => string; setText: (t: string) => void; getCardText: () => string }): LabelPicker {
+export function mountLabelPicker(host: HTMLElement, io: { getText: () => string; setText: (t: string) => void; getCardText: () => string; setHolderText: (key: string, text: string) => void }): LabelPicker {
   const id = `lp-hatch-${++uid}`;
   host.classList.add("label-picker");
   host.innerHTML = `
     <p class="muted lp-help">Click a compartment, then a divider face next to it, to add or remove a card holder. Column 0 is the leftmost compartment; row 0 is the front, the handle side. Outer walls take no holder.</p>
     <svg class="lp-plan" role="group" aria-label="Plan view of the compartments"></svg>
     <p class="lp-status" aria-live="polite"></p>
+    <ul class="lp-faces" aria-label="Faces of the picked compartment"></ul>
+    <ul class="lp-legend" aria-label="Legend">
+      <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect class="lp-face held" x="1" y="1" width="20" height="8"/></svg> Holder with card</li>
+      <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect class="lp-face free" x="1" y="1" width="20" height="8"/></svg> Free face (click to add)</li>
+      <li><svg viewBox="0 0 22 10" aria-hidden="true"><defs><pattern id="${id}-lg" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect width="1.8" height="4" fill="#a12d2d"/></pattern></defs><rect class="lp-face nofit" x="1" y="1" width="20" height="8" fill="url(#${id}-lg)"/></svg> No card fits</li>
+    </ul>
+    <h4 class="lp-list-h">Card holders on dividers</h4>
     <ul class="lp-list" aria-label="Card holders"></ul>`;
   const svg = host.querySelector<SVGSVGElement>(".lp-plan")!;
   const statusEl = host.querySelector<HTMLElement>(".lp-status")!;
   const listEl = host.querySelector<HTMLElement>(".lp-list")!;
+  const facesEl = host.querySelector<HTMLElement>(".lp-faces")!;
 
   let spec: BinSpec | null = null;
   let sel: { i: number; j: number } | null = null;
@@ -89,23 +97,38 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
     svg.setAttribute("viewBox", `${n1(-vw / 2)} ${n1(-vh / 2)} ${n1(vw)} ${n1(vh)}`);
     svg.innerHTML = out.join("");
 
-    // What the picked compartment allows, in words (the hatch also carries the reason as a tooltip).
-    if (plan.nx * plan.ny === 1) statusEl.textContent = "This bin has no dividers. Add zones above (for example Zones X “1,1”) to get compartments with divider faces.";
+    // What the picked compartment allows: a line per face, with the reason where no card fits (the hatch carries it too).
+    facesEl.innerHTML = "";
+    if (plan.nx * plan.ny === 1) statusEl.textContent = "This bin has no dividers. Add zones (for example Zones X “1,1”) to get compartments with divider faces.";
     else if (!sel) statusEl.textContent = note || "Pick a compartment.";
     else {
-      const lines = innerFaces(plan, sel.i, sel.j).map((f) => `${f}: ${faceText(faces.get(faceKey(sel!.i, sel!.j, f))!)}`);
-      statusEl.textContent = `${note ? note + " · " : ""}Compartment column ${sel.i}, row ${sel.j} — ${lines.join("; ")}.`;
+      statusEl.textContent = `${note ? note + " · " : ""}Compartment column ${sel.i}, row ${sel.j}`;
+      facesEl.innerHTML = innerFaces(plan, sel.i, sel.j).map((f) => {
+        const st = faces.get(faceKey(sel!.i, sel!.j, f))!;
+        const state = st.ok ? (st.placed ? "held" : "free") : "nofit";
+        return `<li class="lp-face-row ${state}" data-face-row="${faceKey(sel!.i, sel!.j, f)}" data-state="${state}"><strong>${f} face</strong> <span>${esc(faceText(st))}</span></li>`;
+      }).join("");
     }
 
     // One row per entry of the code, drawn or not.
+    const active = document.activeElement as HTMLElement | null;
+    const keepFocus = active && listEl.contains(active) && active.dataset.holder ? { key: active.dataset.holder, at: (active as HTMLInputElement).selectionStart } : null;
     const rows = results.map((r, n) => {
       const m = /^(-?\d+),(-?\d+),(\w+)$/.exec(r.entry);
       const where = m ? place(Number(m[1]), Number(m[2]), m[3]!) : r.entry.trim();
-      const body = r.ok ? `card text “${esc(cardText)}” · card ${r.cardLength} mm` : `can't be placed: ${esc(r.reason)}`;
-      return `<li class="${r.ok ? "ok" : "bad"}" data-entry="${esc(r.entry)}"><span><strong>${esc(where)}</strong> · ${body}</span><button type="button" class="ghost" data-remove="${n}" aria-label="Remove holder ${esc(where)}">Remove</button></li>`;
+      const rm = `<button type="button" class="ghost" data-remove="${n}" aria-label="Remove holder ${esc(where)}">Remove</button>`;
+      if (!r.ok) return `<li class="bad" data-entry="${esc(r.entry)}"><span class="lp-where"><strong>${esc(where)}</strong> · can't be placed: ${esc(r.reason)}</span>${rm}</li>`;
+      const own = holderTextOf(spec!, r.entry);
+      return `<li class="ok" data-entry="${esc(r.entry)}"><span class="lp-where"><strong>${esc(where)}</strong></span>` +
+        `<input class="lp-text" data-holder="${esc(r.entry)}" value="${esc(own)}" maxlength="30" placeholder="${esc(cardText || "Label")}" aria-label="Card text for ${esc(where)}">` +
+        `<span class="chip lp-len" title="The longest card that fits this holder">${r.cardLength} mm</span>${rm}</li>`;
     });
     listEl.innerHTML = rows.join("") || `<li class="muted none">No card holders yet.</li>`;
     if (focusSel) { svg.querySelector<SVGElement>(focusSel)?.focus(); focusSel = ""; }
+    if (keepFocus) {
+      const inp = [...listEl.querySelectorAll<HTMLInputElement>("input[data-holder]")].find((i) => i.dataset.holder === keepFocus.key);
+      if (inp) { inp.focus(); if (keepFocus.at !== null) inp.setSelectionRange(keepFocus.at, keepFocus.at); }
+    }
   }
 
   function activate(target: Element) {
@@ -133,6 +156,10 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
     activate(e.target as Element);
+  });
+  listEl.addEventListener("input", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.dataset.holder) io.setHolderText(t.dataset.holder, t.value);
   });
   listEl.addEventListener("click", (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>("button[data-remove]");
