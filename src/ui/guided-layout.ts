@@ -5,6 +5,7 @@ import { CASES } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, rectOf } from "../model/layout.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { store } from "../state.ts";
+import { mountStepEditor } from "./guided-edit.ts";
 import { mountPlanner, selectCase } from "./planner.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -47,6 +48,11 @@ export function mountLayoutStep(el: HTMLElement) {
     mountLayoutStep(el);
   });
   mountPlanner(el.querySelector<HTMLElement>("#gl-planner")!);
+  // I-10: the selected bin's edge cards, rotated note and fit chips lead the right panel.
+  const edit = document.createElement("section");
+  edit.id = "gl-edit"; edit.className = "gl-edit"; edit.hidden = true;
+  el.querySelector(".planner-cols > .library")?.prepend(edit);
+  mountStepEditor(edit);
   head();
   const off = store.subscribe(() => { if (!el.isConnected) return off(); head(); });
 }

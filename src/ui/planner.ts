@@ -6,7 +6,7 @@ import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
-import { latest, placementCount, removeBin } from "../model/library.ts";
+import { addSizeBin, latest, placementCount, removeBin } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop } from "./workshop.ts";
 import { binTint, TINT_NAMES, TINTS, binSvg, ghostSvg, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
@@ -20,6 +20,12 @@ let selectedCase: string | null = null;
 let selected: number | null = null; // placement index in the selected case
 let lidPick: number | null = null; // PL-09: the empty lid spot whose 120 picker is open
 
+/** The selected bin as placed (case id and placement index), or null. Guided step 2 builds its right panel from it. */
+export const selection = (): { caseId: string; index: number } | null => (selectedCase !== null && selected !== null ? { caseId: selectedCase, index: selected } : null);
+const selListeners = new Set<() => void>();
+/** Calls cb after every planner redraw (a click on a bin, a move, an edit); returns the unsubscribe. */
+export const onPlannerRender = (cb: () => void) => { selListeners.add(cb); return () => { selListeners.delete(cb); }; };
+
 /** GU-03: the guided Layout step shows one case at a time. */
 export function selectCase(id: string | null) { if (id !== selectedCase) { selectedCase = id; selected = null; lidPick = null; } }
 
@@ -27,7 +33,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 
 /** PL-03 preset sizes, in cells (design X-3). */
-const SIZES: readonly [number, number][] = [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2], [3, 3], [4, 3], [1.5, 3], [1.5, 5]];
+export const SIZES: readonly [number, number][] = [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2], [3, 3], [4, 3], [1.5, 3], [1.5, 5]];
 const setNote = (t: string) => { const e = document.getElementById("place-note"); if (e) e.textContent = t; };
 
 function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
@@ -163,6 +169,7 @@ export function mountPlanner(host: HTMLElement) {
     const shown = issues.filter((i) => !inst || i.caseId === inst.id || !p.cases.some((c) => c.id === i.caseId));
     $("layout-issues").innerHTML = shown.map((i) => `<li class="${i.level}">${esc(i.message)}</li>`).join("") ||
       (inst ? `<li class="ok">No problems in ${esc(caseLabel(p, inst))}.</li>` : "");
+    for (const cb of selListeners) cb();
   };
 
   /** px per mm the grid is drawn at right now (viewBox is in mm, the width follows the column). */
@@ -333,8 +340,7 @@ export function mountPlanner(host: HTMLElement) {
   function newSizeBin(x: number, y: number, andPlace = true): string {
     const id = newId("bin");
     store.update((p) => {
-      const same = p.library.filter((b) => b.name.startsWith(`${x}x${y}`)).length;
-      p.library.push({ id, name: `${x}x${y}${same ? ` (${same + 1})` : ""}`, versions: [{ n: 1, spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, createdAt: new Date().toISOString() }] });
+      addSizeBin(p, id, x, y);
     });
     if (andPlace && current(store.project)) place(id);
     return id;
