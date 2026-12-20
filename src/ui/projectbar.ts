@@ -5,6 +5,7 @@ import { newProject, type Project } from "../model/project.ts";
 import { decodeShare, encodeShare, FILE_EXT, isEmpty, parseProject, SHARE_PREFIX, toFileText } from "../model/codec.ts";
 import { rememberRecent, START_HASH } from "./onboarding.ts";
 import { safeName } from "../export/zip.ts";
+import { saveFile } from "./save-file.ts";
 
 /** Replaces the project after asking, when there is work to lose. */
 export function replaceProject(next: Project, what: string): boolean {
@@ -77,11 +78,7 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
 
   const save = $("project-save");
   save.onclick = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([toFileText(store.project)], { type: "application/json" }));
-    a.download = safeName(store.project.name) + FILE_EXT;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    saveFile(new Blob([toFileText(store.project)], { type: "application/json" }), safeName(store.project.name) + FILE_EXT);
   };
 
   $("project-share").onclick = async () => {

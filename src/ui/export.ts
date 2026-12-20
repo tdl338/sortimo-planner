@@ -4,6 +4,7 @@
 // level so it keeps going when the person switches tabs.
 import type { JobStatus, RenderClient } from "../render/client.ts";
 import { toDefines } from "../model/bin.ts";
+import { saveFile } from "./save-file.ts";
 import { store } from "../state.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { wireBedField } from "./bed-field.ts";
@@ -309,11 +310,7 @@ function failedBanner(): string {
 /** EX-03: hand over one finished bin's STL. */
 function downloadRow(r: Row) {
   if (!r.stl) return;
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
-  a.download = `${r.item.file}.stl`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  saveFile(new Blob([r.stl], { type: "model/stl" }), `${r.item.file}.stl`);
 }
 
 /** EX-04: render a failed bin again. Mid-run it goes back into the live queue; after a run it renders alone and the file is rebuilt. */

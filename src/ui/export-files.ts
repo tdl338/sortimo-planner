@@ -3,6 +3,7 @@
 // draw: the guided Export step (GU-06, ids "gx-…") and the Export tab (ids "export-…"). The markup is
 // built here with an id prefix; each view keeps its own redraw and click handling. Nothing in here
 // imports the queue, so it stays free of a cycle with export.ts.
+import { saveFile } from "./save-file.ts";
 import { checkDividerLabels, geometry, withDefaults } from "../model/bin.ts";
 import { store } from "../state.ts";
 import { bedFieldHtml } from "./bed-field.ts";
@@ -65,11 +66,7 @@ export async function downloadPacked(pack: (format: "zip" | "3mf") => Promise<Pa
   try {
     const file = await pack(format);
     if (!file) { msg("Nothing is ready yet."); return; }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(file.blob);
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    saveFile(file.blob, file.name);
     msg(`${file.name}: ${file.note}`);
   } catch (e) { msg(`Could not build the file: ${(e as Error).message}`); }
 }
