@@ -1,6 +1,7 @@
 // About + licenses. Publishing the site distributes the OpenSCAD WebAssembly
 // binary (GPL-2.0-or-later), so its license and exact source are linked here.
 import { assetUrl } from "../assets.ts";
+import { WHATS_NEW } from "../whats-new.ts";
 
 export const TRADEMARK_NOTICE =
   "Not affiliated with, endorsed by or sponsored by Sortimo. Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit.";
@@ -15,6 +16,9 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
     <p>Sortimo Planner lays out 3D-printed bins for Sortimo T-BOXX 320, 330 and 120 cases and renders them to STL
     in your browser with OpenSCAD compiled to WebAssembly. Nothing is uploaded; there are no accounts.</p>
     <p>Source code: ${a("https://github.com/tdl338/sortimo-planner", "github.com/tdl338/sortimo-planner")} (BSD-2-Clause).</p>
+
+    <h3 id="whats-new">What's new</h3>
+    <ul class="whats-new">${WHATS_NEW.map((n) => `<li><span class="muted">${n.date}</span> <strong>${n.id}</strong> ${n.text}</li>`).join("")}</ul>
 
     <h3>Third-party software</h3>
     <table>
