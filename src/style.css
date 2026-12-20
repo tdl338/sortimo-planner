@@ -236,8 +236,13 @@ li.lib-card .lib-name { font-weight:600; }
 .chip.fit { color:#2E7D4F; border-color:#2E7D4F; background:#E3F3E9; }
 .chip.nospot { color:var(--bad); border-color:var(--bad); }
 .chip.ver.old { color:#fff; background:#18202E; border-color:#18202E; }
-#ver-hist ul.hist { margin:4px 0 0; padding-left:16px; font-size:12px; }
-#ver-hist li.cur { font-weight:600; }
+#ver-hist ul.hist { margin:4px 0 0; padding:0; list-style:none; font-size:12px; }
+#ver-hist ul.hist li { display:flex; gap:10px; align-items:flex-start; padding:6px 0; border-bottom:1px solid var(--line); }
+#ver-hist .hv { flex:1; }
+#ver-hist .uses { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+#ver-hist li.cur .hv b { color:var(--accent); }
+.chip.use { color:#2E7D4F; border-color:#2E7D4F; background:#E3F3E9; }
+.chip.use.this { color:var(--accent); border-color:var(--accent); background:#fff; }
 .ws-lib { display:flex; flex-direction:column; gap:8px; grid-column:1 / -1; }
 .ws-lib ul.lib-cards { flex-direction:row; flex-wrap:wrap; }
 .ws-lib li.lib-card { cursor:pointer; }

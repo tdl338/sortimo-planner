@@ -3,12 +3,12 @@
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, planPlace, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { addSizeBin, latest, placementCount, removeBin } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop } from "./workshop.ts";
-import { binTint, TINT_NAMES, TINTS, binSvg, ghostSvg, outlineOf, selectionSvg } from "./bin-draw.ts";
+import { binTint, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
@@ -144,14 +144,17 @@ export function mountPlanner(host: HTMLElement) {
       const usedIn = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
       const where = (n: number) => { const u = usedIn(n); return u.length === 0 ? "not placed" : [...new Set(u)].map((c) => `${u.filter((x) => x === c).length}× ${c}`).join(", "); };
       const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
-      const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><b>v${v.n}</b> · ${esc(when(v.createdAt))}${v.note ? ` · ${esc(v.note)}` : ""} · ${heightMm(v.spec.height)} mm · ${esc(where(v.n))}</li>`).join("") : "";
+      // I-18: where-used chips: "this bin" on the selected copy's version, "in 330" (or "2× in 330") for other copies.
+      const others = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q !== pl && q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
+      const chips = (n: number) => { const u = others(n); return (n === pl.version ? '<span class="chip use this">this bin</span>' : "") + [...new Set(u)].map((c) => { const k = u.filter((x) => x === c).length; return `<span class="chip use">${k > 1 ? `${k}× ` : ""}in ${esc(c)}</span>`; }).join(""); };
+      const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><span class="hv"><b>v${v.n}</b> ${v.note ? esc(v.note) : '<span class="muted">No note</span>'}<br><span class="muted">${esc(when(v.createdAt))} · ${heightMm(v.spec.height)} mm${where(v.n) === "not placed" ? " · not placed" : ""}</span></span><span class="uses">${chips(v.n)}</span></li>`).join("") : "";
       sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at <span id="sel-place">${planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) })}</span> · ${pl.rot}°${inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}` : ""}</p>
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         <div class="row">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
         <button class="ghost" id="edit">Open v${pl.version} in Workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>
         ${b ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(b.name)}" aria-label="Bin name"></label>
           <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(b) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(b) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}</span></div>` : ""}
-        ${b && b.versions.length > 1 ? `<details id="ver-hist"><summary>History · ${b.versions.length} versions</summary><ul class="hist">${hist}</ul></details>` : ""}`;
+        ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>History · ${b.versions.length} versions</summary><ul class="hist">${hist}</ul></details>` : ""}`;
       $("rot").addEventListener("click", () => rotate());
       // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
       el.querySelector<HTMLInputElement>("#sel-name")?.addEventListener("change", (ev) => {
@@ -231,18 +234,25 @@ export function mountPlanner(host: HTMLElement) {
       // The hit rect comes first: pointer target, and what tests measure as the bin's box.
       g += `<g class="${cls}" data-i="${i}"><rect class="hit" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="transparent"/>` +
         binSvg(s, rect, pl.rot, { name, pxPerMm: ppm, tint: lbin ? binTint(lbin) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
+      // Tags sit at the bottom left, clear of the label band (I-18): above it when the band is on the front, right of
+      // it when on the left. The "rotated" tag (PL-02) comes first; the outdated tag (PL-08) stacks above it.
+      const lbd = labelBand(s, rect, pl.rot), edge = rotatedEdge(s.labelEdge, pl.rot);
+      const th = 15 / ppm, gap = 4 / ppm;
+      const tx = lbd && edge === "left" ? lbd.x + lbd.w + gap : o.x + gap;
+      let ty = (lbd && edge === "front" ? lbd.y : o.y + o.h) - th - gap;
+      // PL-02: a half bin in the 120 turned so its half strip lies in the half column gets a "rotated" tag.
+      if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9) {
+        const tw = 52 / ppm;
+        g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#2B59C3"/>` +
+          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
+        ty -= th + 3 / ppm;
+      }
       // PL-08: a dark "v2 · v3 available" tag on a copy older than the library's latest version.
       const lb = p.library.find((b) => b.id === pl.binId);
       if (lb && latest(lb).n > pl.version && ppm >= 0.9) {
-        const tw = 92 / ppm, th = 15 / ppm, tx = o.x + 4 / ppm, ty = o.y + 4 / ppm;
+        const tw = 92 / ppm;
         g += `<g class="outdated"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
           `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">v${pl.version} · v${latest(lb).n} available</text></g>`;
-      }
-      // PL-02: a half bin in the 120 turned so its half strip lies in the half column gets a "rotated" tag.
-      if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9) {
-        const tw = 52 / ppm, th = 15 / ppm, tx = o.x + 4 / ppm, ty = o.y + o.h - th - 4 / ppm;
-        g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#2B59C3"/>` +
-          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
       }
       g += `</g>`;
       if (i === selected) sel = selectionSvg(rect, ppm);

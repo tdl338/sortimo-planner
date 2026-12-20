@@ -61,15 +61,30 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
     const svg = document.querySelector<SVGSVGElement>("#grid")!;
     return svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
   });
-  if (ppm >= 0.9) await expect(page.locator("#grid g.bin").first().locator("g.outdated")).toContainText("v1 · v3 available");
-  else await expect(page.locator("#grid g.outdated")).toHaveCount(0);
+  if (ppm >= 0.9) {
+    const first = page.locator("#grid g.bin").first();
+    await expect(first.locator("g.outdated")).toContainText("v1 · v3 available");
+    // I-18: a dark tag at the bottom left of the bin, clear of the label band.
+    const [tag, hit, band] = await first.evaluate((g) => {
+      const box = (el: Element | null) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, b: r.bottom, r: r.right }; };
+      return [box(g.querySelector("g.outdated rect")), box(g.querySelector("rect.hit")), box(g.querySelector("rect[clip-path]"))];
+    });
+    expect(tag!.b).toBeLessThanOrEqual(hit!.b);
+    expect(tag!.y).toBeGreaterThan((hit!.y + hit!.b) / 2);
+    expect(tag!.x - hit!.x).toBeLessThan(12);
+    if (band) expect(tag!.b <= band.y + 0.5 || tag!.y >= band.b - 0.5 || tag!.x >= band.r - 0.5 || tag!.r <= band.x + 0.5).toBe(true);
+  } else await expect(page.locator("#grid g.outdated")).toHaveCount(0);
   await expect(page.locator("#board-title")).toContainText("1 bin has a newer version");
   await page.locator("#grid g.bin").first().click();
   // PL-07: version chip, history with where each version is used.
   await expect(page.locator("#ver-chip")).toHaveText("v1 · v3 available");
-  await page.click("#ver-hist summary");
+  // I-18: History is open, with where-used chips.
+  await expect(page.locator("#ver-hist")).toHaveAttribute("open", "");
   await expect(page.locator("#ver-hist li")).toHaveCount(3);
   await expect(page.locator("#ver-hist li.cur")).toContainText("v1");
+  await expect(page.locator("#ver-hist li.cur .chip.use.this")).toHaveText("this bin");
+  await expect(page.locator("#ver-hist li").first().locator(".chip.use")).toHaveText(/^in /);
+  await expect(page.locator("#ver-hist li").nth(1).locator(".chip.use")).toHaveCount(0);
   await page.click("#upd");
   await expect(page.locator("#grid g.outdated")).toHaveCount(0);
   await expect.poll(async () => (await project(page)).cases[0]!.placements[0]!.version).toBe(3);

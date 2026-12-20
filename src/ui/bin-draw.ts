@@ -157,6 +157,13 @@ function band(r: MmRect, edge: Edge, depth: number): MmRect {
 }
 const inset = (r: MmRect, d: number): MmRect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
 
+/** The label band as drawn (mm, plan coordinates), or null when the bin has no label. Tags on the plan keep clear of it. */
+export function labelBand(spec: Pick<BinSpec, "label" | "labelEdge" | "labelHeight">, rect: MmRect, rot: Rot): MmRect | null {
+  if (!spec.label) return null;
+  const rim = inset(outlineOf(rect), RIM_MM);
+  return band(rim, rotatedEdge(spec.labelEdge, rot), Math.max(4, Math.min(spec.labelHeight, Math.min(rim.w, rim.h) / 2)));
+}
+
 /**
  * One bin. rect = its cell rectangle (after rotation), rot = the placement's rotation.
  * Level of detail by pxPerMm: >= 1.6 adds the label text; >= 0.9 adds the name and the height chip;
@@ -208,9 +215,8 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
 
     // label band on the rotated label edge, inside the rim
     const edge = rotatedEdge(spec.labelEdge, rot);
-    let lb: MmRect | null = null;
-    if (spec.label) {
-      lb = band(rim, edge, Math.max(4, Math.min(spec.labelHeight, Math.min(rim.w, rim.h) / 2)));
+    const lb = labelBand(spec, rect, rot);
+    if (lb) {
       s += `<clipPath id="${id}-r"><path d="${rimPath}"/></clipPath>`;
       s += `<rect clip-path="url(#${id}-r)" x="${f(lb.x)}" y="${f(lb.y)}" width="${f(lb.w)}" height="${f(lb.h)}" fill="${t.fr}" stroke="${t.bd}" stroke-width="${f(px(1))}"/>`;
     }
