@@ -18,6 +18,7 @@ const SVGNS = "http://www.w3.org/2000/svg";
 
 let selectedCase: string | null = null;
 let selected: number | null = null; // placement index in the selected case
+let lidPick: number | null = null; // PL-09: the empty lid spot whose 120 picker is open
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -86,10 +87,12 @@ export function mountPlanner(host: HTMLElement) {
       const smalls = p.cases.filter((c) => c.kind === "120");
       const spots = inst.lidSpots ?? [null, null];
       const lidNames = spots.map((id) => { const c = id && smalls.find((x) => x.id === id); return c ? caseLabel(p, c) : null; });
-      lid.innerHTML = `<h3>Lid spots</h3><svg class="lidmap" viewBox="0 0 444 358" role="img" aria-label="Lid with two 120 spots">${lidSpotsSvg(lidNames, 0.5)}</svg>` + ["Left half", "Right half"].map((name, i) => `
-        <label>${name}<select data-lid="${i}"><option value="">(empty)</option>
-        ${smalls.map((s) => `<option value="${s.id}"${spots[i] === s.id ? " selected" : ""}>${esc(caseLabel(p, s))}</option>`).join("")}
-        </select></label>`).join("") + (smalls.length ? "" : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
+      if (lidPick !== null && spots[lidPick]) lidPick = null;
+      const side = lidPick === 0 ? "left" : "right";
+      lid.innerHTML = `<h3>Lid spots</h3><svg class="lidmap pick" viewBox="0 0 444 358" role="img" aria-label="Lid with two 120 spots: click a spot to pick or clear its 120">${lidSpotsSvg(lidNames, 0.5)}</svg>` +
+        (lidPick === null ? `<p class="muted small">Click a spot to hook a 120 on it, click a filled spot to clear it.</p>`
+          : smalls.length ? `<div class="lid-pick" role="menu" aria-label="120 for the ${side} spot"><span>Hook on the ${side} spot:</span>${smalls.map((s) => `<button type="button" role="menuitem" data-lid-set="${s.id}">${esc(caseLabel(p, s))}</button>`).join("")}<button type="button" class="ghost" data-lid-cancel>Cancel</button></div>`
+          : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
     } else lid.innerHTML = "";
 
     $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 });
@@ -241,6 +244,21 @@ export function mountPlanner(host: HTMLElement) {
   }
 
   el.addEventListener("click", (ev) => {
+    const spot = (ev.target as Element).closest<SVGGElement>(".lidmap .cd-spot");
+    const lt = (ev.target as Element).closest<HTMLElement>("[data-lid-set],[data-lid-cancel]");
+    if (spot || lt) {
+      const i = spot ? Number(spot.dataset.spot) : lidPick;
+      if (spot && spot.classList.contains("filled")) { lidPick = null; withCase((c) => { const sp = c.lidSpots ?? [null, null]; sp[i!] = null; c.lidSpots = sp; }); }
+      else if (spot) { lidPick = lidPick === i ? null : i; render(); }
+      else if (lt!.dataset.lidSet && i !== null) {
+        const id = lt!.dataset.lidSet; lidPick = null;
+        withCase((c, p) => {
+          for (const x of p.cases) if (x.lidSpots) x.lidSpots = x.lidSpots.map((s) => (s === id ? null : s)) as [string | null, string | null];
+          const sp = c.lidSpots ?? [null, null]; sp[i] = id; c.lidSpots = sp;
+        });
+      } else { lidPick = null; render(); }
+      return;
+    }
     const t = (ev.target as Element).closest<HTMLElement>("[data-add-case],[data-case],[data-del-case],[data-place],[data-edit],[data-del-bin]");
     if (!t) return;
     const d = t.dataset;
@@ -248,7 +266,7 @@ export function mountPlanner(host: HTMLElement) {
       const id = newId("case");
       store.update((p) => { p.cases.push({ id, kind: d.addCase as CaseKind, placements: [] }); });
       selectedCase = id; selected = null; render();
-    } else if (d.case) { selectedCase = d.case; selected = null; render(); }
+    } else if (d.case) { selectedCase = d.case; selected = null; lidPick = null; render(); }
     else if (d.delCase) {
       const p = store.project, c = p.cases.find((x) => x.id === d.delCase);
       if (c && (!c.placements.length || confirm(`Remove ${caseLabel(p, c)} and its ${c.placements.length} bins?`)))
@@ -259,16 +277,6 @@ export function mountPlanner(host: HTMLElement) {
     } else if (d.place) place(d.place);
     else if (d.edit) { openInWorkshop(d.edit); location.hash = "#workshop"; }
     else if (d.delBin) store.update((p) => { removeBin(p, d.delBin!); });
-  });
-
-  el.addEventListener("change", (ev) => {
-    const t = ev.target as HTMLSelectElement;
-    if (t.dataset.lid === undefined) return;
-    withCase((c) => {
-      const spots = c.lidSpots ?? [null, null];
-      spots[Number(t.dataset.lid)] = t.value || null;
-      c.lidSpots = spots;
-    });
   });
 
   $<HTMLFormElement>("quick-add").addEventListener("submit", (ev) => {

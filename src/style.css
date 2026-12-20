@@ -248,3 +248,8 @@ li.lib-card[hidden] { display:none; }
 .tints .tint { width:20px; height:20px; border-radius:50%; border:2px solid; padding:0; cursor:pointer; }
 .tints .tint.on { outline:2px solid var(--ink); outline-offset:1px; }
 .swatch { display:inline-block; width:10px; height:10px; border-radius:3px; border:1.5px solid; margin-right:6px; vertical-align:-1px; }
+/* PL-09 lid map: spots are the controls */
+.lidmap.pick .cd-spot { cursor:pointer; }
+.lidmap.pick .cd-spot:hover rect { stroke:#2563EB; }
+.lid-pick { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:4px; }
+.lid-pick span { font-size:12px; width:100%; }

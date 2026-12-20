@@ -52,7 +52,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   await page.locator("#grid").focus();
   await page.keyboard.press("r");
   await page.click(".case-item >> nth=0");
-  await page.selectOption('[data-lid="0"]', { label: "120 #1" });
+  await page.click('#lid .cd-spot[data-spot="0"]'); await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
   p = await project(page);
   expect(p.cases[0]!.lidSpots?.[0]).toBeTruthy();
   expect(p.cases[1]!.kind).toBe("120");
@@ -186,4 +186,23 @@ test("screenshots of a 320 and a 120 at 1920 (T42)", async ({ page }, info) => {
   }
 });
 
+});
+
+test("PL-09 lid map: click an empty spot to pick a 120, click a filled spot to clear it", async ({ page }) => {
+  await page.click('[data-add-case="120"]');
+  await page.click('[data-add-case="320"]');
+  await expect(page.locator("#lid select")).toHaveCount(0);
+  await page.click('#lid .cd-spot[data-spot="1"]');
+  await expect(page.locator(".lid-pick")).toContainText("Hook on the right spot");
+  await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
+  await expect(page.locator("#lid .cd-spot.filled")).toHaveText("120 #1");
+  // The same 120 on the other spot moves it.
+  await page.click('#lid .cd-spot[data-spot="0"]');
+  await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
+  await expect(page.locator('#lid .cd-spot[data-spot="0"]')).toHaveClass(/filled/);
+  await expect(page.locator('#lid .cd-spot[data-spot="1"]')).toHaveText("Right spot");
+  // Clicking it clears it.
+  await page.click('#lid .cd-spot[data-spot="0"]');
+  await expect(page.locator("#lid .cd-spot.filled")).toHaveCount(0);
+  await expect(page.locator(".lid-pick")).toHaveCount(0);
 });

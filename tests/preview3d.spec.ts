@@ -20,7 +20,7 @@ test("3D tab: empty state, then a 320 with bins and a 120 on its lid", async ({ 
   await page.click('[data-add-case="320"]'); // not selected; the lid holder is preferred
   // Back to the first 320 to set its lid spot.
   await page.locator("[data-case]").first().click();
-  await page.selectOption('[data-lid="1"]', { label: "120 #1" });
+  await page.click('#lid .cd-spot[data-spot="1"]'); await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
 
   await page.goto("./#preview");
   await expect(page.locator("#p3-note")).toHaveText("320 #1: 2 bins, 1 T-BOXX 120 on the lid.");
@@ -40,8 +40,8 @@ test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", asy
   await page.click('[data-add-case="120"]');
   await page.click('[data-add-case="120"]');
   await page.locator("[data-case]").first().click();
-  await page.selectOption('[data-lid="0"]', { label: "120 #1" });
-  await page.selectOption('[data-lid="1"]', { label: "120 #2" });
+  await page.click('#lid .cd-spot[data-spot="0"]'); await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
+  await page.click('#lid .cd-spot[data-spot="1"]'); await page.getByRole("menuitem", { name: "120 #2", exact: true }).click();
 
   await page.goto("./#preview");
   await expect(page.locator("#p3-note")).toHaveText("320 #1: 0 bins, 2 T-BOXX 120 on the lid.");

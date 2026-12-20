@@ -154,7 +154,7 @@ test("a 120 radio list sets its lid spot and the lid map shows it; removing the 
   expect(await lidSpots(page, 0)).toEqual([await page.evaluate(() => (window as any).sortimo.store.project.cases[2].id), null]);
   // The Planner (free canvas) sees the same lid spots.
   await page.locator('#mode-switch button[data-mode="free"]').click();
-  await expect(page.locator("#lid select[data-lid]")).toHaveCount(2);
+  await expect(page.locator("#lid .cd-spot")).toHaveCount(2);
 });
 
 test("a 120 chosen for a lid survives a reload", async ({ page }) => {
