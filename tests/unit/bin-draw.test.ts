@@ -89,9 +89,9 @@ test("binSvg: level of detail", () => {
   const rect = { x: 0, y: 0, w: 104, h: 52 };
   const plain = binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 0.5 });
   assert.ok(!plain.includes("<text") && !plain.includes("clipPath"));
-  const mid = binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 1.0 });
-  assert.ok(mid.includes("<text") && mid.includes(">63<") && mid.includes(">Nuts<") && !mid.includes("NUTS")); // band under 12 px: name in the middle
-  assert.ok(binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 1.2 }).includes("NUTS")); // K-21: a 12 px band carries the name
+  const mid = binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 0.95 });
+  assert.ok(mid.includes("<text") && mid.includes(">63<") && mid.includes(">Nuts<") && !mid.includes("NUTS")); // band under 10 px: name in the middle
+  assert.ok(binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 1.0 }).includes("NUTS")); // L-15: a 10 px band carries the name (was 12 px, K-21)
   assert.ok(binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 2 }).includes("NUTS"));
 });
 
