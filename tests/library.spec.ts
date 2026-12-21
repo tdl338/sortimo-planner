@@ -25,6 +25,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
 
   // Edit from the planner, change the label, save v2 and keep the old ones placed.
+  await showLibrary(page);
   await page.click("[data-edit]");
   await expect(page.locator("#bin-name")).toHaveValue("Screws");
   await page.fill('input[name="labelText"]', "M4");

@@ -1,7 +1,7 @@
 // J-03: the app shell as on the frames: tabs Plan / Workshop / Assembly / Export, a project switcher
 // ("name ▾ · n cases"), "Library · n" and Share link in the top bar; About and How it works in the footer.
 import { test, expect } from "@playwright/test";
-import { reloadFresh, goHash } from "./reload";
+import { reloadFresh, goHash, showLibrary } from "./reload";
 
 test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");
@@ -73,6 +73,7 @@ test("tabs, Library · n, project switcher and footer links", async ({ page }) =
 test("T94: the library drawer has Library · n bins and closes; the Library button opens it again", async ({ page }) => {
   await page.click('[data-add-case="320"]');
   await page.click("#quick-add button");
+  await showLibrary(page); // K-04: the new bin is selected, so the right rail shows it until the library is asked for
   const drawer = page.locator("#lib-drawer");
   await expect(drawer.locator("#lib-title")).toHaveText("Library · 1 bin");
   await expect(drawer.getByRole("button", { name: "New bin in Workshop" })).toBeVisible();

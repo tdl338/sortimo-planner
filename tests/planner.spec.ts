@@ -110,7 +110,8 @@ test.describe("case drawing (T42)", () => {
 test.skip(({ isMobile }) => !!isMobile, "desktop viewports and mouse");
 
 test("case drawing is in mm: bins sit on the 14 / 23 mm grid origin at 52 mm per cell, with pointer hits in cells (T42)", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 1150 }); // tall enough to have the whole case on screen for the mouse
+  // K-01: the rails take 250 + 364 px, so the full drawing needs the frames' 1440 width.
+  await page.setViewportSize({ width: 1440, height: 1150 }); // tall enough to have the whole case on screen for the mouse
   await page.click('[data-add-case="320"]');
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "1");
@@ -124,7 +125,7 @@ test("case drawing is in mm: bins sit on the 14 / 23 mm grid origin at 52 mm per
     return { svg: r(document.querySelector("#grid")!), bin: r(document.querySelector("#grid g.bin rect")!) };
   });
   const ppm = m.svg.w / 444;
-  expect(m.svg.w).toBeGreaterThanOrEqual(770); // fluid and wide enough for the ribs at 1280
+  expect(m.svg.w).toBeGreaterThanOrEqual(720); // fluid and wide enough for the ribs at 1440
   expect(ppm).toBeGreaterThanOrEqual(1.6);
   await expect(svg).toHaveAttribute("data-lod", "full");
   // The first 2 x 1 bin is the bottom-left: 14 mm in from the left, 104 mm wide, its bottom edge at 23 + 312 mm (1.5 mm gap each side).
@@ -152,7 +153,7 @@ test("level of detail follows the drawn size: ribs + coordinates, rings only, pl
     await expect.poll(async () => (await page.locator("#grid").boundingBox())!.width / 444).toBeGreaterThan(0);
     return page.locator("#grid").getAttribute("data-lod");
   };
-  await expect.poll(() => lod(1280)).toBe("full"); // the default 1280 x 720 starts at mid (height-limited board, T78); the redraw follows the resize
+  await expect.poll(() => lod(1440)).toBe("full"); // the default 1280 x 720 starts at mid (height-limited board, T78; K-01 rails); the redraw follows the resize
   await expect(page.locator("#grid .cd-ribs")).toHaveCount(1);
   await expect(page.locator("#grid .cd-coords text")).toHaveCount(8 + 6);
   await expect.poll(() => lod(700)).toBe("mid"); // stacked column: about 620 px wide = 1.4 px/mm
@@ -162,7 +163,7 @@ test("level of detail follows the drawn size: ribs + coordinates, rings only, pl
   await expect.poll(() => lod(390)).toBe("plain"); // phone: under 0.9 px/mm
   await expect(page.locator("#grid .cd-rings")).toHaveCount(0);
   await expect(page.locator("#grid text")).toHaveCount(0);
-  await expect.poll(() => lod(1280)).toBe("full"); // and back
+  await expect.poll(() => lod(1440)).toBe("full"); // and back
 });
 
 test("120 is drawn upright with its half strip on the left, coordinates 1/2,1,2,3 and rows A-E; lid map shows both spots", async ({ page }) => {
