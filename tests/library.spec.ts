@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh, goHash } from "./reload";
+import { reloadFresh, goHash, showLibrary } from "./reload";
 
 type Proj = { library: { name: string; versions: { n: number; note?: string; spec: { labelText: string } }[] }[]; cases: { placements: { version: number }[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: Proj } } }).sortimo.store.project);
@@ -20,6 +20,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await page.click('button[data-tab="planner"]');
   await page.click('[data-add-case="320"]');
   await page.click("[data-place]");
+  await showLibrary(page);
   await page.click("[data-place]");
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
 

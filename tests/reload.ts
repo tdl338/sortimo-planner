@@ -18,3 +18,10 @@ export async function goHash(page: Page, hash: string) {
   // caller's next web-first expect is the wait.
   await page.evaluate((x) => { if (location.hash !== x) location.hash = x; }, h);
 }
+
+/** K-04: the Plan's right rail shows the library or the selected bin, one at a time. Placing a bin selects it, so a
+ *  test that goes on to use a library card first brings the library back with the top bar's Library button. */
+export async function showLibrary(page: Page) {
+  await page.click("#lib-btn");
+  await page.locator("#lib-drawer").waitFor({ state: "visible" });
+}

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh, goHash } from "./reload";
+import { reloadFresh, goHash, showLibrary } from "./reload";
 
 test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");
@@ -14,6 +14,8 @@ test("library cards: thumbnail, version, size line, fits chip, search (PL-04)", 
     await page.fill('#quick-add input[name="y"]', y!);
     await page.click("#quick-add button");
   }
+  // K-04: one right panel at a time. The new bin is selected; closing it brings the library back.
+  await showLibrary(page);
   const cards = page.locator("#lib-list li.lib-card");
   await expect(cards).toHaveCount(2);
   const first = cards.first();

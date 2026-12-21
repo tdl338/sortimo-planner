@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh, goHash } from "./reload";
+import { reloadFresh, goHash, showLibrary } from "./reload";
 
 test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");
@@ -16,6 +16,7 @@ test("3D tab: empty state, then a 320 with bins and a 120 on its lid", async ({ 
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "3");
   await page.click("#quick-add button");
+  await showLibrary(page);
   await page.click("[data-place]");
   await page.click('[data-add-case="120"]');
   await page.click('[data-add-case="320"]'); // not selected; the lid holder is preferred

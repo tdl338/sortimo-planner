@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh, goHash } from "./reload";
+import { reloadFresh, goHash, showLibrary } from "./reload";
 
 type P = { cases: { kind: string; placements: { x: number; y: number; rot: number }[]; lidSpots?: (string | null)[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: P } } }).sortimo.store.project);
@@ -17,6 +17,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "3");
   await page.click("#quick-add button");
+  await showLibrary(page);
   await page.click('[data-place]');
   let p = await project(page);
   expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [2, 0]]);
@@ -89,7 +90,7 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
   await page.fill('#quick-add input[name="x"]', "4");
   await page.fill('#quick-add input[name="y"]', "3");
   await page.click("#quick-add button");
-  for (let i = 0; i < 3; i++) await page.click("[data-place]");
+  for (let i = 0; i < 3; i++) { await showLibrary(page); await page.click("[data-place]"); }
   const p = await project(page);
   expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [4, 0], [0, 3], [4, 3]]);
   await expect(page.locator("#layout-issues")).toContainText("No problems");
@@ -243,6 +244,7 @@ test("PL-05 drag a size or a library card onto the case places it where dropped"
   const pl = await page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0]);
   expect(pl.x).toBeGreaterThan(1);
   // Drag that library card in too: a second copy lands on a free spot.
+  await showLibrary(page);
   await page.locator("#lib-list li.lib-card").first().dragTo(grid, { targetPosition: { x: box.width * 0.2, y: box.height * 0.5 } });
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
   await expect(page.locator("#drop-ghost")).toHaveCount(0);

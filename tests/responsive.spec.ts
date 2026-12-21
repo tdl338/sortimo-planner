@@ -4,7 +4,7 @@
 // (npx playwright show-report). Layout is the same in every engine, so this
 // runs once, on Chromium.
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh, goHash } from "./reload";
+import { reloadFresh, goHash, showLibrary } from "./reload";
 
 const SIZES = [
   { name: "phone", width: 390, height: 844 },
@@ -25,6 +25,7 @@ async function setup(page: Page) {
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "3");
   await page.click("#quick-add button");
+  await showLibrary(page);
   await page.click("[data-place]");
 }
 
