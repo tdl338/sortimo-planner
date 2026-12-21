@@ -447,8 +447,13 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   // No change: Save and next just moves on.
   await g.locator("#gb-next").click();
   await expect(g.locator(".bin-chip.done")).toHaveText(["✓ Big"]);
-  await expect(g.locator(".bin-chip.current")).toHaveText(["Small", "Small"]);
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Small"]); // K-14: only the copy being edited is lit
   await expect(g.locator("#gb-multi")).toContainText("used in 2 cases");
+  // The other case's copy takes the light, and "Where it sits" follows it.
+  await g.locator('.bin-chip[data-case="c2"]', { hasText: "Small" }).click();
+  await expect(g.locator(".bin-chip.current")).toHaveCount(1);
+  await expect(g.locator('.bin-chip[data-case="c2"].current')).toHaveText("Small");
+  await expect(g.locator(".gb-where figcaption")).toHaveText("Where it sits · 320 #1");
   // Change dividers and height, save as v2: every copy moves to v2.
   await g.locator('input[name="zx"]').fill("3");
   await g.locator('input[name="zx"]').dispatchEvent("change");

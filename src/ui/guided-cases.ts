@@ -1,5 +1,5 @@
-// GU-02: guided step 1, Cases. A -/+ count per case kind with an outline picture, a chip per case
-// in the project (x removes it), and for each 120 a radio list: left or right spot on the lid of a
+// GU-02: guided step 1, Cases. On the left a card per case kind with an outline picture and a -/+ count;
+// on the right a chip per case in the project (x removes it), and for each 120 a radio list: left or right spot on the lid of a
 // 320/330, or loose. Below it the lid map of every 320/330 shows what sits where (CaseInstance.lidSpots).
 import { CASES, kindSubtitle, type CaseKind } from "../model/cases.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
@@ -53,26 +53,29 @@ function confirmRemove(p: Project, c: CaseInstance) {
 
 export function mountCasesStep(el: HTMLElement) {
   el.innerHTML = `
-    <section class="panel step-cases">
-      <h2>Which cases do you have?</h2>
-      <p class="muted">Set how many of each. A T-BOXX 120 can hook onto the lid of a 320 or 330.</p>
-      <div class="kinds">
-        ${KINDS.map((k) => `
-          <div class="kind" data-kind="${k}">
-            ${outline(k)}
-            <strong>${CASES[k].name}</strong>
-            <span class="sub muted">${kindSubtitle(k)}</span>
-            <div class="count">
-              <button type="button" class="ghost" data-less="${k}" aria-label="One less ${k}">−</button>
-              <output data-count="${k}" aria-label="${k} count">0</output>
-              <button type="button" class="ghost" data-more="${k}" aria-label="One more ${k}">+</button>
-            </div>
-          </div>`).join("")}
+    <section class="step-cases">
+      <div class="sc-left">
+        <h2>Which cases do you have?</h2>
+        <p class="muted">Set how many of each. A T-BOXX 120 can hook onto the lid of a 320 or 330.</p>
+        <div class="kinds">
+          ${KINDS.map((k) => `
+            <div class="kind" data-kind="${k}">
+              ${outline(k)}
+              <div class="kind-text"><strong>${CASES[k].name}</strong><span class="sub muted">${kindSubtitle(k)}</span></div>
+              <div class="count">
+                <button type="button" class="ghost" data-less="${k}" aria-label="One less ${k}">−</button>
+                <output data-count="${k}" aria-label="${k} count">0</output>
+                <button type="button" class="ghost" data-more="${k}" aria-label="One more ${k}">+</button>
+              </div>
+            </div>`).join("")}
+        </div>
       </div>
-      <h3>In this project</h3>
-      <ul id="case-chips" class="chips"></ul>
-      <div id="smalls"></div>
-      <div id="lids"></div>
+      <div class="sc-right">
+        <h3>In this project</h3>
+        <ul id="case-chips" class="chips"></ul>
+        <div id="smalls"></div>
+        <div id="lids"></div>
+      </div>
     </section>`;
   const $ = <T extends Element>(sel: string) => el.querySelector<T>(sel)!;
 
@@ -83,6 +86,7 @@ export function mountCasesStep(el: HTMLElement) {
     for (const k of KINDS) {
       const n = p.cases.filter((c) => c.kind === k).length;
       $(`[data-count="${k}"]`).textContent = String(n);
+      $(`.kind[data-kind="${k}"]`).classList.toggle("on", n > 0);
       $<HTMLButtonElement>(`[data-less="${k}"]`).disabled = n === 0;
     }
     $("#case-chips").innerHTML = p.cases.map((c) => `<li class="chip" data-case="${c.id}"><span>${esc(caseLabel(p, c))}</span>` +
@@ -91,7 +95,7 @@ export function mountCasesStep(el: HTMLElement) {
     // Each 120: loose, or on the left or right spot of any 320/330. A taken spot is off until its 120 moves.
     const lids = p.cases.filter((c) => CASES[c.kind].lidSpots > 0);
     const smalls = p.cases.filter((c) => c.kind === "120");
-    $("#smalls").innerHTML = smalls.length ? `<h3>Where does each 120 go?</h3>` + smalls.map((s) => {
+    $("#smalls").innerHTML = smalls.map((s) => {
       const at = spotOf(p, s), name = `spot-${s.id}`;
       const opt = (value: string, label: string, taker?: CaseInstance) =>
         `<label class="opt"><input type="radio" name="${name}" value="${value}"${at === value ? " checked" : ""}${taker ? " disabled" : ""}> ${esc(label)}${taker ? ` <span class="muted">(${esc(caseLabel(p, taker))} is there)</span>` : ""}</label>`;
@@ -101,7 +105,7 @@ export function mountCasesStep(el: HTMLElement) {
           return opt(`${l.id}:${i}`, `${side} on ${caseLabel(p, l)}`, taker);
         })).join("") +
         (lids.length ? "" : `<p class="muted">Add a 320 or 330 to hook it onto a lid.</p>`) + `</fieldset>`;
-    }).join("") : "";
+    }).join("");
 
     // The lid map: what sits on each 320/330 lid.
     $("#lids").innerHTML = lids.length && smalls.length ? `<h3>Lid map</h3><div class="lids">` + lids.map((l) => {

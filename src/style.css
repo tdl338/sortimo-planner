@@ -310,21 +310,45 @@ li.lib-card[hidden] { display:none; }
 #board-title .legend { font-size:12px; margin-top:2px; display:flex; gap:6px; align-items:center; }
 #board-title .lg-label { display:inline-block; width:18px; height:6px; background:#fff; border:1px solid #6b6f73; border-radius:2px; }
 #board-title .lg-div { display:inline-block; width:18px; border-top:1.5px dashed #6b6f73; margin-left:8px; }
-/* GU-02: guided step 1, Cases */
-.step-cases .kinds { display:flex; flex-wrap:wrap; gap:16px; margin:12px 0 4px; }
-.step-cases .kind { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 16px; border:1px solid var(--line); border-radius:8px; min-width:150px; }
-.step-cases .kind .sub { font-size:12px; text-align:center; max-width:170px; }
-.step-cases .outline { width:110px; height:90px; }
-.step-cases .count { display:flex; align-items:center; gap:10px; }
-.step-cases .count output { min-width:1.5em; text-align:center; font-size:18px; font-weight:600; }
+/* GU-02 / K-14: guided step 1, Cases: one card per case kind on the left, the project on the right. */
+.step-cases { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:40px; align-items:start; }
+.step-cases .sc-left > h2 { margin:0 0 4px; font-size:26px; line-height:1.2; }
+.step-cases .sc-left > p { margin:0 0 16px; }
+.step-cases .kinds { display:flex; flex-direction:column; gap:12px; }
+.step-cases .kind { display:flex; align-items:center; gap:20px; padding:12px 17px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+.step-cases .kind.on { border:2px solid var(--accent); padding:11px 16px; }
+.step-cases .outline { flex:none; width:100px; height:80px; }
+.step-cases .kind[data-kind="120"] .outline { height:116px; }
+.step-cases .kind-text { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.step-cases .kind-text strong { font-size:16px; }
+.step-cases .kind .sub { font-size:13px; }
+.step-cases .count { flex:none; display:flex; align-items:center; border:1px solid var(--line); border-radius:8px; }
+/* !important: the K-02 base button rule outranks two classes. */
+.step-cases .count button { height:30px !important; border:0 !important; background:none !important; font-size:16px !important; }
+.step-cases .count button:disabled { opacity:.35; cursor:default; }
+.step-cases .count output { min-width:1.5em; text-align:center; font-size:14px; font-weight:700; }
 .chips { list-style:none; display:flex; flex-wrap:wrap; gap:8px; padding:0; margin:0 0 8px; }
 .chips .chip { display:inline-flex; align-items:center; gap:2px; padding:2px 4px 2px 12px; border:1px solid var(--line); border-radius:16px; background:var(--bg); }
-.step-cases fieldset.where { border:1px solid var(--line); border-radius:6px; margin:0 0 10px; padding:6px 12px 8px; display:flex; flex-wrap:wrap; gap:4px 18px; }
-.step-cases fieldset.where legend { font-weight:600; padding:0 4px; }
+.step-cases h3 { margin:0 0 8px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+.step-cases .chips { margin-bottom:12px; }
+.step-cases .chips .chip { height:28px; border-radius:14px; background:#fff; color:var(--ink); }
+.step-cases fieldset.where { border:1px solid var(--line); border-radius:12px; background:#fff; margin:0 0 12px; padding:6px 14px 10px; display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
+.step-cases fieldset.where legend { float:left; width:100%; padding:4px 0 2px; font-weight:700; font-size:13px; }
+.step-cases fieldset.where legend::after { content:" · where does it sit?"; }
+.step-cases fieldset.where .opt { display:flex; align-items:center; gap:6px; font-size:13px; }
 .step-cases .lids { display:flex; flex-wrap:wrap; gap:16px; }
-.step-cases figure.lid { margin:0; }
-.step-cases figure.lid .lidmap { max-width:220px; }
-.step-cases figcaption { font-size:12px; color:var(--muted); }
+.step-cases figure.lid { margin:0; display:flex; flex-direction:column-reverse; }
+.step-cases figure.lid .lidmap { width:224px; max-width:100%; }
+.step-cases figcaption { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
+@media (max-width: 900px) { .step-cases { grid-template-columns:minmax(0,1fr); gap:20px; } }
+@media (max-height:800px) {
+  .step-cases { gap:28px; }
+  .step-cases .sc-left > h2 { font-size:20px; } .step-cases .sc-left > p { margin-bottom:8px; }
+  .step-cases .kinds { gap:8px; }
+  .step-cases .kind { padding:7px 17px; } .step-cases .kind.on { padding:6px 16px; }
+  .step-cases .outline { height:68px; } .step-cases .kind[data-kind="120"] .outline { height:92px; }
+  .step-cases figure.lid .lidmap { width:184px; }
+}
 .hint-next { color:var(--muted); font-size:13px; }
 /* PL-06 names and tints */
 .sel-look { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:6px 0; font-size:13px; }
@@ -366,20 +390,56 @@ li.lib-card[hidden] { display:none; }
 .step-export .files, .export .files { margin:0; }
 .step-export .files h3, .export .files h3 { margin:0 0 8px; }
 .step-export .file-row, .export .file-row { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; align-items:flex-start; }
-/* GU-05 guided step 3, Bins */
-.step-bins .bin-groups { display:flex; flex-wrap:wrap; gap:8px 24px; }
-.step-bins .bin-group h3 { margin:6px 0 4px; font-size:13px; color:var(--muted); }
-.step-bins .bin-chip { cursor:pointer; padding:2px 10px; border:1px solid var(--line); border-radius:14px; background:var(--bg); margin:0 4px 4px 0; }
-.step-bins .bin-chip.done { border-color:var(--ok); color:var(--ok); }
-.step-bins .bin-chip.current { border-color:var(--accent); background:var(--accent); color:#fff; }
-.step-bins .notice { background:var(--warn-l); border:1px solid var(--warn); border-radius:6px; padding:6px 10px; font-size:13px; }
-.step-bins .bin-edit { display:grid; grid-template-columns:minmax(160px,240px) minmax(160px,260px) 1fr; gap:16px; align-items:start; margin-top:10px; }
-@media (max-width: 900px) { .step-bins .bin-edit { grid-template-columns:1fr 1fr; } .step-bins .gb-form { grid-column:1 / -1; } }
-.step-bins figure { margin:0; } .step-bins figure svg { width:100%; height:auto; }
-.step-bins figcaption { font-size:12px; color:var(--muted); }
+/* GU-05 / K-14 guided step 3, Bins: chips by case, the bin and where it sits, the controls. */
+.step-bins { display:grid; grid-template-columns:300px minmax(0,1fr); gap:24px; align-items:start; }
+.step-bins > h2, .step-bins > p { grid-column:1 / -1; }
+.step-bins .gb-left h2 { margin:0 0 12px; font-size:26px; line-height:1.2; }
+.step-bins .bin-group h3 { margin:10px 0 6px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+/* !important: the K-02 base button rule outranks two classes. */
+.step-bins .bin-chip { cursor:pointer; height:24px !important; padding:0 10px !important; border:0 !important; border-radius:12px !important; background:#fff !important; color:var(--ink) !important; font-size:12px !important; margin:0 4px 6px 0; }
+.step-bins .bin-chip.done { background:var(--ok-l) !important; color:var(--ok) !important; }
+.step-bins .bin-chip.current { background:var(--accent) !important; color:#fff !important; }
+.step-bins .bin-edit { display:grid; grid-template-columns:380px minmax(0,1fr); gap:24px; align-items:start; min-width:0; }
+.step-bins figure { margin:0; }
+.step-bins .gb-bin figcaption { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.step-bins .gb-bin figcaption b { font-size:18px; }
+.step-bins .gb-card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; }
+.step-bins .bin-top { display:block; width:100%; height:auto; max-height:300px; }
+.step-bins .gb-where { margin-top:12px; }
+.step-bins .gb-where figcaption { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+.step-bins .mini-plan { display:block; width:100%; max-width:180px; height:auto; margin:0 auto; }
 .step-bins .mini-plan rect.other { fill:var(--line); stroke:var(--line); } .step-bins .mini-plan rect.here { fill:#BFDBFE; stroke:var(--accent); stroke-width:3; }
-.step-bins .gb-form fieldset { border:1px solid var(--line); border-radius:6px; margin:0 0 8px; padding:6px 10px; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
-.step-bins .gb-form input[type=number] { width:4em; }
+.step-bins .gb-form fieldset { border:0; border-top:1px solid var(--line); margin:0; padding:8px 0 10px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; min-width:0; }
+.step-bins .gb-form fieldset:first-child { border-top:0; padding-top:0; }
+.step-bins .gb-form legend { float:left; width:100%; padding:0; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+.step-bins .gb-form label { display:flex; flex-direction:column; gap:4px; font-size:13px; flex:1 1 0; min-width:120px; }
+.step-bins .gb-form label.check { flex-direction:row; align-items:center; gap:6px; flex-basis:100%; }
+.step-bins .gb-form input:not([type=checkbox]):not([type=radio]) { width:100%; }
+.step-bins .gb-form .edge-picker { flex-basis:100%; }
+.step-bins .gb-form .ep-card { background:#fff; padding:6px; gap:4px; min-width:0; } /* the cards are labels: undo the field min-width */
+.step-bins .gb-form .ep-card:has(input:checked) { padding:5px; }
+.step-bins .gb-form .ep-rotated { flex-basis:100%; margin:0; }
+.step-bins .gb-form .seg { display:flex; flex-basis:100%; overflow:hidden; }
+.step-bins .gb-form .seg label { flex:1; min-width:0; }
+.step-bins .gb-form .seg span { display:block; text-align:center; }
+.step-bins .gb-more { margin:4px 0 10px; font-size:12px; }
+.step-bins .notice { margin:0 0 10px; background:#FFF8E6; border:1px solid #F0D58A; border-radius:10px; padding:10px 12px; font-size:13px; }
+.step-bins .gb-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.step-bins .gb-status { margin:0; font-size:12px; }
+@media (max-width: 1199px) { .step-bins { grid-template-columns:220px minmax(0,1fr); gap:16px; } .step-bins .bin-edit { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:16px; } }
+@media (max-width: 900px) { .step-bins, .step-bins .bin-edit { grid-template-columns:minmax(0,1fr); } }
+.step-bins .gb-actions { position:sticky; bottom:0; background:var(--bg); padding:4px 0; }
+/* Short windows: tighter controls, so the notice and Save stay in view at 1280 x 720. */
+@media (max-height:800px) {
+  .step-bins .gb-left h2 { font-size:20px; } .step-bins .bin-top { max-height:210px; } .step-bins .mini-plan { max-width:150px; }
+  .step-bins .gb-form fieldset { padding:5px 0 6px; gap:4px 12px; }
+  .step-bins .gb-form label { gap:2px; }
+  .step-bins .gb-form input:not([type=checkbox]):not([type=radio]) { height:30px; }
+  .step-bins .gb-form .ep-mini { width:32px; height:24px; }
+  .step-bins .gb-more { margin:2px 0 6px; } .step-bins .gb-more button { height:30px !important; }
+  .step-bins .notice { margin-bottom:4px; padding:6px 10px; font-size:12px; }
+  .step-bins #gb-next { height:34px; }
+}
 
 /* Export rows grouped by case, with a bar per row, a download and a failed banner (EX-02, EX-03, EX-04) */
 .export-table tr.case-group th { background:var(--bg); font-size:13px; padding-top:10px; }
@@ -807,3 +867,30 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 
 /* K-01: "Engine ready · generator …" lives in the footer; the top bar keeps only loading and failure lines. */
 #engine.is-ready { display:none; }
+
+/* K-14 guided step 2: the plan on the left (as wide as its case needs), the rest is the bin panel. */
+@media (min-width: 901px) {
+  #guided .step-layout .planner-cols { grid-template-columns:minmax(420px,1.2fr) minmax(360px,1fr); }
+  #guided .step-layout[data-kind="120"] .planner-cols { grid-template-columns:320px minmax(0,1fr); }
+  #guided .step-layout .planner-cols > .library { padding:0 4px 0 24px !important; }
+}
+/* !important: the K-02 base button rule outranks a single id. */
+#guided .step-layout .gl-case { height:24px !important; padding:0 10px !important; border:0 !important; border-radius:12px !important; background:var(--neutral-l) !important; color:var(--muted) !important; font-size:12px !important; }
+#guided .step-layout .gl-case.done { background:var(--ok-l) !important; color:var(--ok) !important; }
+#guided .step-layout .gl-case.current { background:var(--accent-l) !important; color:var(--accent) !important; }
+#guided .gl-edit { margin:0 0 14px; padding-bottom:14px; }
+#guided .gl-edit h3, #guided .gl-edit h4 { margin:0 0 8px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+#guided .gl-edit h4 { margin-top:12px; }
+.gl-edit .ep-rotated { border:1px solid #C8D6F2; border-radius:10px; }
+#guided .gl-edit .edge-picker { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
+.gl-edit .ep-card { background:#fff; justify-content:space-between; }
+.gl-edit .ep-card svg.ep-pic { max-width:100%; height:auto; }
+.gl-edit .ep-card > span::before { content:""; box-sizing:border-box; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; border:1px solid var(--muted); border-radius:50%; }
+.gl-edit .ep-card:has(input:checked) > span::before { border:4px solid var(--accent); }
+#guided .gl-edit .gl-fits .chip { height:26px !important; padding:0 10px !important; border:0 !important; border-radius:13px !important; background:#fff !important; color:var(--ink) !important; font-size:12px !important; }
+#guided .gl-edit .gl-fits .chip.lib { background:var(--accent-l) !important; color:var(--accent) !important; }
+#guided .step-layout .size-palette { grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)) !important; }
+#guided .step-layout .lib-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; align-content:start; }
+@media (max-height:800px) { #guided .step-layout #board-title .legend { display:none; } } /* short windows: the case keeps 0.9 px/mm (I-10) */
+@media (max-width: 600px) { .step-bins .gb-form .edge-picker { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+#guided .step-layout #grid:focus-visible { outline-offset:-2px; } /* the ring stays off the title line above */
