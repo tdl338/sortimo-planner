@@ -43,7 +43,13 @@ async function open(page: Page, hash: string) {
   await seed(page);
 }
 
-const go = async (page: Page, hash: string) => { await page.goto(hash); await page.waitForTimeout(250); };
+/** A same-document hash change. WebKit's page.goto() to a hash on the same document (here the phone project)
+ *  sometimes never reports "load" (240 s hang, T96 as in T89), so set location.hash; the app routes on hashchange. */
+const go = async (page: Page, hash: string) => {
+  await page.evaluate((h) => { if (location.hash !== h) location.hash = h; }, hash);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(hash);
+  await page.waitForTimeout(250);
+};
 const headerHeight = async (page: Page) => (await page.locator(".topbar").boundingBox())!.height;
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
