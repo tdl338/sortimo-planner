@@ -139,8 +139,12 @@ const poll = setInterval(() => {
   engineState = now;
   if (client.generator) {
     engine.textContent = `Engine ready · generator ${client.generator.slice(0, 7)}`;
+    // K-01: once ready, the line leaves the top bar and shows in the footer; loading and failures stay up top.
+    engine.classList.add("is-ready");
+    const foot = document.getElementById("engine-foot");
+    if (foot) foot.textContent = ` · ${engine.textContent}`;
     clearInterval(poll);
-  } else if (client.setupError) engine.textContent = `Engine failed to load: ${client.setupError}. Retry a bin to try again, or reload the page.`;
+  } else if (client.setupError) engine.classList.remove("is-ready"), engine.textContent = `Engine failed to load: ${client.setupError}. Retry a bin to try again, or reload the page.`;
   else engine.textContent = "Loading engine…";
 }, 250);
 

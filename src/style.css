@@ -804,3 +804,6 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 /* K-05: Render STL sits in the bottom bar; the status row shows only while it renders or has a message. */
 .ws-foot .actions { display:none; }
 .ws-foot .actions:has(#cancel:not([hidden]), #progress:not([hidden]), #status:not(:empty)) { display:flex; }
+
+/* K-01: "Engine ready · generator …" lives in the footer; the top bar keeps only loading and failure lines. */
+#engine.is-ready { display:none; }
