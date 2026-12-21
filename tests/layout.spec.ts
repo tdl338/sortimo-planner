@@ -51,7 +51,7 @@ const go = async (page: Page, hash: string) => {
   await page.waitForTimeout(250);
 };
 const headerHeight = async (page: Page) => (await page.locator(".topbar").boundingBox())!.height;
-const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const noSideScroll = (page: Page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth);
 
 /** The element is wholly inside the window, below the top bar, with the page at the top. */
 async function inView(page: Page, sel: string, what = sel) {

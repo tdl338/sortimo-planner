@@ -26,7 +26,7 @@ test.describe("I-13 layout", () => {
     expect(h.page).toBeLessThanOrEqual(h.win + 2);
     expect(h.rail).toBeGreaterThan(h.railBox);
     // Nothing runs sideways, and the render button stays in view.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth)).toBe(true);
     const r = await box("#render");
     expect(r.y + r.height).toBeLessThanOrEqual(900);
 
@@ -62,7 +62,7 @@ test.describe("I-13 layout", () => {
 test("phone: the workshop is one column and nothing scrolls sideways", async ({ page, isMobile }) => {
   test.skip(!isMobile, "phone project only");
   await goHash(page, "#workshop");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth)).toBe(true);
   const a = await page.locator(".ws-main").boundingBox(), b = await page.locator(".ws-side").boundingBox();
   expect(b!.y).toBeGreaterThanOrEqual(a!.y + a!.height - 1);
   await page.locator("#ws-view label", { hasText: "Card holders" }).tap();

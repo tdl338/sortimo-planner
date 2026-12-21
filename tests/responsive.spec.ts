@@ -29,7 +29,7 @@ async function setup(page: Page) {
   await page.click("[data-place]");
 }
 
-const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const noSideScroll = (page: Page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth);
 const width = async (page: Page, sel: string) => (await page.locator(sel).boundingBox())!.width;
 
 test("views fill the window at every width, nothing overflows sideways", async ({ page }, info) => {

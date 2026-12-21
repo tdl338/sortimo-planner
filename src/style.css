@@ -20,7 +20,7 @@ progress::-moz-progress-bar { background:var(--accent); border-radius:3px; }
 body { margin: 0; }
 /* T78: the top bar is two rows of one fixed height each (brand, canvas switch and tabs; then project bar, export pill, engine),
    so it is the same height on every tab and in both modes whether or not the export pill is showing. --top-h is that
-   height; the working views below subtract it from the window. Under 1000 px the rows may wrap. */
+   height; the working views fill <main> under it (T114). Under 1000 px the rows may wrap. */
 :root { --top-h:89px; }
 .topbar { padding:6px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
 .top-row { display:flex; flex-wrap:wrap; gap:6px 24px; align-items:center; min-height:38px; }
@@ -551,7 +551,7 @@ li.lib-card[hidden] { display:none; }
   .sr-h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 
   /* Planner */
-  .planner { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  .planner { height:100%; display:flex; flex-direction:column; }
   .planner > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; margin:0; }
   .planner-cols { flex:1; min-height:0; align-items:stretch; }
   .planner-cols > .cases, .planner-cols > .library { min-height:0; overflow-y:auto; padding-right:2px; }
@@ -574,7 +574,7 @@ li.lib-card[hidden] { display:none; }
 }
 @media (min-width: 1000px) and (min-height: 600px) {
   /* Workshop: the three columns are the window's height below the top bar; each scrolls on its own. */
-  .workshop { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  .workshop { height:100%; display:flex; flex-direction:column; }
   .ws-cols { flex:1; min-height:0; grid-template-columns: clamp(170px, 14vw, 230px) minmax(0,1fr) clamp(290px, 26vw, 380px); grid-template-rows:minmax(0,1fr); gap:0 14px; }
   /* position:relative: the hidden radios inside are absolutely placed and must scroll with their column, not stretch the page. */
   .ws-cols > * { min-height:0; overflow-y:auto; padding-right:2px; position:relative; }
@@ -590,7 +590,7 @@ li.lib-card[hidden] { display:none; }
   .case-item { padding:5px 8px; }
 
   /* 3D: the three columns are the window's height; the scene takes what the header rows leave. */
-  .preview3d { height:calc(100dvh - var(--top-h) - 24px); align-items:stretch; }
+  .preview3d { height:100%; align-items:stretch; }
   .preview3d > * { min-height:0; overflow-y:auto; }
   .p3-main { display:flex; flex-direction:column; }
   .p3-main > * { flex:none; }
@@ -605,7 +605,7 @@ li.lib-card[hidden] { display:none; }
 }
 @media (min-width: 1000px) and (min-height: 600px) {
   /* Export: queue on the left scrolls by itself, the Files panel stays beside it. */
-  .export, .step-export { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  .export, .step-export { height:100%; display:flex; flex-direction:column; }
   .export > *, .step-export > * { flex:none; }
   .export > h2, .step-export > h2 { margin:0 0 6px; font-size:18px; }
   .export > .export-grid, .step-export > .export-grid { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); align-items:stretch; }
@@ -615,7 +615,7 @@ li.lib-card[hidden] { display:none; }
   .step-export > .actions:last-child { margin-top:8px; }
 
   /* Guided: stepper on top, Back/Next row at the bottom of the window, the step between them. */
-  #guided { height:calc(100dvh - var(--top-h) - 24px); display:flex; flex-direction:column; }
+  #guided { height:100%; display:flex; flex-direction:column; }
   #guided > * { flex:none; }
   #guided .stepper { margin:0 0 8px; }
   #guided .guided-body { flex:1; min-height:0; overflow-y:auto; }
@@ -682,7 +682,7 @@ dialog .row { gap:10px; justify-content:flex-end; }
 @media (min-width: 1000px) and (min-height: 600px) {
   :root { --top-h:110px; }
   main { padding:0 !important; }
-  .planner, .workshop, .preview3d { border:0; border-radius:0; padding:0 !important; background:var(--bg); height:calc(100dvh - var(--top-h)) !important; }
+  .planner, .workshop, .preview3d { border:0; border-radius:0; padding:0 !important; background:var(--bg); height:100% !important; }
   .planner-cols { gap:0 !important; grid-template-columns:clamp(200px, 17vw, 250px) minmax(0,1fr) clamp(280px, 25vw, 364px); }
   .planner-cols > .cases { background:#fff; border-right:1px solid var(--line); padding:16px !important; }
   .planner-cols > .library { background:#fff; border-left:1px solid var(--line); padding:16px !important; }
@@ -709,8 +709,8 @@ dialog .row { gap:10px; justify-content:flex-end; }
   .preview3d > :first-child { background:#fff; border-right:1px solid var(--line) !important; }
   .preview3d > :last-child { background:#fff; border-left:1px solid var(--line) !important; }
   .viewer3d { border:0; }
-  .export, .step-export:not(#guided .step-export) { border-radius:12px; margin:18px 28px; height:calc(100dvh - var(--top-h) - 36px) !important; }
-  #guided { height:calc(100dvh - var(--top-h)) !important; padding:0; } /* L-03: edge to edge */
+  .export, .step-export:not(#guided .step-export) { border-radius:12px; margin:18px 28px; height:calc(100% - 36px) !important; }
+  #guided { height:100% !important; padding:0; } /* L-03: edge to edge */
 }
 @media (min-width: 1400px) and (min-height: 600px) {
   .ws-cols { grid-template-columns:320px minmax(0,1fr) 340px; }
@@ -901,3 +901,21 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 @media (max-height:800px) { #guided .step-layout #board-title .legend { display:none; } } /* short windows: the case keeps 0.9 px/mm (I-10) */
 @media (max-width: 600px) { .step-bins .gb-form .edge-picker { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 #guided .step-layout #grid:focus-visible { outline-offset:-2px; } /* the ring stays off the title line above */
+
+/* T114: the top bar and the footer stay put on every tab, in Guided and on a phone; only <main> scrolls.
+   The working views above are 100% of <main>, so at 1000 x 600 and up they fit it exactly and their own columns
+   scroll; smaller windows scroll <main> itself. */
+html, body { height:100%; }
+body { display:flex; flex-direction:column; height:100dvh; overflow:hidden; }
+body > .topbar, body > .site-footer { flex:none; }
+body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.site-footer { margin-top:0; background:var(--panel); }
+@media (max-width: 600px) {
+  .site-footer { padding:6px 10px; font-size:11px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .planner-cols > .cases, .planner-cols > .library { min-height:0; overflow:auto; } /* the rails scroll on their own (T114, L-06) */
+  .planner-cols > .cases > * { flex:none; }
+}
+@media (min-width: 1000px) and (min-height: 600px) { body > main > div { height:100%; } } /* the Plan tab's host div, so .planner's 100% is the window (T114) */
+@media (min-width: 601px) { .site-footer { padding:4px 16px; font-size:11px; line-height:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } } /* one thin line: it is always on screen now (T114) */
