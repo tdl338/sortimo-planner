@@ -64,7 +64,6 @@ export function planPanelHtml(p: Project, inst: CaseInstance, width = 300, picke
     : n ? `<p class="muted hint" id="p3-picked">Click a bin in the plan to select it.</p>` : "";
   const rows = pl.rows.map((r) => `<li data-print-row="${esc(r.size)}|${r.height}"><span>${r.size} · ${r.height}</span><b>× ${r.count}</b></li>`).join("");
   return `<h2>${esc(c.name)} · plan</h2>` +
-    `<p class="muted hint" id="p3-plan-sub">${esc(caseLabel(p, inst))} · ${c.cellsX} × ${c.cellsY} · ${n} bin${n === 1 ? "" : "s"}</p>` +
     planSvg(p, inst, width, pp ? picked : undefined) + pickedLine +
     `<h3>Project print list</h3>` +
     (pl.total ? `<ul class="p3-print" id="p3-print">${rows}</ul>` +

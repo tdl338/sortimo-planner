@@ -17,7 +17,6 @@ import type { CaseKind } from "../model/cases.ts";
 const WALL = 6;        // mm, drawn case wall (not measured)
 const FLOOR = 6;       // mm, drawn case floor
 const LID = 8;         // mm, drawn lid thickness
-const LIT_UP = 0.743;  // share of an up-facing face's color the scene lights give it (see makeMats)
 const GAP = 2;         // mm between neighboring bins, so edges read
 const ACCENT = 0x2b59c3; // --accent
 /** The frame's case edges: a box's outline in #AEB6C2, as a child of the box. */
@@ -44,7 +43,7 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
   const s = withDefaults(spec); // an older save may lack newer fields (card thickness, label style)
   const geo = geometry(s);
   const w0 = s.footprintX * CELL_MM - GAP, d0 = s.footprintY * CELL_MM - GAP, bh = geo.total, T = 1.5;
-  const part = (name: string, w: number, d: number, h: number, x: number, y: number, z: number, m: THREE.Material) => {
+  const part = (name: string, w: number, d: number, h: number, x: number, y: number, z: number, m: THREE.Material | THREE.Material[]) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), m);
     mesh.position.set(x, y, z + h / 2);
     mesh.name = name;
@@ -87,8 +86,8 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
     g.add(sh);
     // the dark card face on the wall side of the shelf
     const face = 0.8, fo = (wall - face / 2) * (s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1);
-    if (along) part("label-face", len, face, depth + 2, 0, fo, top - depth - 2, mats.label);
-    else part("label-face", face, len, depth + 2, fo, 0, top - depth - 2, mats.label);
+    if (along) part("label-face", len, face, depth + 2, 0, fo, top - depth - 2, tint.shelf);
+    else part("label-face", face, len, depth + 2, fo, 0, top - depth - 2, tint.shelf);
   }
   g.rotation.z = (rot * Math.PI) / 180;
   g.userData.tint = tint.name;
@@ -165,25 +164,28 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   return g;
 }
 
-interface Mats { free: THREE.LineDashedMaterial; freeFill: THREE.Material; handle: THREE.Material; edge: THREE.LineBasicMaterial; shellEdge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(t: TintName): TintMats; dispose(): void }
-interface TintMats { name: TintName; body: THREE.Material; divider: THREE.Material; shelf: THREE.Material }
+interface Mats { free: THREE.LineDashedMaterial; freeFill: THREE.Material; handle: THREE.Material; edge: THREE.LineBasicMaterial; shellEdge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; bin(t: TintName): TintMats; dispose(): void }
+interface TintMats { name: TintName; body: THREE.Material[]; divider: THREE.Material; shelf: THREE.Material }
 function makeMats(): Mats {
-  // K-12: light glassy case and lid so the bins keep their tint, with the frame's #AEB6C2 edges on both.
-  const shell = new THREE.MeshStandardMaterial({ color: 0xd3d9e1, transparent: true, opacity: 0.25, depthWrite: false });
-  const lid = new THREE.MeshStandardMaterial({ color: 0xd6dce5, transparent: true, opacity: 0.35, depthWrite: false });
+  // M-02: the case and lid are unlit and see-through, so the bins' tint reads as it is (were lit at .25 and .35).
+  // The frame's #AEB6C2 edges on both; the case edges are #6b7686 (was near-black, which read as black bars).
+  const shell = new THREE.MeshBasicMaterial({ color: 0xd3d9e1, transparent: true, opacity: 0.16, depthWrite: false });
+  const lid = new THREE.MeshBasicMaterial({ color: 0xd6dce5, transparent: true, opacity: 0.3, depthWrite: false });
   const shellEdge = new THREE.LineBasicMaterial({ color: 0xaeb6c2 });
-  const label = new THREE.MeshStandardMaterial({ color: 0x222222 });
   const handle = new THREE.MeshStandardMaterial({ color: 0x4a4f54, roughness: 0.7 });
-  const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
+  const edge = new THREE.LineBasicMaterial({ color: 0x6b7686 });
   const free = new THREE.LineDashedMaterial({ color: ACCENT, dashSize: 8, gapSize: 6 });
-  const freeFill = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
-  // The plan's colors: body = bg, dividers = dk (L-12: bd, the outline color, was the darkest thing in view), label shelf = fr.
-  // Under the scene's lights an up-facing face comes out at LIT_UP of its albedo (measured: a floor pixel is ~0.88 of the
-  // plan's color in sRGB, ~0.74 in linear light). The emissive term tops up exactly that part, so floors and rims show the
-  // plan's color and the walls still shade a little darker.
-  const mk = (c: string) => { const col = new THREE.Color(c); return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7 }); };
-  const bins = new Map(TINT_NAMES.map((t) => [t, { name: t, body: mk(TINTS[t].bg), divider: mk(TINTS[t].dk), shelf: mk(TINTS[t].fr) }] as const));
-  return { free, freeFill, edge, shellEdge, shell, lid, label, handle, bin: (t) => bins.get(t)!, dispose() { [free, freeFill, edge, shellEdge, shell, lid, label, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.dispose(); b.divider.dispose(); b.shelf.dispose(); } } };
+  const freeFill = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.04, depthWrite: false, side: THREE.DoubleSide });
+  // The plan's colors, unlit so they show as they are. Body: one material per box side, in BoxGeometry's order
+  // (+x, -x, +y, -y, +z, -z): walls facing ±x halfway between bg and dk, walls facing ±y dk, floor and rim (+z, -z) bg.
+  // Dividers = dk (L-12: bd, the outline color, was the darkest thing in view), label shelf = fr.
+  const unlit = (c: THREE.Color) => new THREE.MeshBasicMaterial({ color: c });
+  const bins = new Map(TINT_NAMES.map((t) => {
+    const bg = new THREE.Color(TINTS[t].bg), dk = new THREE.Color(TINTS[t].dk);
+    const mid = new THREE.Color().lerpColors(bg, dk, 0.5);
+    return [t, { name: t, body: [mid, mid, dk, dk, bg, bg].map(unlit), divider: unlit(dk), shelf: unlit(new THREE.Color(TINTS[t].fr)) }] as const;
+  }));
+  return { free, freeFill, edge, shellEdge, shell, lid, handle, bin: (t) => bins.get(t)!, dispose() { [free, freeFill, edge, shellEdge, shell, lid, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.forEach((m) => m.dispose()); b.divider.dispose(); b.shelf.dispose(); } } };
 }
 
 /** AS-02 view modes: lid and 120s lifted off ("exploded"), lid flush ("closed"), or every part on the floor in one row. */
@@ -537,7 +539,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
           const small = p.cases.find((c) => c.id === owner.lidSpots?.[i] && c.kind === "120");
           // The unhook button sits beside the card, not in it (a button in a button is invalid HTML).
           h += small ? `<div class="p3-hooked">` + card(small, `T-BOXX ${caseLabel(p, small)} · ${side.toLowerCase()} spot`, " · hooked on", true) +
-            `<button type="button" class="p3-unhook" data-p3-unhook="${owner.id}:${i}" aria-label="Unhook ${caseLabel(p, small)} from the ${side.toLowerCase()} spot">Unhook</button></div>`
+            `<button type="button" class="p3-unhook" data-p3-unhook="${owner.id}:${i}" title="Unhook" aria-label="Unhook ${caseLabel(p, small)} from the ${side.toLowerCase()} spot">×</button></div>`
             : `<button type="button" class="p3-spot" data-p3-spot="${owner.id}:${i}">${side} spot · add a 120</button>`;
         });
       }

@@ -65,7 +65,7 @@ interface Mats {
   inner: THREE.MeshBasicMaterial;      // tint bg, unlit: the inner floor, the rim and the scoops
   wallY: THREE.Color;                  // tint fr: walls facing ±y
   wallX: THREE.Color;                  // halfway between fr and bg: walls facing ±x
-  divider: THREE.Material;             // white, opacity 0.6
+  divider: THREE.Material;             // white, unlit, opacity 0.5 (M-03)
   white: THREE.Material;               // label shelf and card frame
   card: THREE.Material;
   edge: THREE.LineBasicMaterial;
@@ -106,19 +106,6 @@ function splitUp(geo: THREE.BufferGeometry): [THREE.BufferGeometry, THREE.Buffer
   return [mk(up, upN), mk(rest, restN)];
 }
 
-/** Edge lines of a geometry, less the segments that lie flat at height z (a seam between two parts). */
-function edgesBut(geo: THREE.BufferGeometry, z: number): THREE.BufferGeometry {
-  const e = new THREE.EdgesGeometry(geo, 30), p = e.getAttribute("position"), keep: number[] = [];
-  for (let i = 0; i < p.count; i += 2) {
-    if (Math.abs(p.getZ(i) - z) < 1e-4 && Math.abs(p.getZ(i + 1) - z) < 1e-4) continue;
-    keep.push(p.getX(i), p.getY(i), p.getZ(i), p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1));
-  }
-  e.dispose();
-  const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3));
-  return out;
-}
-
 function buildBin(s: BinShape, d: BinDetails, p: BinParts, mats: Mats): THREE.Group {
   const g = new THREE.Group();
   const outline = (m: THREE.Mesh) => {
@@ -133,7 +120,8 @@ function buildBin(s: BinShape, d: BinDetails, p: BinParts, mats: Mats): THREE.Gr
   walls.holes.push(new THREE.Path(s.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
   const wallGeo = paintWalls(new THREE.ExtrudeGeometry(walls, { depth: d.body - s.floor, bevelEnabled: false }).translate(0, 0, s.floor), mats);
   g.add(new THREE.Mesh(wallGeo, capsAndSides(mats.inner, mats.wall)));
-  g.add(new THREE.LineSegments(edgesBut(wallGeo, s.floor), mats.edge));
+  // M-03: the outline runs round the bottom of the walls too (the corner lines used to stop in mid-air above the base).
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(wallGeo, 30), mats.edge));
   // T113: the floor with the base grid and magnet recesses cut in (bin-preview-csg.ts); the inner floor is bg.
   // Flat like the walls (no edge lines on CSG output, which has T-junctions): the bottom face is fr, the recess
   // ceilings bg so the grid and the magnet recesses read from below, their sides by facing as the walls.
@@ -182,8 +170,9 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     inner: new THREE.MeshBasicMaterial({ color: TINTS.gray.bg, side: THREE.DoubleSide }),
     wallY: new THREE.Color(),
     wallX: new THREE.Color(),
-    divider: lit(0xffffff, { transparent: true, opacity: 0.6, depthWrite: false }),
-    white: lit(0xffffff),
+    // M-03: the dividers are clear white glass and the label shelf is white, both unlit (were gray: lit white).
+    divider: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }),
+    white: new THREE.MeshBasicMaterial({ color: 0xffffff }),
     card: lit(0xf2efe6),
     edge: new THREE.LineBasicMaterial({ color: EDGE_COLOR }),
   };
