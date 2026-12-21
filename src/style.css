@@ -1,5 +1,5 @@
 :root { --bg:#F4F5F7; --panel:#fff; --ink:#18202E; --muted:#5B6577; --line:#E2E6EC; --accent:#2B59C3; --accent-l:#E9EFFC; --ok:#2E7D4F; --ok-l:#E3F3E9; --warn:#B4470B; --warn-l:#FFF1E8; --warn-line:#F2B58C; --bad:#B42318; --bad-l:#FDE7E4; --neutral-l:#EEF0F3;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
 * { box-sizing: border-box; }
 /* K-02: one base style for buttons, fields and bars. The tabs, mode switch, segments, stepper, export pill, tint dots,
    × buttons and the case and stack cards keep their own. */

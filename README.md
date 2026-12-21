@@ -38,6 +38,7 @@ Open http://localhost:5173/sortimo-planner/.
 | BOSL2 | `vendor/BOSL2`: BelfrySCAD/BOSL2 (2.0.743) | BSD-2-Clause |
 | OpenSCAD WebAssembly 2025.03.25 | downloaded unmodified from files.openscad.org at build time | GPL-2.0-or-later, shipped separately with `COPYING` |
 | Liberation Sans | `public/fonts` | SIL OFL 1.1 |
+| Inter 4.1 by Rasmus Andersson (rsms/inter), Latin subset of the variable font | `src/assets/fonts`, license in `public/fonts/LICENSE-Inter-OFL.txt` | SIL OFL 1.1 |
 
 ## Credits and trademarks
 

@@ -11,6 +11,7 @@ import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChang
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview } from "./bin-preview.ts";
+import { binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
@@ -274,7 +275,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     renderBtn.disabled = issues.some((i) => i.level === "block");
     libState();
     placeBar();
-    preview?.update(spec);
+    preview?.update(spec, wsTint());
     picker.update(spec);
   };
 
@@ -323,6 +324,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   }
   nameIn.oninput = libState;
   const defaultName = () => nameIn.value.trim() || `${spec.footprintX}x${spec.footprintY}${spec.labelText ? " " + spec.labelText : ""}`;
+  // K-06: the preview shows the tint the bin has in the library, or a new bin's tint from the name it will be saved under.
+  const wsTint = () => (eb ? binTint(eb) : tintFor(defaultName()));
+  nameIn.addEventListener("input", () => { if (!eb) preview?.update(spec, wsTint()); });
   const remount = () => mountWorkshop(el, client);
 
   // WS-04: a card opens that bin; New bin starts from the defaults.
