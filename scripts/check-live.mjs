@@ -24,7 +24,7 @@ if (facets < 100) throw new Error("STL too small");
 const NOTICE = "Not affiliated with, endorsed by or sponsored by Sortimo.";
 const footer = await p.textContent("footer.site-footer");
 if (!footer?.includes(NOTICE)) throw new Error("trademark notice missing from footer");
-await p.click('button[data-tab="about"]');
+await p.click('.foot-links a[href="#about"]');
 if (!(await p.textContent(".about"))?.includes(NOTICE)) throw new Error("trademark notice missing from About");
 console.log("trademark notice: footer + About ok");
 const links = await p.$$eval(".about a", (as) => as.map((a) => a.href));
