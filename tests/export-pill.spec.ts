@@ -139,7 +139,7 @@ test("SH-01: in the guided flow the pill says paused, shows on the start screen,
 
   await pill(page).click();
   await expect(page).toHaveURL(/#guided\/export$/);
-  await expect(page.locator("#gx-start")).toBeVisible();
+  await expect(page.locator("#gx-pause")).toBeVisible(); // M-05: Start hides while a run goes
   for (let i = 0; i < 3; i++) { await expect.poll(() => jobCount(page)).toBe(i + 1); await finishJob(page, i); }
   await expect(pill(page)).toBeHidden();
 });

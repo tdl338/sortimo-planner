@@ -633,7 +633,7 @@ test("I-11 wording: a step line, a Next that names the step, a subtitle per case
   await next.click();
   await expect(line).toHaveText("Step 4 of 4");
   await expect(next).toHaveText("Done: open the canvas");
-  await expect(row(page, "Big v1").locator(".sz")).toHaveText("2 × 2");
+  await expect(row(page, "Big v1").locator(".sz")).toHaveText("2 × 2 · H63"); // M-10: the height too
   // Back to step 1 drops the tail again.
   await g.locator('.stepper button[data-step="cases"]').click();
   await expect(line).toHaveText("Step 1 of 4");

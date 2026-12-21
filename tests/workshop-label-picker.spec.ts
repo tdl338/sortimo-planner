@@ -53,7 +53,8 @@ test("click a compartment, then a divider face: holders are added and removed, a
   await expect(code(page)).toHaveValue("0,0,right");
   await expect(p.locator('[data-face="0,0,right"]')).toHaveAttribute("data-state", "held");
   await expect(p.locator("li.ok")).toHaveCount(1);
-  await expect(p.locator("li.ok")).toContainText("Left column, handle row · right face") /* L-14: named as the frame does */;
+  await expect(p.locator("li.ok .lp-where strong")).toHaveText("Left column, handle row") /* M-12: the place, then the face under it */;
+  await expect(p.locator("li.ok .lp-where small").first()).toHaveText("right face");
   await expect(p.locator("li.ok .lp-len")).toHaveText("30 mm");
   await expect(p.locator("li.ok .lp-text")).toHaveAttribute("placeholder", "Label");
 

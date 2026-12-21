@@ -159,7 +159,8 @@ test.describe("desktop", () => {
         for (const step of STEPS) {
           await go(page, "#guided" + step);
           const name = step || "/cases";
-          await inView(page, "#guided-back", `Back at ${name}`);
+          if (name === "/cases") await expect(page.locator("#guided-back"), "M-06: step 1 has no Back").toBeHidden();
+          else await inView(page, "#guided-back", `Back at ${name}`);
           await inView(page, "#guided-next", `Next at ${name}`);
           await inView(page, ".stepper", `stepper at ${name}`);
           expect(await noSideScroll(page), `no sideways scroll at ${name}`).toBe(true);
