@@ -866,3 +866,4 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 #guided .step-layout .size-palette { grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)) !important; }
 #guided .step-layout .lib-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; align-content:start; }
 @media (max-height:800px) { #guided .step-layout #board-title .legend { display:none; } } /* short windows: the case keeps 0.9 px/mm (I-10) */
+@media (max-width: 600px) { .step-bins .gb-form .edge-picker { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
