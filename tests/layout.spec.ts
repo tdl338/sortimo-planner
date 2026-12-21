@@ -112,10 +112,16 @@ test.describe("desktop", () => {
         await inView(page, "#grid", "case grid");
         await inView(page, "#board-title", "case title");
         await inView(page, "#lib-new", "New bin in Workshop");
-        await inView(page, "#size-palette", "size palette");
-        await inView(page, "#quick-add button", "New bin");
-        await inView(page, "#layout-issues li", "checks");
         await inView(page, '[data-add-case="320"]', "Add case");
+        await inView(page, "#layout-issues li", "checks");
+        // L-06: the left rail scrolls as a whole (every case and the whole lid map show), so on a short window the
+        // size palette and New bin are reached by scrolling the rail; they must then show whole.
+        await page.locator("#size-palette").scrollIntoViewIfNeeded();
+        await inView(page, "#size-palette", "size palette");
+        await page.locator("#quick-add button").first().scrollIntoViewIfNeeded();
+        await inView(page, "#quick-add button", "New bin");
+        await expect.poll(() => page.evaluate(() => document.querySelector("main")!.scrollTop), { message: "only the rail scrolled, not the page" }).toBe(0);
+        await inView(page, "#layout-issues li", "checks");
         expect(await noSideScroll(page)).toBe(true);
         await info.attach(`planner-${size.width}.png`, { body: await page.screenshot(), contentType: "image/png" });
       });

@@ -13,9 +13,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 export function binThumb(b: LibraryBin, px = 72): string {
   const s = latest(b).spec;
   const w = s.footprintX * CELL_MM, h = s.footprintY * CELL_MM, ppm = px / Math.max(w, h);
-  // Drawn at 0.95 px/mm detail (dividers and label bar, no text), then scaled down by the viewBox.
+  // Lines only (dividers and label bar; L-05: no height chip or text), then scaled down by the viewBox.
   return `<svg class="thumb" viewBox="-2 -2 ${w + 4} ${h + 4}" width="${Math.round((w + 4) * ppm)}" height="${Math.round((h + 4) * ppm)}" aria-hidden="true">` +
-    binSvg(s, { x: 0, y: 0, w, h }, 0, { name: "", pxPerMm: 0.95, id: `th-${b.id}`, tint: binTint(b) }) + `</svg>`;
+    binSvg(s, { x: 0, y: 0, w, h }, 0, { name: "", pxPerMm: 0.85, lines: true, id: `th-${b.id}`, tint: binTint(b) }) + `</svg>`;
 }
 
 /** Where a bin is used: "in 320 #1, 120 #1", or "not placed". */
@@ -48,7 +48,7 @@ export function libCardsHtml(p: Project, o: CardOpts): string {
       ${binThumb(b)}
       <div class="lib-body">
         <div class="lib-name">${esc(b.name)} <span class="chip ver">v${v.n}</span> ${chip}</div>
-        <div class="muted">${s.footprintX} × ${s.footprintY} · ${heightMm(s.height)} mm · ${esc(usedIn(p, b.id))}</div>
+        <div class="muted">${s.footprintX} × ${s.footprintY} · H${Math.floor(heightMm(s.height))} · ${esc(usedIn(p, b.id))}</div>
         ${acts}
       </div></li>`;
   }).join("");

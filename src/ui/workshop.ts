@@ -104,7 +104,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <div class="ws-head">
         <h2 class="sr-h2">Workshop</h2>
         <input id="bin-name" class="ws-title" aria-label="Bin name" value="${escH(eb?.name ?? "")}" placeholder="Name this bin">
-        <span class="chip ws-chip" id="ws-chip" data-testid="ws-chip"></span>
+        <span class="ws-chip" id="ws-chip" data-testid="ws-chip"></span>
         <div class="ws-tabs">
         <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["3d", "3D"], ["top", "Top"], ["section", "Section"], ["holders", "Card holders"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
         <span class="muted ws-hint" id="ws-view-hint"></span>
@@ -129,7 +129,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="place-bar" id="place-bar">
           <span id="place-text"><strong id="place-head"></strong><span class="pt-sep"> · </span><span id="place-sub" class="muted"></span></span>
           <button type="button" class="primary" id="place-btn" hidden></button>
-          <button type="button" class="ghost" id="render">Render STL</button>
+          <details class="ws-adv" id="ws-adv"><summary class="ghost-sum">Advanced</summary><div class="ws-adv-pop"><button type="button" class="ghost" id="render">Render STL</button></div></details>
           <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
         </div>
         <div class="actions">
@@ -139,20 +139,20 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         </div>
       </div>
     </div><div class="ws-side">
-    <p class="size-line" id="size-line"><span id="size-mm"></span> · <button type="button" class="ghost link-btn" id="ws-bed-edit" aria-expanded="false" aria-controls="ws-bed">Edit bed</button> ${bedFieldHtml("ws-bed").replace("<span ", "<span hidden ")}</p>
     <form class="bin grouped" id="bin-form">
       <fieldset class="grp"><legend>Size <span class="muted size-hint">up to 6 × 8</span></legend>
         <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
         <div class="fp-pair">${stepper("footprintX", "Footprint X (cells)", spec.footprintX)}${stepper("footprintY", "Footprint Y (cells)", spec.footprintY)}</div>
+        <p class="size-line" id="size-line"><span id="size-mm"></span> · <button type="button" class="ghost link-btn" id="ws-bed-edit" aria-expanded="false" aria-controls="ws-bed">Edit bed</button> ${bedFieldHtml("ws-bed").replace("<span ", "<span hidden ")}</p>
       </fieldset>
       <fieldset class="grp"><legend>Height</legend>
-        <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="heightSel" value="${h}"${(custom ? "custom" : String(spec.height)) === h ? " checked" : ""}><span>${h === "custom" ? "Custom" : h}</span></label>`).join("")}</div>
+        <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="heightSel" value="${h}"${(custom ? "custom" : String(spec.height)) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
         <label data-custom>Custom height (mm)<input name="customHeight" type="number" min="15" max="150" step="0.5" value="${custom ? spec.height : 45}"></label>
       </fieldset>
       <fieldset class="grp"><legend>Dividers</legend>
         <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
         <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
-        <label>Divider height <output id="divh-out">${spec.dividerHeight}%</output><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
+        <label class="range-line"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
           <label>Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
             <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker fills this in, and typing here updates the picker.</small></label>
@@ -331,12 +331,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const nameIn = $<HTMLInputElement>("bin-name"), noteIn = $<HTMLInputElement>("ver-note");
   const saveOpen = $<HTMLButtonElement>("save-open"), libStateEl = $("lib-state");
   function libState() {
-    // I-13 header chip: "2x2 · 2×2·H63 · v2 not saved" (name, size and height, and the version this would save as).
-    const size = `${spec.footprintX}×${spec.footprintY}·${typeof spec.height === "number" ? `${spec.height}mm` : spec.height}`;
+    // I-13 header chips: the size and height, and the version this would save as.
     const top = eb ? latest(eb) : null, opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
     const changed = !!opened && !sameSpec(spec, opened.spec);
     const ver = !eb || !top ? "not saved" : changed ? `v${top.n + 1} not saved` : opened && opened.n !== top.n ? `v${opened.n} of ${top.n}` : `v${top.n} saved`;
-    $("ws-chip").textContent = `${defaultName()} · ${size} · ${ver}`;
+    // L-07: three chips, size and height (neutral), the version (blue) and saved (green) or not saved (orange).
+    const m = /^(v\d+(?: of \d+)?)?\s*(saved|not saved)?$/.exec(ver)!;
+    const sizeTag = `${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}`;
+    $("ws-chip").innerHTML = `<span class="chip">${sizeTag}</span>` + (m[1] ? ` <span class="chip ver">${m[1]}</span>` : "") + (m[2] ? ` <span class="chip ${m[2] === "saved" ? "ok" : "warn"}">${m[2]}</span>` : "");
     $("ws-chip").classList.toggle("unsaved", ver.endsWith("not saved"));
     if (!eb || !editing || !opened || !top) { libStateEl.textContent = "Not in the library yet."; return; }
     saveOpen.disabled = false;

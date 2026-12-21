@@ -165,8 +165,7 @@ dialog.sv .row { justify-content:flex-end; }
 .ws-head { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin-bottom:10px; }
 .ws-head h2 { margin:0; font-size:18px; }
 .ws-head .lib-bar { margin:0; padding:0; border:0; background:none; flex:1 1 auto; align-items:center; justify-content:flex-end; }
-.ws-chip { font-size:12px; padding:3px 10px; border-radius:12px; background:var(--bg); color:var(--ink); white-space:nowrap; }
-.ws-chip.unsaved { border-color:var(--warn); color:var(--warn); }
+.ws-chip { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; } /* L-07: holds three .chip */
 .ws-tabs { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-bottom:8px; }
 .ws-pane[hidden] { display:none; }
 .ws-main .bin-preview { margin:0 0 8px; }
@@ -895,3 +894,45 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
   .site-footer .foot-links { flex:none; }
   .site-footer .foot-tm { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 }
+
+/* L-05 library cards: 80px, text beside the picture, Place and Edit only on hover, keyboard focus or selection
+   (always on a touch screen); the fit chip at the right end of the name line. */
+.planner .library li.lib-card { position:relative; justify-content:flex-start; min-height:80px; }
+.planner .library li.lib-card .lib-body { flex:1; }
+.planner .library li.lib-card .lib-name { display:flex; align-items:center; gap:6px; }
+.planner .library li.lib-card .chip.fit, .planner .library li.lib-card .chip.nospot { margin-left:auto; }
+.planner .library li.lib-card .lib-body > .row { position:absolute; right:10px; bottom:8px; padding-left:10px; background:#fff; opacity:0; }
+.planner .library li.lib-card:is(:hover, :focus-within, .on) .lib-body > .row { opacity:1; }
+.planner .library li.lib-card .lib-body > .row button:not(.x) { height:28px; padding:0 10px; font-size:12px; }
+@media (hover: none) { .planner .library li.lib-card .lib-body > .row { position:static; padding:0; opacity:1; } }
+
+/* L-13 top bar: room between the project and the tabs; the ▾ is 13px muted, 4px after the name */
+#tabs { margin-left:14px; }
+#project-menu { margin-left:-6px; padding:0 2px !important; height:auto; border:0; background:none; font-size:13px; color:var(--muted); } /* the name's 6px right padding: the ▾ sits 4px after it */
+
+/* L-06 plan rails: the rail scrolls as a whole, so every case and the whole lid map show (was: the case list scrolled inside). The case row is a name line and a 12px muted line; the whole lid map shows; tighter size rows;
+   the selected bin's buttons wrap inside the rail. */
+.planner-cols > .cases { overflow-y:auto !important; }
+.planner-cols > .cases > #case-list, .planner-cols > .cases > #lid { flex:none; overflow:visible; }
+.planner-cols > .cases .case-item { font-weight:700; }
+.planner-cols > .cases .case-item .muted { display:block; font-size:12px; font-weight:400; }
+.planner-cols > .cases .lidmap { max-width:176px; }
+.planner-cols > .cases .size-palette li { padding:0; }
+#sel .sel-actions { flex-wrap:wrap; }
+
+/* L-07 workshop: New bin as a light-blue button, the preview edge to edge, Render STL under Advanced,
+   equal height segments, the divider height value at the right end of its label line. */
+.ws-lib #ws-new { flex:none; height:36px; background:var(--accent-l); border-color:var(--accent-l); color:var(--accent); text-align:left; justify-content:flex-start; }
+.ws-main > #pane-3d { padding:0; }
+#pane-3d .bin-preview { margin:0; }
+#pane-3d .viewer { border-radius:0; }
+.ws-adv { position:relative; }
+.ws-adv > summary { list-style:none; display:inline-flex; align-items:center; height:40px; padding:0 14px; border:1px solid var(--line); border-radius:8px; background:#fff; font-size:13px; font-weight:600; cursor:pointer; }
+.ws-adv > summary::-webkit-details-marker { display:none; }
+.ws-adv-pop { position:absolute; bottom:calc(100% + 6px); right:0; padding:8px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px rgba(24,32,46,.12); z-index:5; }
+.ws-side .seg[aria-label="Height"] { display:grid; grid-template-columns:repeat(3, 1fr); }
+.ws-side .seg[aria-label="Height"] label span { display:block; text-align:center; }
+.ws-side label.range-line .range-head { display:flex; justify-content:space-between; }
+.ws-side .grp .size-line { margin:6px 0 0; }
+.ws-main > #issues:empty { margin:0; } /* L-07: no 14px strip above the preview when there are no issues */
+.ws-side form.bin.grouped fieldset.grp:first-child { border-top:0; padding-top:0; } /* the fits line moved under Footprint: no rule left at the top */

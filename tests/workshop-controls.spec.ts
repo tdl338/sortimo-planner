@@ -72,6 +72,7 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   await form.locator('input[name="footprintY"]').fill("4");
   await form.locator('input[name="zonesX"]').fill("1,1,1,1");
   await pick(form.locator('input[name="scoopFront"]'));
+  await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
   await page.click("#render");
   await expect(page.locator("#progress")).toBeVisible();
   await expect(page.locator("#status")).toContainText(/Queued|Rendering/);

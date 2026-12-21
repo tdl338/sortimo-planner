@@ -27,21 +27,22 @@ test.describe("I-13 layout", () => {
     expect(h.rail).toBeGreaterThan(h.railBox);
     // Nothing runs sideways, and the render button stays in view.
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth)).toBe(true);
+    await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
     const r = await box("#render");
     expect(r.y + r.height).toBeLessThanOrEqual(900);
 
-    // The chip: name, size and height, and the version it would save as.
+    // The chips (L-07): size and height, the version, and saved or not saved.
     const chip = page.locator("#ws-chip");
-    await expect(chip).toHaveText("1x1 · 1×1·H63 · not saved");
+    await expect(chip).toHaveText("1 × 1 · H63 not saved");
     await page.locator('#bin-form input[name="footprintX"]').fill("2");
     await page.locator('#bin-form input[name="footprintY"]').fill("2");
-    await expect(chip).toHaveText("2x2 · 2×2·H63 · not saved");
+    await expect(chip).toHaveText("2 × 2 · H63 not saved");
     await page.locator("#bin-name").fill("Screws");
     await page.click("#save-open");
     await page.click("#sv-go");
-    await expect(chip).toHaveText("Screws · 2×2·H63 · v1 saved");
+    await expect(chip).toHaveText("2 × 2 · H63 v1 saved");
     await page.locator('#bin-form input[name="footprintX"]').fill("3");
-    await expect(chip).toHaveText("Screws · 3×2·H63 · v2 not saved");
+    await expect(chip).toHaveText("3 × 2 · H63 v2 not saved");
   });
 
   test("the centre column switches between the holder picker and the 3D view", async ({ page }) => {

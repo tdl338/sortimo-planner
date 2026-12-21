@@ -43,6 +43,7 @@ test.describe.configure({ mode: "serial" });
 test("workshop UI renders the default bin and offers a download", async ({ page, browserName }) => {
   await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
+  await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
   await page.click("#render");
   await expect(page.locator("#download")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#status")).toContainText("Done in");

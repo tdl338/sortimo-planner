@@ -127,7 +127,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     $("case-list").innerHTML = p.cases.map((c) => {
       const n = issues.filter((i) => i.caseId === c.id && i.level === "block").length;
       return `<li><button class="case-item${c.id === selectedCase ? " on" : ""}" data-case="${c.id}">
-        ${esc(caseLabel(p, c))} <span class="muted">${CASES[c.kind].name} · ${c.placements.length} bins</span>${n ? ` <span class="bad">${n}!</span>` : ""}</button>
+        ${esc(caseLabel(p, c))} <span class="muted">${CASES[c.kind].cellsX} × ${CASES[c.kind].cellsY} · H${Math.floor(CASES[c.kind].maxBinHeightMm)} · ${c.placements.length} bin${c.placements.length === 1 ? "" : "s"}</span>${n ? ` <span class="bad">${n}!</span>` : ""}</button>
         <button class="x" title="Remove case" data-del-case="${c.id}">×</button></li>`;
     }).join("") || `<li class="muted">No cases yet. Add one below.</li>`;
 
