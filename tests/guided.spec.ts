@@ -81,13 +81,13 @@ test("Next is off with no cases and says what to do; adding a case turns it on",
   await goHash(page, "#guided");
   const g = page.locator("#guided");
   await expect(g.locator("#guided-next")).toBeDisabled();
-  await expect(g.locator("#guided-hint")).toHaveText("Add a case to go on");
+  await expect(g.locator("#guided-next")).toHaveText("Add a case to go on"); // K-24: the button says it
   await g.getByRole("button", { name: "One more 320" }).click();
   await expect(g.locator("#guided-next")).toBeEnabled();
-  await expect(g.locator("#guided-hint")).toHaveText("");
+  await expect(g.locator("#guided-next")).toHaveText("Next: lay out cases");
   await g.locator("#case-chips .x").click();
   await expect(g.locator("#guided-next")).toBeDisabled();
-  await expect(g.locator("#guided-hint")).toHaveText("Add a case to go on");
+  await expect(g.locator("#guided-next")).toHaveText("Add a case to go on");
   // The disabled Next does not move the step.
   await g.locator("#guided-next").click({ force: true });
   await expect(page).toHaveURL(/#guided$/);

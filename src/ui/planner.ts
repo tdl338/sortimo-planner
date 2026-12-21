@@ -86,6 +86,7 @@ export function mountPlanner(host: HTMLElement) {
         <div class="side-cap" id="cap-hinge">Hinge side</div>
         <svg id="grid" xmlns="${SVGNS}" tabindex="0" aria-label="Case grid"></svg>
         <div class="side-cap" id="cap-handle" hidden>Handle side</div>
+        <p id="grid-empty" class="grid-empty" hidden>Add a case to start.</p>
         <!-- K-04: the drag and keys hint lives in How it works -->
       </div>
       <aside class="library">
@@ -210,11 +211,15 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!inst) {
       svg.setAttribute("viewBox", "0 0 300 80");
       svg.style.removeProperty("max-width");
-      svg.innerHTML = `<text x="150" y="44" text-anchor="middle" class="empty">Add a case to start.</text>`;
+      svg.innerHTML = "";
+      svg.style.display = "none";
+      $<HTMLElement>("grid-empty").hidden = false;
       $("board-title").textContent = "";
       drawnPpm = 0;
       return;
     }
+    svg.style.display = "";
+    $<HTMLElement>("grid-empty").hidden = true;
     const c = CASES[inst.kind];
     // One <svg> per case: viewBox in mm, origin at the outer top-left (spec "Units"). The width is fluid;
     // the cap keeps a tall 120 from filling the screen.

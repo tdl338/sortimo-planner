@@ -55,30 +55,37 @@ export function isFirstVisit(): boolean {
 export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
   const recent = recentProject();
   const n = recent?.cases.length ?? 0;
+  document.body.classList.add("is-onboarding");
+  // K-07: a centered column; two cards (Guided is the primary one); the file row and the notes sit under them.
+  const dots = [1, 2, 3, 4].map((k) => `<i class="onb-dot">${k}</i>`).join("");
   el.innerHTML = `
-    <section class="panel about" id="onboarding">
-      <h2>Plan your Sortimo bins</h2>
-      <div style="display:flex;gap:16px;flex-wrap:wrap;margin:16px 0">
-        <div class="panel" style="flex:1;min-width:220px">
-          <h3>Guided</h3>
-          <p class="muted">Step by step: cases, layout, bins, export.</p>
-          <button id="onb-guided">Start guided</button>
+    <section class="onboarding" id="onboarding">
+      <h1>Plan the inside of your T-BOXX</h1>
+      <p class="onb-sub">Choose how you want to start. You can switch later from the top bar.</p>
+      <div class="onb-cards">
+        <div class="onb-card guided">
+          <div class="onb-pic" aria-hidden="true"><span class="onb-steps">${dots}</span></div>
+          <h2>Guided</h2>
+          <p>Step by step: cases, layout, bins, export.</p>
+          <ul class="onb-checks"><li>Four steps, one screen each</li><li>Bins tinted by their size</li><li>Export when the layout is done</li></ul>
+          <button type="button" class="primary onb-go" id="onb-guided">Start guided</button>
         </div>
-        <div class="panel" style="flex:1;min-width:220px">
-          <h3>Free canvas</h3>
-          <p class="muted">Place cases and bins however you like.</p>
-          <button id="onb-free">Open the canvas</button>
+        <div class="onb-card">
+          <div class="onb-pic" aria-hidden="true"><span class="onb-grid"></span></div>
+          <h2>Free canvas</h2>
+          <p>Place cases and bins however you like.</p>
+          <ul class="onb-checks"><li>Drag cases and bins anywhere</li><li>All cases on one plan</li><li>Turn and label each bin</li></ul>
+          <button type="button" class="onb-go" id="onb-free">Open the canvas</button>
         </div>
       </div>
-      <p>
-        <button class="ghost" id="onb-bin">Design a bin first</button>
+      <p class="onb-links">
+        <button class="ghost" id="onb-bin">Design a bin first (Workshop)</button>
         <button class="ghost" id="onb-open">Open a project file (.json)</button>
         <input type="file" id="onb-file" accept=".json,application/json" hidden>
         ${recent ? `<button class="ghost onb-recent" id="onb-recent" title="Reopen this project">
           <span class="muted">Recent</span> <b id="onb-recent-name"></b> <span class="muted">· ${n} case${n === 1 ? "" : "s"} · edited ${when(recent.edited)}</span></button>` : ""}
-        <a href="${HOWTO_HASH}" id="onb-howto">How it works</a>
       </p>
-      <p class="muted">No account. Projects save in this browser.</p>
+      <p class="onb-foot muted">No account. Projects save in this browser. <a href="${HOWTO_HASH}" id="onb-howto">How it works</a></p>
       <p id="onb-msg" class="muted" role="alert"></p>
     </section>`;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
