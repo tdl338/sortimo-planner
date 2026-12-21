@@ -70,6 +70,7 @@ export function mountPlanner(host: HTMLElement) {
           ${(Object.keys(CASES) as CaseKind[]).map((k) => `<button class="ghost" data-add-case="${k}">${k}</button>`).join("")}
         </div>
         <div id="lid"></div>
+        <section class="new-bin" aria-label="New bin">
         <h3>New bin</h3>
         <ul id="size-palette" class="size-palette" aria-label="Preset sizes: click to make and place a bin"></ul>
         <form id="quick-add" class="quick-add">
@@ -78,6 +79,7 @@ export function mountPlanner(host: HTMLElement) {
           <button class="ghost" type="submit">New bin</button>
         </form>
         <p id="place-note" class="place-note" role="status"></p>
+        </section>
       </aside>
       <div class="board">
         <div id="board-title" class="muted"></div>
@@ -99,6 +101,8 @@ export function mountPlanner(host: HTMLElement) {
     </div>
   </section>`;
 
+  // Guided Layout hides the cases rail (one case at a time): its sizes go to the top of the right rail.
+  if (host.closest(".step-layout")) el.querySelector(".library")!.prepend(el.querySelector(".new-bin")!);
   const $ = <T extends Element>(id: string) => el.querySelector<T>("#" + id)!;
   const svg = $<SVGSVGElement>("grid");
   wireLibSearch($<HTMLInputElement>("lib-search"), $("lib-list"));

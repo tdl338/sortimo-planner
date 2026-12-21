@@ -620,6 +620,11 @@ dialog .row { gap:10px; justify-content:flex-end; }
   .planner h3 { font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--muted); }
   .case-item { padding:10px 12px; border-radius:10px; font-size:13px; }
   .library #sel[hidden] { display:none; }
+  /* The case list scrolls so Add case and New bin stay in view on a short window. */
+  .planner-cols > .cases { display:flex; flex-direction:column; overflow:hidden !important; }
+  .planner-cols > .cases > * { flex:none; }
+  .planner-cols > .cases > #case-list { flex:0 1 auto; min-height:48px; overflow-y:auto; }
+  .new-bin h3 { margin-top:14px; }
   .ws-cols { gap:0 !important; }
   .ws-cols > .ws-lib { background:#fff; border-right:1px solid var(--line); padding:16px !important; }
   .ws-cols > :last-child { background:#fff; border-left:1px solid var(--line); padding:18px !important; }
