@@ -54,6 +54,9 @@ async function check(page: Page) {
     expect(Math.abs(r.footBottom - r.h), `${hash}: footer on the window's bottom edge`).toBeLessThan(1);
     expect(r.mainTop, `${hash}: content starts under the top bar`).toBeGreaterThanOrEqual(r.barBottom - 0.5);
     expect(r.mainBottom, `${hash}: content ends above the footer`).toBeLessThanOrEqual(r.footTop + 0.5);
+    // A11: the not-affiliated sentence is never cut off.
+    const legal = await page.locator(".site-footer .foot-legal").evaluate((e) => { const r = e.getBoundingClientRect(), f = e.closest("footer")!.getBoundingClientRect(); return { fits: e.scrollWidth <= e.clientWidth + 1 && r.right <= f.right + 0.5 && r.left >= f.left - 0.5, shown: r.width > 0 && getComputedStyle(e).visibility !== "hidden" }; });
+    expect(legal, `${hash}: not-affiliated notice fully shown`).toEqual({ fits: true, shown: true });
     if (r.guided) {
       expect(r.guided.bottom, `${hash}: Back/Next bar above the footer`).toBeLessThanOrEqual(r.footTop + 0.5);
       expect(r.guided.top, `${hash}: Back/Next bar under the top bar`).toBeGreaterThanOrEqual(r.barBottom - 0.5);
