@@ -10,6 +10,7 @@ test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async (
   await expect(page.locator("#issues")).toContainText("About 312 x 208 mm does not fit the 256 x 256 mm print bed.");
   await expect(page.locator("#size-mm")).toHaveText("312 × 208 mm · does not fit print bed 256 × 256");
 
+  await page.click("#ws-bed-edit"); // K-05: the bed fields open from the size line's Edit bed link
   await page.locator('#ws-bed input[data-bed="x"]').fill("320");
   await page.locator('#ws-bed input[data-bed="x"]').dispatchEvent("change");
   await expect(page.locator("#size-mm")).toHaveText("312 × 208 mm · fits print bed 320 × 256");

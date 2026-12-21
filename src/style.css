@@ -685,3 +685,18 @@ form.bin label.check > input[type=checkbox]:focus-visible { outline:2px solid va
   .ws-main > .issues { margin-top:8px; }
   .ws-main > .ws-pane { padding-top:12px; }
 }
+/* K-05 part 2: footprint X and Y side by side, one 36px box each; bed fields behind Edit bed; two-line bottom bar. */
+.ws-side .fp-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.ws-side .fp-pair .stepper { margin:0; display:block; min-width:0; }
+.ws-side .fp-pair .step-row { height:36px; width:100%; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; background:#fff; gap:0; align-items:stretch; overflow:hidden; }
+.ws-side .fp-pair .step-row button { border:0; background:none; min-width:32px; padding:0; font-size:16px; }
+.ws-side .fp-pair .step-row input { flex:1; min-width:0; width:auto; border:0; text-align:center; font-weight:600; background:none; -moz-appearance:textfield; }
+.ws-side .fp-pair .step-row input::-webkit-inner-spin-button, .ws-side .fp-pair .step-row input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.size-line:not(.warn) #size-mm::before { content:"✓ "; }
+.size-line .link-btn { border:0 !important; background:none !important; padding:0 !important; color:var(--accent) !important; font-size:12px; cursor:pointer; }
+.size-line .bed-field { display:block; margin-top:6px; color:var(--ink); }
+.size-line .bed-field[hidden] { display:none; }
+#place-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
+#place-head { font-size:14px; font-weight:700; }
+#place-sub { font-size:12px; }
+#place-text .pt-sep { display:none; }

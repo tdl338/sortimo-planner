@@ -3,6 +3,7 @@
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
+import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
@@ -125,7 +126,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </div>
       <div class="ws-foot">
         <div class="place-bar" id="place-bar">
-          <span id="place-text"></span>
+          <span id="place-text"><strong id="place-head"></strong><span class="pt-sep"> · </span><span id="place-sub" class="muted"></span></span>
           <button type="button" class="primary" id="place-btn" hidden></button>
           <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
         </div>
@@ -137,12 +138,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         </div>
       </div>
     </div><div class="ws-side">
-    <p class="size-line" id="size-line"><span id="size-mm"></span> · ${bedFieldHtml("ws-bed")}</p>
+    <p class="size-line" id="size-line"><span id="size-mm"></span> · <button type="button" class="ghost link-btn" id="ws-bed-edit" aria-expanded="false" aria-controls="ws-bed">Edit bed</button> ${bedFieldHtml("ws-bed").replace("<span ", "<span hidden ")}</p>
     <form class="bin grouped" id="bin-form">
       <fieldset class="grp"><legend>Size <span class="muted size-hint">up to 6 × 8</span></legend>
         <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
-        ${stepper("footprintX", "Footprint X (cells)", spec.footprintX)}
-        ${stepper("footprintY", "Footprint Y (cells)", spec.footprintY)}
+        <div class="fp-pair">${stepper("footprintX", "Footprint X (cells)", spec.footprintX)}${stepper("footprintY", "Footprint Y (cells)", spec.footprintY)}</div>
       </fieldset>
       <fieldset class="grp"><legend>Height</legend>
         <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="heightSel" value="${h}"${(custom ? "custom" : String(spec.height)) === h ? " checked" : ""}><span>${h === "custom" ? "Custom" : h}</span></label>`).join("")}</div>
@@ -289,13 +289,21 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const w = f?.rot === 90 ? spec.footprintY : spec.footprintX, h = f?.rot === 90 ? spec.footprintX : spec.footprintY;
     const parts = [saved ? "Saved to the library" : "Not saved to the library yet", placed ? `Placed ${placed}×` : "Not placed yet"];
     parts.push(target ? `Fits a free ${w} × ${h} spot in: ${caseLabel(p, target)} (${CASES[target.kind].name})` : p.cases.length ? "No free spot in your cases" : "No cases yet");
-    $("place-text").textContent = parts.join(" · ");
+    $("place-head").textContent = parts[0];
+    $("place-sub").textContent = parts.slice(1).join(" · ");
+    $("export-btn").textContent = `Export this bin · ${fmtApprox(estimateMs(spec))}`;
     const btn = $<HTMLButtonElement>("place-btn");
     btn.hidden = !target;
     btn.disabled = !saved || renderBtn.disabled;
     btn.title = saved ? "" : "Save the bin to the library first";
     if (target) { btn.textContent = `Place in ${caseLabel(p, target)}`; btn.dataset.case = target.id; }
   }
+  $("ws-bed-edit").onclick = () => {
+    const f = $("ws-bed"), open = f.hidden;
+    f.hidden = !open;
+    $("ws-bed-edit").setAttribute("aria-expanded", String(open));
+    if (open) f.querySelector<HTMLInputElement>("input")?.focus();
+  };
   $<HTMLButtonElement>("place-btn").onclick = () => {
     if (!eb) return;
     const caseId = $("place-btn").dataset.case, v = latest(eb);
