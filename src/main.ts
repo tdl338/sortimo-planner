@@ -1,3 +1,4 @@
+import "./fonts.css";
 import "./style.css";
 import { RenderClient } from "./render/client.ts";
 import { mountWorkshop } from "./ui/workshop.ts";

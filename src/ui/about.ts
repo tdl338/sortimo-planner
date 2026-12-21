@@ -37,6 +37,9 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
       <tr><td>Liberation Sans</td><td>Regular</td>
         <td>${a(assetUrl("fonts/LICENSE-OFL.txt"), "SIL OFL 1.1")}</td>
         <td>${a("https://github.com/liberationfonts/liberation-fonts", "liberation-fonts")}</td></tr>
+      <tr><td>Inter (interface font, Latin subset) by Rasmus Andersson</td><td>4.1</td>
+        <td>${a(assetUrl("fonts/LICENSE-Inter-OFL.txt"), "SIL OFL 1.1")}</td>
+        <td>${a("https://github.com/rsms/inter", "rsms/inter")}</td></tr>
     </table>
     <p class="muted">OpenSCAD is a separate program: this site loads its unmodified binary and gives it .scad files as input.
     The bin geometry comes from Richard Milewski's original Sortimo bin generator

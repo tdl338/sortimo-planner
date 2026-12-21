@@ -1,14 +1,25 @@
 // Live bin preview (WS-01): a three.js drawing of the bin being edited, redrawn on every
 // field change. Drawn in the browser from the form; no OpenSCAD render is involved.
+// K-06: the bin's own tint (walls `fr`, inner floor and rim `bg`), white dividers and label parts,
+// dark edges, a transparent canvas over a light gradient and an orthographic camera.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { BinSpec } from "../model/bin.ts";
+import { TINTS, type TintName } from "./bin-draw.ts";
 import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
 
 export interface BinPreview {
-  update(spec: BinSpec): void;
+  /** Redraw for this spec; `tint` is the bin's tint (binTint), gray if left out. */
+  update(spec: BinSpec, tint?: TintName): void;
   dispose(): void;
 }
+
+/** Share of the panel height the bin fills when framed (K-06), and the most of the width it may take. */
+const FILL_H = 0.65, FILL_W = 0.85;
+/** Same lights as the Assembly view, so the same top-up: an up-facing face shows at LIT_UP of its albedo (preview3d.ts). */
+const LIT_UP = 0.743;
+const EDGE_COLOR = 0x18202e;
+export const PREVIEW_BACKGROUND = "radial-gradient(circle at 50% 45%, #FFFFFF, #E9ECF1)";
 
 const poly = (pts: [number, number][]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
 
@@ -28,38 +39,53 @@ function scoopMesh(c: Scoop, mat: THREE.Material): THREE.Mesh {
   return m;
 }
 
-function buildBin(s: BinShape, d: BinDetails, mats: { body: THREE.Material; accent: THREE.Material; card: THREE.Material }): THREE.Group {
+interface Mats {
+  wall: THREE.MeshStandardMaterial;    // tint fr: the outer and inner wall faces
+  inner: THREE.MeshStandardMaterial;   // tint bg: the inner floor, the rim and the scoops
+  divider: THREE.Material;             // white, opacity 0.6
+  white: THREE.Material;               // label shelf and card frame
+  card: THREE.Material;
+  edge: THREE.LineBasicMaterial;
+}
+
+/** ExtrudeGeometry has two groups: 0 = the caps (top and bottom faces), 1 = the sides. */
+const capsAndSides = (caps: THREE.Material, sides: THREE.Material) => [caps, sides];
+
+function buildBin(s: BinShape, d: BinDetails, mats: Mats): THREE.Group {
   const g = new THREE.Group();
-  const mat = mats.body;
-  // Walls: outline with the cavity cut out, from the floor to the rim (the lip stands above it).
+  const outline = (m: THREE.Mesh) => {
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), mats.edge);
+    e.applyMatrix4(m.matrix);
+    g.add(e);
+  };
+  const add = (m: THREE.Mesh, edges = true) => { m.updateMatrix(); g.add(m); if (edges) outline(m); return m; };
+  // Walls: outline with the cavity cut out, from the floor to the rim (the lip stands above it). Sides fr, rim bg.
   const walls = poly(s.outer);
   walls.holes.push(new THREE.Path(s.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
-  const wm = new THREE.Mesh(new THREE.ExtrudeGeometry(walls, { depth: d.body, bevelEnabled: false }), mat);
-  g.add(wm);
-  // Floor, thicker than the wall so the cavity reads.
-  const fm = new THREE.Mesh(new THREE.ExtrudeGeometry(poly(s.outer), { depth: s.floor, bevelEnabled: false }), mat);
-  g.add(fm);
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(wm.geometry, 30), new THREE.LineBasicMaterial({ color: 0x1f4a35 }));
-  g.add(edges);
-  for (const b of d.dividers) g.add(box(b, mats.accent));
-  if (d.shelf) g.add(box(d.shelf, mats.accent));
-  if (d.frame) g.add(box(d.frame, mats.accent));
-  if (d.card) g.add(box(d.card, mats.card));
-  for (const c of d.scoops) g.add(scoopMesh(c, mats.accent));
+  add(new THREE.Mesh(new THREE.ExtrudeGeometry(walls, { depth: d.body, bevelEnabled: false }), capsAndSides(mats.inner, mats.wall)));
+  // Floor, thicker than the wall so the cavity reads: its top is the inner floor (bg), its sides are wall (fr).
+  // No edges: its outline lies on the outer wall face.
+  add(new THREE.Mesh(new THREE.ExtrudeGeometry(poly(s.outer), { depth: s.floor, bevelEnabled: false }), capsAndSides(mats.inner, mats.wall)), false);
+  for (const b of d.dividers) add(box(b, mats.divider));
+  if (d.shelf) add(box(d.shelf, mats.white));
+  if (d.frame) add(box(d.frame, mats.white));
+  if (d.card) add(box(d.card, mats.card));
+  for (const c of d.scoops) add(scoopMesh(c, mats.inner), false);
   if (d.lip) {
     const ring = poly(d.lip.outer);
     ring.holes.push(new THREE.Path(d.lip.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
-    const lm = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: d.lip.z1 - d.lip.z0, bevelEnabled: false }), mats.accent);
+    const lm = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: d.lip.z1 - d.lip.z0, bevelEnabled: false }), capsAndSides(mats.inner, mats.wall));
     lm.position.z = d.lip.z0;
-    g.add(lm);
+    add(lm);
   }
   return g;
 }
 
 export function createBinPreview(host: HTMLElement): BinPreview {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setClearColor(0xf4f5f3);
+  renderer.setClearColor(0x000000, 0);
+  host.style.background = PREVIEW_BACKGROUND;
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -67,27 +93,54 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   const sun = new THREE.DirectionalLight(0xffffff, 1.8);
   sun.position.set(1, -1.5, 2);
   scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, renderer.domElement);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x2b59c3, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
-  const accent = new THREE.MeshStandardMaterial({ color: 0x5fa880, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
-  const card = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.8, side: THREE.DoubleSide });
+  // Like Assembly's materials: the emissive part tops up what the lights leave out, so up faces show the tint itself.
+  const lit = (c: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) => {
+    const col = new THREE.Color(c);
+    return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7, side: THREE.DoubleSide, ...extra });
+  };
+  const mats: Mats = {
+    wall: lit(TINTS.gray.fr),
+    inner: lit(TINTS.gray.bg),
+    divider: lit(0xffffff, { transparent: true, opacity: 0.6, depthWrite: false }),
+    white: lit(0xffffff),
+    card: lit(0xf2efe6),
+    edge: new THREE.LineBasicMaterial({ color: EDGE_COLOR }),
+  };
+  const setTint = (t: TintName) => {
+    for (const [m, c] of [[mats.wall, TINTS[t].fr], [mats.inner, TINTS[t].bg]] as const) {
+      m.color.set(c);
+      m.emissive.set(c).multiplyScalar(1 - LIT_UP);
+    }
+    host.dataset.tint = t;
+  };
   let bin: THREE.Group | null = null;
-  let framed = false;
+  let framedSize = "";  // the w × d × height last framed; a new size frames again so the bin keeps its ~65%
   let shape: BinShape | null = null;
+  let height = 0;  // total height, the lip included
   type View = "3d" | "top" | "section";
   let view: View = "3d";
+  // The framed bin's size on screen in world units (camera axes), so a resize keeps the same fill.
+  let ext = { w: 1, h: 1 };
 
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
+  const fitFrustum = () => {
+    const w = host.clientWidth || 1, h = host.clientHeight || 1, aspect = w / h;
+    const half = Math.max(ext.h / 2 / FILL_H, ext.w / 2 / FILL_W / aspect);
+    camera.left = -half * aspect; camera.right = half * aspect;
+    camera.top = half; camera.bottom = -half;
+    camera.updateProjectionMatrix();
+    host.dataset.fill = (ext.h / 2 / half).toFixed(3);
+  };
   const resize = () => {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    fitFrustum();
     draw();
   };
   const ro = new ResizeObserver(resize);
@@ -96,21 +149,34 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   // Section: the bin cut along its middle (y = d/2), the near half removed, seen from the front.
   const cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const DIRS: Record<View, THREE.Vector3> = {
-    "3d": new THREE.Vector3(1, -1.4, 1).normalize(),
+    "3d": new THREE.Vector3(1, -1, 1).normalize(),
     top: new THREE.Vector3(0, -0.0001, 1).normalize(),
     section: new THREE.Vector3(0, -1, 0.15).normalize(),
   };
-  const frame = (s: BinShape) => {
-    const center = new THREE.Vector3(s.w / 2, s.d / 2, s.h / 2);
-    const radius = Math.hypot(s.w, s.d, s.h) / 2;
-    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.1;
+  // dir: where the camera looks from; a view switch uses the view's own, a size change keeps the person's orbit.
+  const frame = (s: BinShape, dir = DIRS[view]) => {
+    const center = new THREE.Vector3(s.w / 2, s.d / 2, height / 2);
+    const radius = Math.hypot(s.w, s.d, height) / 2;
+    const dist = radius * 4;
     cut.constant = -s.d / 2;
     renderer.clippingPlanes = view === "section" ? [cut] : [];
-    camera.position.copy(center).addScaledVector(DIRS[view], dist);
-    camera.near = dist / 100;
-    camera.far = dist * 10;
-    camera.updateProjectionMatrix();
-    controls.target.copy(center);
+    camera.zoom = 1;
+    camera.position.copy(center).addScaledVector(dir, dist);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    // The bin's box in camera space: its size sets the frustum, its middle becomes the view's middle.
+    const lo = new THREE.Vector3(Infinity, Infinity, 0), hi = new THREE.Vector3(-Infinity, -Infinity, 0), p = new THREE.Vector3();
+    for (const x of [0, s.w]) for (const y of [0, s.d]) for (const z of [0, height]) {
+      p.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+      lo.min(p); hi.max(p);
+    }
+    ext = { w: hi.x - lo.x, h: hi.y - lo.y };
+    const mid = new THREE.Vector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, -dist).applyMatrix4(camera.matrixWorld);
+    controls.target.copy(mid);
+    camera.position.copy(mid).addScaledVector(dir, dist);
+    camera.near = 0.1;
+    camera.far = dist * 2 + radius * 2;
+    fitFrustum();
     controls.update();
   };
   // The 3D / Top / Section toggle, a segmented radio group laid over the canvas.
@@ -132,20 +198,20 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   });
   host.appendChild(bar);
   host.dataset.view = view;
-  const dispose1 = (g: THREE.Group) => g.traverse((o) => {
-    const m = o as THREE.Mesh;
-    m.geometry?.dispose();
-    if (o instanceof THREE.LineSegments) (o.material as THREE.Material).dispose();
-  });
+  host.dataset.camera = "ortho";
+  // Geometries belong to one drawing; the materials are shared and live as long as the preview.
+  const dispose1 = (g: THREE.Group) => g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
 
   return {
-    update(spec) {
+    update(spec, tint = "gray") {
       const s = binShape(spec);
       shape = s;
       cut.constant = -s.d / 2;
+      setTint(tint);
       if (bin) { scene.remove(bin); dispose1(bin); }
       const det = binDetails(spec);
-      bin = buildBin(s, det, { body: mat, accent, card });
+      height = Math.max(s.h, det.total);
+      bin = buildBin(s, det, mats);
       scene.add(bin);
       host.dataset.w = s.w.toFixed(2);
       host.dataset.d = s.d.toFixed(2);
@@ -157,16 +223,19 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       host.dataset.scoops = det.scoops.map((c) => c.edge).join(",");
       host.dataset.lip = det.lip ? String(+(det.total - det.body).toFixed(2)) : "0";
       host.dataset.draws = String(Number(host.dataset.draws ?? 0) + 1);
-      if (!framed) { framed = true; resize(); frame(s); }
+      const size = `${s.w}x${s.d}x${height}`;
+      if (!framedSize) { framedSize = size; resize(); frame(s); }
+      else if (size !== framedSize) { framedSize = size; frame(s, camera.position.clone().sub(controls.target).normalize()); }
       draw();
     },
     dispose() {
       ro.disconnect();
       controls.dispose();
       if (bin) dispose1(bin);
-      mat.dispose(); accent.dispose(); card.dispose();
+      for (const m of Object.values(mats)) m.dispose();
       renderer.dispose();
       renderer.domElement.remove();
+      host.style.background = "";
       bar.remove();
     },
   };
