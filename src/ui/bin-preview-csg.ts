@@ -169,7 +169,10 @@ export function binParts(input: Partial<BinSpec>): BinParts {
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
     // The clip: the outer wall (in the shelf's frame: the outline turned back by the edge angle).
     const rot = new THREE.Matrix4().makeRotationZ(angle);
-    const clipGeo = prism(outline, FLOOR, g.total + 1).applyMatrix4(new THREE.Matrix4().makeRotationZ(-angle));
+    // Clipped half a wall inside the outer face: the parts end inside the wall (touching its inner face) and never
+    // show on the outside, where a face on the wall's own plane would fight it for depth.
+    const k = WALL / 2, clipOutline = chamfered(sh.w - 2 * k, sh.d - 2 * k, 7 - k * (Math.SQRT2 - 1));
+    const clipGeo = prism(clipOutline, FLOOR, g.total + 1).applyMatrix4(new THREE.Matrix4().makeRotationZ(-angle));
     const clip = brush(clipGeo);
     const wedge = evaluator.evaluate(brush(new ConvexGeometry(pts)), clip, INTERSECTION);
     shelf = wedge.geometry.applyMatrix4(rot).translate(cx, cy, 0);
