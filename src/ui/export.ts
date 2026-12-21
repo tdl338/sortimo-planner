@@ -16,6 +16,7 @@ import { cacheKey, exportItems, placementKey, sameBin, type ExportItem } from ".
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
 import { estimateMs, fmtApprox, remainingMs } from "../export/estimate.ts";
+import "./export-k13.css";
 
 const ENTRY = "sortimo_bin_v1.3.scad";
 
