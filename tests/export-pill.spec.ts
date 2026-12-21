@@ -92,7 +92,8 @@ test("SH-01: the pill and the n/N badge follow a queue across the tabs, and the 
 
   // Every tab carries it.
   for (const tab of ["workshop", "preview", "about", "howto", "planner"]) {
-    await page.click(`#tabs button[data-tab="${tab}"]`);
+    // J-03: About and How it works are footer links, not tabs.
+    await page.click(tab === "about" || tab === "howto" ? `.foot-links a[href="#${tab}"]` : `#tabs button[data-tab="${tab}"]`);
     await expect(pill(page)).toBeVisible();
     await expect(pill(page)).toContainText("Exporting 1 of 3");
   }

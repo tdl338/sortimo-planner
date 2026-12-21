@@ -482,8 +482,8 @@ li.lib-card[hidden] { display:none; }
   .planner h3 { margin:10px 0 4px; }
   .library { display:flex; flex-direction:column; }
   .library > * { flex:none; }
-  .library > .lib-drawer { flex:none; }
-  .library .lib-drawer #lib-list { flex:none; max-height:40vh; }
+  .library > .lib-drawer { flex:1 1 auto; }
+  .library .lib-drawer .lib-foot { display:none; }
   .library #lib-list { flex:1 1 120px; min-height:96px; overflow-y:auto; }
   .library #lib-new { align-self:flex-start; margin-bottom:2px; }
   .size-palette { grid-template-columns:repeat(2, minmax(0,1fr)); margin-bottom:4px; }
