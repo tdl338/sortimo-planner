@@ -10,7 +10,6 @@ import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, labelCards, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { exportQueue as q, rowsOfCase, type QueueRow } from "./export.ts";
 import { fmtApprox } from "../export/estimate.ts";
-import { heightTag } from "./assembly-plan.ts";
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const FINISHED = new Set(["done", "failed", "cancelled"]);
@@ -86,7 +85,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient) {
           <li data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
             ${q.dot(r.item.key)}
             <span class="nm">${esc(r.item.name)}${n > 1 ? ` × ${n}` : ""}</span>
-            <span class="sz muted">${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY} · ${heightTag(r.item.spec)}`}</span>
+            <span class="sz muted">${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY}`}</span>
             ${q.bar(r)}
             <span class="est muted">${q.rowMs(r) ? fmtApprox(q.rowMs(r)) : ""}</span>
             <span class="stc">${q.chip(r)}</span>
