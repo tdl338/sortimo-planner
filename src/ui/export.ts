@@ -11,6 +11,7 @@ import type { CaseInstance, Project } from "../model/project.ts";
 import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { binTint, TINTS } from "./bin-draw.ts";
+import { heightTag } from "./assembly-plan.ts";
 import { CASES } from "../model/cases.ts";
 import { caseLabel, placedSpec } from "../model/layout.ts";
 import { cacheKey, exportItems, placementKey, sameBin, type ExportItem } from "../export/items.ts";
@@ -272,29 +273,36 @@ function rowProgress(r: Row): string {
   return `<progress class="row-progress" max="1" value="${r.status === "done" ? 1 : 0}" aria-label="${esc(label)}"></progress>`;
 }
 
+/** L-04: "4 × 3 · H95"; a label card has no footprint. */
+const sizeText = (r: Row) => r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY} · ${heightTag(r.item.spec)}`;
+/** The name column: tint swatch, name, and a small second line when there is something to add. */
+const nameCell = (r: Row, copies: number, note: string) => `<td class="nm" title="${esc(r.item.name)}">${swatch(r.item.key)}<span class="nm-text"><span class="nm-line">${esc(r.item.name)}${copies > 1 ? ` × ${copies}` : ""}</span>${note ? `<span class="muted also">${esc(note)}</span>` : ""}</span></td>`;
+
 function rowHtml(r: Row): string {
   const others = r.item.cases.slice(1);
+  const note = !r.item.placed ? "not placed" : others.length ? `also in ${others.map(caseTitle).join(", ")}` : "";
   return `
         <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
-          <td><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
-          <td>${swatch(r.item.key)}${esc(r.item.name)}${others.length ? ` <span class="muted also">also in ${esc(others.map(caseTitle).join(", "))}</span>` : ""}${r.item.bedWarn ? `<div class="bed-warn warn">${esc(r.item.bedWarn)}</div>` : ""}</td>
-          <td>${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY}`}</td>
-          <td class="est muted">${rowMs(r) ? fmtApprox(rowMs(r)) : ""}</td>
-          <td>${r.item.placed || "not placed"}</td>
-          <td>${rowChip(r)}</td>
+          <td class="pick"><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
+          ${nameCell(r, r.item.placed, note)}
+          <td class="sz muted">${sizeText(r)}</td>
           <td class="pg">${rowProgress(r)}</td>
-          <td class="acts">${r.status === "queued" || r.status === "rendering" ? `<button type="button" class="ghost ico-btn" data-cancel="${esc(r.item.key)}" aria-label="Cancel ${esc(r.item.file)}" title="Cancel">${icon("x")}</button>` : ""}${r.status === "failed" ? `<button type="button" class="ghost ico-btn" data-retry="${esc(r.item.key)}" aria-label="Retry ${esc(r.item.file)}" title="Retry">${icon("retry")}</button>` : ""}${rowDownload(r)}</td>
+          <td class="est muted">${rowMs(r) ? fmtApprox(rowMs(r)) : ""}</td>
+          <td class="stc">${rowChip(r)}</td>
+          <td class="acts">${r.status === "queued" || r.status === "rendering" ? `<button type="button" class="ghost ico-btn" data-cancel="${esc(r.item.key)}" aria-label="Cancel ${esc(r.item.file)}" title="Cancel">${icon("x")}</button>` : ""}${r.status === "failed" ? `<button type="button" class="ghost ico-btn" data-retry="${esc(r.item.key)}" aria-label="Retry ${esc(r.item.file)}" title="Retry">${icon("retry")}</button>` : ""}${rowDownload(r)}</td>${r.item.bedWarn ? `
+          <td class="bw bed-warn warn">${esc(r.item.bedWarn)}</td>` : ""}
         </tr>`;
 }
 
 /** A bin already listed under an earlier case: it shows that row's dot, bar, chip and download, since it is the same render. */
 const sharedHtml = (r: Row, caseId: string) => `
-        <tr class="shared" data-shared="${esc(r.item.key)}" data-in="${esc(caseId)}">
-          <td></td>
-          <td>${swatch(r.item.key)}${esc(r.item.name)} <span class="muted">rendered once, under ${esc(caseTitle(r.item.cases[0]!))}</span></td>
-          <td>${r.item.spec.footprintX} × ${r.item.spec.footprintY}</td><td></td><td></td>
-          <td>${rowChip(r)}</td>
+        <tr class="shared" data-shared="${esc(r.item.key)}" data-in="${esc(caseId)}" data-status="${r.item.blocked ? "blocked" : r.status}">
+          <td class="pick"></td>
+          ${nameCell(r, 1, `rendered once, under ${caseTitle(r.item.cases[0]!)}`)}
+          <td class="sz muted">${sizeText(r)}</td>
           <td class="pg">${rowProgress(r)}</td>
+          <td class="est muted"></td>
+          <td class="stc">${rowChip(r)}</td>
           <td class="acts">${rowDownload(r)}</td>
         </tr>`;
 
@@ -343,7 +351,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
   onPage = () => client.onPage;
   syncRows();
   const root = el.appendChild(document.createElement("section"));
-  root.className = "panel export";
+  root.className = "export";
 
   let editingBed = false;
   let fileMsg = ""; // what the last download said; kept here because draw() rebuilds the panel
@@ -354,37 +362,45 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
     const picked = state.rows.filter((r) => r.picked && !r.item.blocked);
     const finished = picked.filter((r) => r.status === "done" || r.status === "failed" || r.status === "cancelled").length;
     const f = exportQueue.flags();
+    const eta = etaText();
     root.innerHTML = `
-      <h2>Export</h2>
       ${state.rows.length ? `
-      <p class="muted">Renders each bin once, in your browser, one at a time. A big bin can take about a minute. Files are ready as they finish.</p>
-      ${failedBanner()}
-      <div class="actions">
-        <button class="primary" id="export-start" ${state.running || !picked.length ? "disabled" : ""}>Render and export ${picked.length} bin${picked.length === 1 ? "" : "s"}</button>
-        ${pauseButtonHtml("export", f)}
-        ${state.running ? `<button class="ghost" id="export-cancel">Cancel all</button>` : ""}
-        ${orderSegHtml(f)}
-        <progress id="export-progress" max="${picked.length || 1}" value="${finished}" ${state.running ? "" : "hidden"}></progress>
-        <span id="export-count" class="muted">${state.running ? `${state.paused ? "Paused · " : ""}${finished} of ${picked.length} finished` : ""}</span>
-        <span id="export-eta" class="muted">${etaText()}</span>
-      </div>
+      <h2 class="sr-only">Export</h2>
       <div class="export-grid">
-        <div class="export-scroll"><table class="export-table">
-          <tr><th></th><th>Bin</th><th>Size</th><th>≈ Time</th><th>Placed</th><th>Status</th><th>Progress</th><th></th></tr>
-          ${groups().map((g) => `
-          <tr class="case-group" data-group="${esc(g.id)}"><th colspan="8" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span>${groupMs(g) ? ` <span class="muted group-est">· ${fmtApprox(groupMs(g))}</span>` : ""}</th></tr>
-          ${g.rows.map(rowHtml).join("")}
-          ${g.shared.map((r) => sharedHtml(r, g.id)).join("")}`).join("")}
-        </table></div>
-        <aside class="files panel" aria-label="Files">
-          <h3>Files</h3>
-          <div id="export-files">${filesRowsHtml("export", picked, f)}</div>
-          <p class="muted" id="export-note" role="status">${esc(fileMsg)}</p>
-          <p class="bed-line" id="export-bed">${bedLineHtml("export", editingBed)}</p>
-          <p class="muted" id="export-magnets">${magnetsLine(picked)}</p>
-        </aside>
+        <div class="queue-col">
+          <div class="queue-head">
+            <h3>Queue · one bin at a time in this tab</h3>
+            <div class="actions">
+              <button class="primary" id="export-start" ${state.running || !picked.length ? "disabled" : ""}>Render and export ${picked.length} bin${picked.length === 1 ? "" : "s"}</button>
+              ${pauseButtonHtml("export", f)}
+              ${state.running ? `<button class="ghost" id="export-cancel">Cancel all</button>` : ""}
+            </div>
+          </div>
+          <div class="export-scroll"><table class="export-table">
+            ${groups().map((g) => `
+            <tr class="case-group" data-group="${esc(g.id)}"><th colspan="7" scope="colgroup">${esc(g.title)} <span class="muted group-count">${g.count} bin${g.count === 1 ? "" : "s"}</span>${groupMs(g) ? ` <span class="muted group-est">· ${fmtApprox(groupMs(g))}</span>` : ""}</th></tr>
+            ${g.rows.map(rowHtml).join("")}
+            ${g.shared.map((r) => sharedHtml(r, g.id)).join("")}`).join("")}
+          </table></div>
+        </div>
+        <div class="side-col">
+          <div class="side-card" id="export-time">
+            <span id="export-eta" class="time-big">${eta}</span>
+            <progress id="export-progress" max="${picked.length || 1}" value="${finished}" aria-label="Export progress"></progress>
+            <span id="export-count" class="muted" role="status">${state.paused ? "Paused · " : ""}${finished} of ${picked.length} finished</span>
+          </div>
+          ${failedBanner()}
+          <div class="side-card"><h3>Order</h3>${orderSegHtml(f)}</div>
+          <aside class="files panel side-card" aria-label="Files">
+            <h3>Files</h3>
+            <div id="export-files">${filesRowsHtml("export", picked, f)}</div>
+            <p class="muted" id="export-note" role="status">${esc(fileMsg)}</p>
+            <p class="bed-line" id="export-bed">${bedLineHtml("export", editingBed)}</p>
+            <p class="muted" id="export-magnets">${magnetsLine(picked)}</p>
+          </aside>
+        </div>
       </div>
-      ` : `<p class="muted" id="export-empty">No bins yet. Make bins in the Bin workshop or the Planner first.</p>`}`;
+      ` : `<h2>Export</h2><p class="muted" id="export-empty">No bins yet. Make bins in the Bin workshop or the Planner first.</p>`}`;
   };
 
   wireBedField(root);

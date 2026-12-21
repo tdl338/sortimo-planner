@@ -37,8 +37,6 @@ body { margin: 0; }
 .export-pill .pill-text { overflow:hidden; text-overflow:ellipsis; }
 .export-pill progress { position:absolute; left:12px; right:12px; bottom:3px; width:auto; height:4px; }
 #tabs button .badge { margin-left:6px; padding:0 7px; border-radius:10px; background:var(--accent); color:#fff; font-size:11px; font-weight:600; }
-.export-table td.est { white-space:nowrap; }
-.step-export .qrows .est { min-width:48px; text-align:right; }
 .mode-switch { display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
 .mode-switch button { border:0; background:none; padding:5px 12px; font:inherit; color:var(--muted); cursor:pointer; }
 .mode-switch button[aria-pressed="true"] { background:var(--accent); color:#fff; }
@@ -141,16 +139,10 @@ dialog.sv .row { justify-content:flex-end; }
 .upd-copy .chip { margin-left:auto; }
 
 .viewer3d { width: 100%; height: clamp(360px, calc(100vh - 260px), 1400px); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.export-table { border-collapse:collapse; width:100%; margin:8px 0 14px; }
-.export-table th, .export-table td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); font-size:13px; }
-.export-table .st.done { color:var(--ok); } .export-table .st.failed, .export-table .st.block { color:var(--bad); }
-.export-table .st.cancelled { color:var(--muted); }
 /* I-16: the status chip, on the Export tab and in the guided step */
-.rchip { display:inline-block; border:1px solid var(--line); border-radius:12px; padding:1px 10px; font-size:12px; line-height:1.5; white-space:nowrap; color:var(--muted); background:var(--panel); }
-.rchip.done { border-color:var(--ok); } .rchip.failed, .rchip.block { border-color:var(--bad); }
-.rchip.rendering, .rchip.queued { color:var(--ink); }
-.export .files .sub { font-size:13px; }
-#export-progress { width:160px; }
+.rchip { display:inline-flex; align-items:center; height:22px; padding:0 8px; border:0; border-radius:11px; font-size:11px; font-weight:600; white-space:nowrap; background:var(--neutral-l); color:var(--muted); }
+.rchip.done { background:var(--ok-l); color:var(--ok); } .rchip.rendering { background:var(--accent-l); color:var(--accent); } .rchip.failed, .rchip.block { background:var(--bad-l); color:var(--bad); }
+.rchip.block { height:auto; min-height:22px; white-space:normal; }
 .projectbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .projectbar { position:relative; gap:4px; }
 #project-menu { padding:5px 8px; }
@@ -374,24 +366,11 @@ li.lib-card[hidden] { display:none; }
 .place-note:empty { display:none; }
 .place-note { color:var(--bad); font-size:13px; }
 /* GU-06: guided step 4, Export */
-.step-export .export-grid, .export .export-grid { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:20px; align-items:start; }
-@media (max-width: 820px) { .step-export .export-grid, .export .export-grid { grid-template-columns:1fr; } }
 .step-export .actions, .export .actions { flex-wrap:wrap; margin-top:8px; }
 .step-export .seg, .export .seg { display:inline-flex; margin-left:auto; }
 .step-export .seg button, .export .seg button { border-radius:0; border:1px solid var(--line); background:var(--bg); padding:4px 12px; }
 .step-export .seg button:first-child, .export .seg button:first-child { border-radius:6px 0 0 6px; } .step-export .seg button:last-child, .export .seg button:last-child { border-radius:0 6px 6px 0; border-left:0; }
 .step-export .seg button[aria-pressed="true"], .export .seg button[aria-pressed="true"] { background:var(--accent); color:#fff; border-color:var(--accent); }
-.step-export .qcase h3 { margin:14px 0 4px; font-size:14px; }
-.step-export .qrows { list-style:none; margin:0; padding:0; }
-.step-export .qrows li { display:flex; align-items:center; gap:12px; padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; }
-.step-export .qrows .nm { flex:1; }
-.step-export .qrows .row-progress { width:90px; flex:none; }
-.step-export .qrows .swatch { flex:none; margin-right:0; }
-.step-export .qrows .st.done { color:var(--ok); } .step-export .qrows .st.failed, .step-export .qrows .st.block { color:var(--bad); }
-.step-export .qrows .st.cancelled { color:var(--muted); }
-.step-export .files, .export .files { margin:0; }
-.step-export .files h3, .export .files h3 { margin:0 0 8px; }
-.step-export .file-row, .export .file-row { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; align-items:flex-start; }
 /* GU-05 / K-14 guided step 3, Bins: chips by case, the bin and where it sits, the controls. */
 .step-bins { display:grid; grid-template-columns:300px minmax(0,1fr); gap:24px; align-items:start; }
 .step-bins > h2, .step-bins > p { grid-column:1 / -1; }
@@ -444,14 +423,6 @@ li.lib-card[hidden] { display:none; }
 }
 
 /* Export rows grouped by case, with a bar per row, a download and a failed banner (EX-02, EX-03, EX-04) */
-.export-table tr.case-group th { background:var(--bg); font-size:13px; padding-top:10px; }
-.export-table .group-count { font-weight:400; margin-left:6px; }
-.export-table tr.shared td { color:var(--muted); font-size:12px; }
-.export-table .also { font-size:12px; }
-.export-table td.pg { width:140px; }
-.row-progress { width:120px; height:8px; vertical-align:middle; }
-.export-table .acts { white-space:nowrap; text-align:right; }
-.export-table .acts button { font-size:12px; }
 .banner { margin:8px 0; padding:8px 12px; border-radius:6px; border:1px solid var(--line); font-size:13px; }
 .banner p { margin:2px 0; }
 .banner.bad { border-color:var(--bad); background:var(--bad-l); color:var(--bad); }
@@ -600,20 +571,14 @@ li.lib-card[hidden] { display:none; }
   .p3-main #p3-view.viewer3d { flex:1 1 200px; height:auto; min-height:200px; }
   .p3-plan #p3-export { position:sticky; bottom:0; flex:none; }
 }
-@media (min-width: 1000px) and (max-width: 1199px) {
-  .step-export .export-grid, .export .export-grid { grid-template-columns:minmax(0,1fr) 250px; gap:14px; }
-  .export .files, .step-export .files { padding:10px 12px; }
-}
 @media (min-width: 1000px) and (min-height: 600px) {
   /* Export: queue on the left scrolls by itself, the Files panel stays beside it. */
   .export, .step-export { height:100%; display:flex; flex-direction:column; }
   .export > *, .step-export > * { flex:none; }
   .export > h2, .step-export > h2 { margin:0 0 6px; font-size:18px; }
   .export > .export-grid, .step-export > .export-grid { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); align-items:stretch; }
-  .export-scroll, .queue-col, .export .files, .step-export .files { min-height:0; overflow-y:auto; }
+  .export-scroll, .queue-col, .side-col { min-height:0; overflow-y:auto; }
   .export-scroll, .queue-col { overflow-x:auto; }
-  .export-table { margin:0 0 8px; }
-  .step-export > .actions:last-child { margin-top:8px; }
 
   /* Guided: stepper on top, Back/Next row at the bottom of the window, the step between them. */
   #guided { height:100%; display:flex; flex-direction:column; }
@@ -710,7 +675,6 @@ dialog .row { gap:10px; justify-content:flex-end; }
   .preview3d > :first-child { background:#fff; border-right:1px solid var(--line) !important; }
   .preview3d > :last-child { background:#fff; border-left:1px solid var(--line) !important; }
   .viewer3d { border:0; }
-  .export, .step-export:not(#guided .step-export) { border-radius:12px; margin:18px 28px; height:calc(100% - 36px) !important; }
   #guided { height:100% !important; padding:0; } /* L-03: edge to edge */
 }
 @media (min-width: 1400px) and (min-height: 600px) {

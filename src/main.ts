@@ -77,7 +77,7 @@ function showGuided(step: Step) {
   // L-03: Plan stays the marked tab on all four guided steps.
   for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === "planner"));
   view.replaceChildren();
-  mountGuided(view, step, (s, body) => (s === "cases" ? mountCasesStep(body) : s === "bins" ? mountBinsStep(body) : s === "layout" ? mountLayoutStep(body) : s === "export" ? mountExportStep(body, client, (h) => { location.hash = "#" + h; }) : TABS.find((t) => t.id === STEP_TAB[s])!.mount(body)), (h) => { location.hash = "#" + h; });
+  mountGuided(view, step, (s, body) => (s === "cases" ? mountCasesStep(body) : s === "bins" ? mountBinsStep(body) : s === "layout" ? mountLayoutStep(body) : s === "export" ? mountExportStep(body, client) : TABS.find((t) => t.id === STEP_TAB[s])!.mount(body)), (h) => { location.hash = "#" + h; });
 }
 // J-03: "Library · n" opens the bins library: the Plan's library column (the Workshop's own, when there), its search focused.
 const libN = document.getElementById("lib-n")!;

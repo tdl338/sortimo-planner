@@ -38,7 +38,7 @@ test("Back and Next walk the four steps; each hosts its view; Done leaves for th
   await expect(g.locator("#guided-body .step-bins")).toContainText("No bins placed yet"); // GU-05, nothing placed
   await g.locator("#guided-next").click();
   await expect(current).toHaveText("4 Export");
-  await expect(g.locator("#guided-next")).toHaveText("Done");
+  await expect(g.locator("#guided-next")).toHaveText("Done: open the canvas");
   await g.locator("#guided-back").click();
   await expect(current).toHaveText("3 Bins");
   await g.locator('.stepper button[data-step="cases"]').click(); // the stepper jumps too
@@ -254,7 +254,7 @@ test("step 4 lists the bins by case, with the Files panel beside the queue", asy
   await expect(files.locator("#gx-bed")).toHaveText(/Print bed 256 × 256 · Edit/);
   await expect(files.locator("#gx-magnets")).toHaveText("Magnet holes: on");
   await expect(files.locator("#gx-cards")).toContainText("Label cards: none needed.");
-  await expect(g.locator("#gx-done")).toHaveText("Done: open the canvas");
+  await expect(g.locator("#guided-next")).toHaveText("Done: open the canvas");
 });
 
 test("with no bins placed the step says so and offers nothing to render", async ({ page }) => {
@@ -404,7 +404,7 @@ test("the Files panel reports magnets and the label cards the bins need", async 
 
 test("Done: open the canvas leaves for the Free canvas with the same project", async ({ page }) => {
   await openExport(page);
-  await page.locator("#gx-done").click();
+  await page.locator("#guided-next").click();
   await expect(page).toHaveURL(/#planner$/);
   await expect(page.locator("#guided")).toHaveCount(0);
   await expect(page.locator('#mode-switch button[data-mode="free"]')).toHaveAttribute("aria-pressed", "true");
@@ -624,7 +624,7 @@ test("I-11 wording: a step line, a Next that names the step, a subtitle per case
   // Step 4: the bare line; the last button is Done; sizes use ×.
   await next.click();
   await expect(line).toHaveText("Step 4 of 4");
-  await expect(next).toHaveText("Done");
+  await expect(next).toHaveText("Done: open the canvas");
   await expect(row(page, "Big v1").locator(".sz")).toHaveText("2 × 2");
   // Back to step 1 drops the tail again.
   await g.locator('.stepper button[data-step="cases"]').click();

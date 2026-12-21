@@ -10,6 +10,7 @@ import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, labelCards, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { exportQueue as q, rowsOfCase, type QueueRow } from "./export.ts";
 import { fmtApprox } from "../export/estimate.ts";
+import { heightTag } from "./assembly-plan.ts";
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const FINISHED = new Set(["done", "failed", "cancelled"]);
@@ -18,10 +19,10 @@ const FINISHED = new Set(["done", "failed", "cancelled"]);
 /** EX-01: what the bins of a case still cost to render. A bin shared with an earlier case counts there, once. */
 const caseMs = (items: { row: QueueRow }[]) => items.reduce((t, i) => t + q.rowMs(i.row), 0);
 
-export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash: string) => void) {
+export function mountExportStep(el: HTMLElement, client: RenderClient) {
   q.sync();
   el.innerHTML = `
-    <section class="panel step-export">
+    <section class="step-export">
       <h2>Render and export</h2>
       <p class="muted">Each bin renders once, in your browser, one at a time. A big bin can take about a minute. Files are ready as they finish.</p>
       <div class="export-grid">
@@ -42,7 +43,6 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
         </aside>
         </div>
       </div>
-      <div class="actions"><button type="button" class="primary" id="gx-done">Done: open the canvas</button></div>
     </section>`;
   const root = el.firstElementChild as HTMLElement;
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>("#" + id)!;
@@ -86,12 +86,11 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
           <li data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
             ${q.dot(r.item.key)}
             <span class="nm">${esc(r.item.name)}${n > 1 ? ` × ${n}` : ""}</span>
-            <span class="sz muted">${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY}`}</span>
-            <span class="est muted">${q.rowMs(r) ? fmtApprox(q.rowMs(r)) : ""}</span>
+            <span class="sz muted">${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY} · ${heightTag(r.item.spec)}`}</span>
             ${q.bar(r)}
-            ${q.chip(r)}
-            ${q.downloadButton(r)}
-            ${r.status === "failed" || r.status === "cancelled" ? `<button type="button" class="ghost ico-btn" data-retry="${esc(r.item.key)}" aria-label="Retry ${esc(r.item.file)}" title="Retry">${icon("retry")}</button>` : ""}
+            <span class="est muted">${q.rowMs(r) ? fmtApprox(q.rowMs(r)) : ""}</span>
+            <span class="stc">${q.chip(r)}</span>
+            <span class="slot">${q.downloadButton(r)}${r.status === "failed" || r.status === "cancelled" ? `<button type="button" class="ghost ico-btn" data-retry="${esc(r.item.key)}" aria-label="Retry ${esc(r.item.file)}" title="Retry">${icon("retry")}</button>` : ""}</span>
             ${r.item.bedWarn ? `<span class="bed-warn warn">${esc(r.item.bedWarn)}</span>` : ""}
           </li>`).join("")}
         </ul>
@@ -127,7 +126,6 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
     else if (t.id === "gx-3mf") void download("3mf");
     else if (t.id === "gx-bed-edit") { editingBed = true; drawBed(); root.querySelector<HTMLInputElement>("[data-bed=x]")?.focus(); }
     else if (t.id === "gx-bed-ok") { editingBed = false; drawBed(); }
-    else if (t.id === "gx-done") go("planner");
   });
 
   const offBind = q.bind(drawQueue);
