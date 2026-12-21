@@ -20,6 +20,11 @@ function load(key: string): Project | null {
   } catch { return null; }
 }
 
+/** The project New or Open last replaced (the project switcher's "Switch to"), or null. */
+export function lastReplaced(): Project | null {
+  return load(RECENT_KEY);
+}
+
 /** The autosaved project if it has work in it, else the last one New or Open replaced, else null. */
 function recentProject(): Project | null {
   return load(KEY) ?? load(RECENT_KEY);

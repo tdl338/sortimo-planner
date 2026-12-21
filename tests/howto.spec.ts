@@ -1,13 +1,12 @@
-// DO-01: the "How it works" tab, linked from the top bar and reachable at #howto.
+// DO-01: the "How it works" page, linked from the footer (J-03: About and How it works left the tabs) and reachable at #howto.
 import { expect, test } from "@playwright/test";
 
-test("How it works tab opens from the top bar and covers every topic", async ({ page }) => {
+test("How it works opens from the footer link and covers every topic", async ({ page }) => {
   await page.goto("#planner");
-  const tab = page.locator('#tabs button[data-tab="howto"]');
-  await expect(tab).toHaveText("How it works");
-  await tab.click();
+  await expect(page.locator('#tabs button[data-tab="howto"]')).toHaveCount(0);
+  await page.locator(".site-footer").getByRole("link", { name: "How it works" }).click();
   await expect(page).toHaveURL(/#howto$/);
-  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('#tabs button[aria-selected="true"]')).toHaveCount(0);
   const doc = page.locator("#howto-page");
   await expect(doc.locator("h2")).toHaveText("How it works");
   for (const id of ["howto-grid", "howto-120", "howto-edges", "howto-lid", "howto-export", "howto-print"]) await expect(doc.locator("#" + id)).toBeVisible();
@@ -30,5 +29,5 @@ test("How it works tab opens from the top bar and covers every topic", async ({ 
 test("the #howto link opens the page directly", async ({ page }) => {
   await page.goto("#howto");
   await expect(page.locator("#howto-page h2")).toBeVisible();
-  await expect(page.locator('#tabs button[data-tab="howto"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('#tabs button[aria-selected="true"]')).toHaveCount(0);
 });

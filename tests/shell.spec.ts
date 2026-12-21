@@ -1,0 +1,71 @@
+// J-03: the app shell as on the frames: tabs Plan / Workshop / Assembly / Export, a project switcher
+// ("name ▾ · n cases"), "Library · n" and Share link in the top bar; About and How it works in the footer.
+import { test, expect } from "@playwright/test";
+import { reloadFresh } from "./reload";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("./#planner");
+  await page.evaluate(() => localStorage.clear());
+  await reloadFresh(page);
+});
+
+test("tabs, Library · n, project switcher and footer links", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await expect(page.locator("#tabs button")).toHaveText(["Plan", "Workshop", "Assembly", "Export"]);
+  await expect(page.locator('#tabs button[data-tab="planner"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".topbar").getByRole("button", { name: "Share link" })).toBeVisible();
+
+  // A case and a bin: the switcher counts cases, the Library button counts bins.
+  await expect(page.locator("#project-cases")).toHaveText("· 0 cases");
+  await expect(page.locator("#lib-btn")).toHaveText("Library · 0");
+  await page.fill("#project-name", "Service van");
+  await page.press("#project-name", "Enter");
+  await page.click('[data-add-case="320"]');
+  await page.fill('#quick-add input[name="x"]', "2");
+  await page.fill('#quick-add input[name="y"]', "1");
+  await page.click("#quick-add button");
+  await expect(page.locator("#project-cases")).toHaveText("· 1 case");
+  await expect(page.locator("#lib-btn")).toHaveText("Library · 1");
+
+  // Library · n from another tab opens the Plan with its library search focused.
+  await page.click('#tabs button[data-tab="export"]');
+  await page.click("#lib-btn");
+  await expect(page.locator('#tabs button[data-tab="planner"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#lib-search")).toBeFocused();
+
+  // The project menu: New, Open file, Save file; Escape closes it.
+  const pop = page.locator("#project-pop");
+  await expect(pop).toBeHidden();
+  await page.click("#project-menu");
+  await expect(pop.getByRole("menuitem")).toHaveText(["New project", "Open file…", "Save file"]);
+  await expect(page.locator("#project-menu")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+
+  // New replaces the project; the menu then offers to switch back to it, and switching keeps both.
+  await page.click("#project-menu");
+  await page.click("#project-new");
+  await page.goto("./#planner");
+  await expect(page.locator("#project-name")).toHaveValue("Untitled");
+  await expect(page.locator("#project-cases")).toHaveText("· 0 cases");
+  await page.click("#project-menu");
+  await expect(page.locator("#project-recent")).toHaveText('Switch to "Service van"');
+  await page.click("#project-recent");
+  await expect(page.locator("#project-name")).toHaveValue("Service van");
+  await expect(page.locator("#project-cases")).toHaveText("· 1 case");
+  await expect(page.locator("#grid g.bin")).toHaveCount(1);
+  // A click outside closes the menu.
+  await page.click("#project-menu");
+  await expect(pop).toBeVisible();
+  await page.locator("#view").click({ position: { x: 5, y: 5 } });
+  await expect(pop).toBeHidden();
+
+  // About and How it works are footer links beside the not-affiliated line.
+  const foot = page.locator(".site-footer");
+  await expect(foot).toContainText("Not affiliated with, endorsed by or sponsored by Sortimo");
+  await foot.getByRole("link", { name: "About" }).click();
+  await expect(page).toHaveURL(/#about$/);
+  await expect(page.locator("#view")).toContainText("BSD-2-Clause");
+  await foot.getByRole("link", { name: "How it works" }).click();
+  await expect(page.locator("#howto-page h2")).toHaveText("How it works");
+});

@@ -40,12 +40,12 @@ test("New confirms, then returns to onboarding; the Recent card reopens the proj
 
   let asked = 0;
   page.on("dialog", (d) => { asked++; void d.dismiss(); });
-  await page.locator("#project-new").click();
+  await page.click("#project-menu"); await page.locator("#project-new").click();
   expect(asked).toBe(1);
   await expect(page.locator("#onboarding")).toHaveCount(0);
   page.removeAllListeners("dialog");
   page.on("dialog", (d) => void d.accept());
-  await page.locator("#project-new").click();
+  await page.click("#project-menu"); await page.locator("#project-new").click();
   await expect(page.locator("#onboarding")).toBeVisible();
   // I-17: the project New replaced is offered as Recent, in the row beside Design a bin / Open a file.
   const card = page.locator("#onb-recent");

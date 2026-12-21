@@ -69,7 +69,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   el.innerHTML = `
   <section class="panel workshop">
     <div class="ws-head">
-    <h2>Bin workshop</h2>
+    <h2>Workshop</h2>
     <span class="chip ws-chip" id="ws-chip" data-testid="ws-chip"></span>
     <div class="lib-bar">
       <label${eb ? "" : " hidden"}>Version<select id="ver-pick">

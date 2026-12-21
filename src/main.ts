@@ -20,17 +20,18 @@ import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
 
 const client = new RenderClient();
 
-const TABS: { id: string; label: string; mount: (el: HTMLElement) => void }[] = [
-  { id: "planner", label: "Planner", mount: mountPlanner },
-  { id: "workshop", label: "Bin workshop", mount: (el) => mountWorkshop(el, client) },
-  { id: "preview", label: "3D", mount: (el) => {
+// J-03: the frames' tabs (Plan / Workshop / Assembly / Export). About and How it works are footer links, not tabs.
+const TABS: { id: string; label: string; tab?: false; mount: (el: HTMLElement) => void }[] = [
+  { id: "planner", label: "Plan", mount: mountPlanner },
+  { id: "workshop", label: "Workshop", mount: (el) => mountWorkshop(el, client) },
+  { id: "preview", label: "Assembly", mount: (el) => {
     const box = el.appendChild(document.createElement("div"));
     const exportHash = cameFromGuided ? `${GUIDED_HASH}/export` : "export"; // AS-04: where "Export project" goes
     void import("./ui/preview3d.ts").then((m) => { if (box.isConnected) m.mountPreview(box, exportHash); });
   } },
   { id: "export", label: "Export", mount: (el) => mountExport(el, client) },
-  { id: "about", label: "About", mount: (el) => mountAbout(el, client.generator) },
-  { id: HOWTO_HASH.slice(1), label: "How it works", mount: mountHowto },
+  { id: "about", label: "About", tab: false, mount: (el) => mountAbout(el, client.generator) },
+  { id: HOWTO_HASH.slice(1), label: "How it works", tab: false, mount: mountHowto },
 ];
 
 const tabs = document.getElementById("tabs")!;
@@ -50,6 +51,7 @@ function show(id: string) {
   if (location.hash !== "#" + tab.id) history.replaceState(null, "", "#" + tab.id);
 }
 for (const t of TABS) {
+  if (t.tab === false) continue;
   const b = document.createElement("button");
   b.textContent = t.label;
   b.dataset.tab = t.id;
@@ -70,6 +72,21 @@ function showGuided(step: Step) {
   view.replaceChildren();
   mountGuided(view, step, (s, body) => (s === "cases" ? mountCasesStep(body) : s === "bins" ? mountBinsStep(body) : s === "layout" ? mountLayoutStep(body) : s === "export" ? mountExportStep(body, client, (h) => { location.hash = "#" + h; }) : TABS.find((t) => t.id === STEP_TAB[s])!.mount(body)), (h) => { location.hash = "#" + h; });
 }
+// J-03: "Library · n" opens the bins library: the Plan's library column (the Workshop's own, when there), its search focused.
+const libN = document.getElementById("lib-n")!;
+const libCount = () => (libN.textContent = String(store.project.library.length));
+store.subscribe(libCount);
+libCount();
+document.getElementById("lib-btn")!.onclick = () => {
+  if (store.ui.mode === "guided" || (current !== "planner" && current !== "workshop") || !view.querySelector(".library, .ws-lib")) show("planner");
+  const lib = view.querySelector<HTMLElement>(".library, .ws-lib");
+  if (!lib) return;
+  lib.scrollIntoView({ block: "nearest" });
+  (lib.querySelector<HTMLElement>("#lib-search, .lib-cards li button, button") ?? lib).focus();
+  lib.classList.remove("flash");
+  void lib.offsetWidth;
+  lib.classList.add("flash");
+};
 mountModeSwitch(document.getElementById("mode-switch")!, (mode) => {
   if (mode === "free") store.setUi({ mode: "free" }); // the canvas it opens (3D too) is not "from Guided"
   location.hash = mode === "guided" ? "#" + GUIDED_HASH + "/" + store.ui.step : "#" + (lastFree || "planner");

@@ -30,7 +30,7 @@ test("autosave, save/open file, share link, new project (S-01)", async ({ page }
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
 
   // Save file.
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#project-save")]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#project-menu").then(() => page.click("#project-save"))]);
   expect(dl.suggestedFilename()).toBe("Van_left.sortimo.json");
   const filePath = (await dl.path())!;
   const saved = JSON.parse(readFileSync(filePath, "utf8"));
@@ -43,11 +43,11 @@ test("autosave, save/open file, share link, new project (S-01)", async ({ page }
 
   // New asks first; saying no keeps the work.
   answer = false;
-  await page.click("#project-new");
+  await page.click("#project-menu"); await page.click("#project-new");
   expect(dialogs.at(-1)).toContain('Replace "Van left" with a new empty project?');
   expect((await project(page)).cases.length).toBe(1);
   answer = true;
-  await page.click("#project-new");
+  await page.click("#project-menu"); await page.click("#project-new");
   await expect(page.locator("#project-name")).toHaveValue("Untitled");
   expect((await project(page)).cases.length).toBe(0);
 

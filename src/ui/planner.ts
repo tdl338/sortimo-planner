@@ -56,7 +56,7 @@ export function mountPlanner(host: HTMLElement) {
   const el = host.appendChild(document.createElement("div"));
   el.innerHTML = `
   <section class="panel planner">
-    <h2>Planner</h2>
+    <h2>Plan</h2>
     <div class="planner-cols">
       <aside class="cases">
         <h3>Cases</h3>

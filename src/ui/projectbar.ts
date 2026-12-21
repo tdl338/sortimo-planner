@@ -3,7 +3,7 @@
 import { store } from "../state.ts";
 import { newProject, type Project } from "../model/project.ts";
 import { decodeShare, encodeShare, FILE_EXT, isEmpty, parseProject, SHARE_PREFIX, toFileText } from "../model/codec.ts";
-import { rememberRecent, START_HASH } from "./onboarding.ts";
+import { lastReplaced, rememberRecent, START_HASH } from "./onboarding.ts";
 import { safeName } from "../export/zip.ts";
 import { saveFile } from "./save-file.ts";
 
@@ -29,15 +29,41 @@ export async function openShared(code: string): Promise<boolean> {
 }
 
 export function mountProjectBar(el: HTMLElement, remount: () => void) {
+  // J-03: a project switcher as on the frames ("Service van ▾ · 3 cases"): the name edits in place; the menu holds
+  // New, Open file, Save file and the last project New or Open replaced. Share link and the message line sit in the top bar.
   el.innerHTML = `
     <input id="project-name" aria-label="Project name" maxlength="80">
-    <button class="ghost" id="project-new">New</button>
-    <button class="ghost" id="project-open">Open file…</button>
-    <input type="file" id="project-file" accept="${FILE_EXT},.json,application/json" hidden>
-    <button class="ghost" id="project-save">Save file</button>
-    <button class="ghost" id="project-share">Share link</button>
-    <span id="project-msg" class="muted" role="status"></span>`;
-  const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
+    <button type="button" class="ghost" id="project-menu" aria-haspopup="true" aria-expanded="false" aria-controls="project-pop" aria-label="Project menu">▾</button>
+    <span id="project-cases" class="muted"></span>
+    <div id="project-pop" class="proj-pop" role="menu" hidden>
+      <button type="button" class="ghost" role="menuitem" id="project-new">New project</button>
+      <button type="button" class="ghost" role="menuitem" id="project-open">Open file…</button>
+      <button type="button" class="ghost" role="menuitem" id="project-save">Save file</button>
+      <button type="button" class="ghost" role="menuitem" id="project-recent" hidden></button>
+    </div>
+    <input type="file" id="project-file" accept="${FILE_EXT},.json,application/json" hidden>`;
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const menu = $<HTMLButtonElement>("project-menu"), pop = $("project-pop"), recent = $<HTMLButtonElement>("project-recent");
+  const setOpen = (open: boolean) => {
+    pop.hidden = !open;
+    menu.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const r = lastReplaced();
+    recent.hidden = !r;
+    if (r) recent.textContent = `Switch to "${r.name}"`;
+  };
+  menu.onclick = () => setOpen(pop.hidden !== false);
+  pop.addEventListener("click", (e) => { if ((e.target as Element).closest("button")) setOpen(false); });
+  document.addEventListener("click", (e) => { if (!pop.hidden && !el.contains(e.target as Node)) setOpen(false); });
+  el.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { setOpen(false); menu.focus(); } });
+  recent.onclick = () => {
+    const r = lastReplaced();
+    if (r && replaceProject(r, `"${r.name}"`)) { remount(); say(`Switched to ${r.name}.`); }
+  };
+  const cases = $("project-cases");
+  const count = () => { const n = store.project.cases.length; cases.textContent = `· ${n} case${n === 1 ? "" : "s"}`; };
+  store.subscribe(count);
+  count();
   const name = $<HTMLInputElement>("project-name");
   const msg = $("project-msg");
   let msgTimer = 0;

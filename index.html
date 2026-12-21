@@ -9,17 +9,21 @@
     <header class="topbar">
       <div class="top-row">
         <strong class="brand">Sortimo Planner</strong>
-        <div id="mode-switch" class="mode-switch" role="group" aria-label="Canvas"></div>
+        <div id="projectbar" class="projectbar"></div>
         <nav id="tabs" role="tablist"></nav>
+        <span class="top-gap"></span>
+        <button type="button" id="export-pill" class="export-pill" hidden aria-label="Export progress: open the Export view"><span class="pill-text"></span><progress aria-hidden="true"></progress></button>
+        <button type="button" id="lib-btn" class="ghost">Library · <span id="lib-n">0</span></button>
+        <button type="button" id="project-share" class="ghost">Share link</button>
       </div>
       <div class="top-row top-sub">
-        <div id="projectbar" class="projectbar"></div>
-        <button type="button" id="export-pill" class="export-pill" hidden aria-label="Export progress: open the Export view"><span class="pill-text"></span><progress aria-hidden="true"></progress></button>
+        <div id="mode-switch" class="mode-switch" role="group" aria-label="Canvas"></div>
         <span id="engine" class="muted">Loading engine…</span>
+        <span id="project-msg" class="muted" role="status"></span>
       </div>
     </header>
     <main id="view"></main>
-    <footer class="site-footer muted">Not affiliated with, endorsed by or sponsored by Sortimo. Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit.</footer>
+    <footer class="site-footer muted"><nav class="foot-links" aria-label="About this site"><a href="#about">About</a> · <a href="#howto">How it works</a></nav> Not affiliated with, endorsed by or sponsored by Sortimo. Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit.</footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

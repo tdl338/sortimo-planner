@@ -9,11 +9,12 @@ body { margin: 0; }
 .topbar { padding:6px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
 .top-row { display:flex; flex-wrap:wrap; gap:6px 24px; align-items:center; min-height:38px; }
 @media (min-width: 1000px) { .top-row { flex-wrap:nowrap; height:38px; } .top-row > * { flex:none; } .top-sub #engine { flex:0 1 auto; min-width:0; } .top-sub #projectbar { flex-wrap:nowrap; } }
-.top-sub #projectbar { margin-right:auto; }
+.top-gap { flex:1 1 auto !important; }
+.top-sub { min-height:28px; height:auto !important; gap:6px 16px; }
 .brand { font-size:15px; }
 #tabs { display:flex; flex-wrap:wrap; gap:4px; }
-#tabs button { border:0; background:none; padding:6px 12px; border-radius:6px; cursor:pointer; color:var(--muted); font:inherit; }
-#tabs button[aria-selected="true"] { background:var(--bg); color:var(--ink); font-weight:600; }
+#tabs button { border:0; border-bottom:2.5px solid transparent; background:none; padding:8px 12px 6px; cursor:pointer; color:var(--muted); font:inherit; font-weight:500; }
+#tabs button[aria-selected="true"] { border-bottom-color:var(--accent); color:var(--ink); font-weight:700; }
 /* One line, a fixed 32 px tall, the bar along its bottom edge: showing it never moves the rows around it. */
 .export-pill { position:relative; display:inline-flex; align-items:center; height:32px; max-width:300px; border:1px solid var(--accent); background:var(--bg); color:var(--ink); border-radius:16px; padding:0 14px 3px; font:inherit; font-size:13px; line-height:1.2; cursor:pointer; white-space:nowrap; }
 .export-pill[hidden] { display:none; }
@@ -142,6 +143,18 @@ dialog.sv .row { justify-content:flex-end; }
 .export .files .sub { font-size:13px; }
 #export-progress { width:160px; }
 .projectbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.projectbar { position:relative; gap:4px; }
+#project-menu { padding:5px 8px; }
+#project-cases { font-size:13px; white-space:nowrap; }
+.proj-pop { position:absolute; top:100%; left:0; z-index:30; margin-top:4px; display:flex; flex-direction:column; align-items:stretch; gap:2px; min-width:200px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.12); }
+.proj-pop[hidden] { display:none; }
+.proj-pop button { text-align:left; border:0; }
+.proj-pop button:hover { background:var(--bg); }
+#project-msg { font-size:12px; }
+.foot-links { display:inline; margin-right:8px; }
+.foot-links a { color:inherit; }
+.library.flash, .ws-lib.flash { animation:lib-flash 1s ease-out; }
+@keyframes lib-flash { from { box-shadow:0 0 0 3px var(--accent); } to { box-shadow:0 0 0 3px transparent; } }
 .projectbar #project-name { width:160px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
 .projectbar button.ghost { padding:5px 10px; font-size:13px; }
 #project-msg { font-size:12px; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -179,7 +192,7 @@ form.bin label.chip-check { display:block; position:relative; flex-direction:row
   .panel { padding:12px; }
   .topbar { padding:6px 10px; }
   .top-row { gap:6px 12px; }
-  .top-sub #projectbar { margin-right:0; }
+  
 }
 /* Long URLs and commit ids in About wrap instead of widening the page. */
 .about { overflow-wrap:anywhere; }

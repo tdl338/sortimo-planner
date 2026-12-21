@@ -293,7 +293,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   root.innerHTML = `
     <aside class="p3-stacks" id="p3-stacks" aria-label="Stacks"></aside>
     <section class="panel p3-main">
-      <h2>3D preview</h2>
+      <h2>Assembly</h2>
       <div class="row">
         <div class="seg" id="p3-mode" role="group" aria-label="View mode">${VIEW_MODES.map((m) => `<button type="button" data-mode="${m.mode}">${m.label}</button>`).join("")}</div>
         <button id="p3-fit">Fit to view</button></div>
