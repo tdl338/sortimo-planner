@@ -29,22 +29,22 @@ test("Back and Next walk the four steps; each hosts its view; Done leaves for th
   const g = page.locator("#guided");
   await expect(g.locator("#guided-summary")).toHaveText("Autosaved · 2 cases · 0 bins"); // live, no remount
   const current = g.locator('.stepper button[aria-current="step"]');
-  await g.locator("#guided-next").click();
+  await page.locator("#guided-next").click();
   await expect(page).toHaveURL(/#guided\/layout$/);
   await expect(current).toHaveText("2 Layout");
   await expect(g.locator("#guided-back")).toBeEnabled();
-  await g.locator("#guided-next").click();
+  await page.locator("#guided-next").click();
   await expect(current).toHaveText("3 Bins");
   await expect(g.locator("#guided-body .step-bins")).toContainText("No bins placed yet"); // GU-05, nothing placed
-  await g.locator("#guided-next").click();
+  await page.locator("#guided-next").click();
   await expect(current).toHaveText("4 Export");
-  await expect(g.locator("#guided-next")).toHaveText("Done: open the canvas");
+  await expect(page.locator("#guided-next")).toHaveText("Done: open the canvas");
   await g.locator("#guided-back").click();
   await expect(current).toHaveText("3 Bins");
   await g.locator('.stepper button[data-step="cases"]').click(); // the stepper jumps too
   await expect(current).toHaveText("1 Cases");
   await g.locator('.stepper button[data-step="export"]').click();
-  await g.locator("#guided-next").click();
+  await page.locator("#guided-next").click();
   await expect(page).toHaveURL(/#planner$/);
   await expect(page.locator("#guided")).toHaveCount(0);
 });
@@ -80,16 +80,16 @@ const lidSpots = (page: import("@playwright/test").Page, i: number) => page.eval
 test("Next is off with no cases and says what to do; adding a case turns it on", async ({ page }) => {
   await goHash(page, "#guided");
   const g = page.locator("#guided");
-  await expect(g.locator("#guided-next")).toBeDisabled();
-  await expect(g.locator("#guided-next")).toHaveText("Add a case to go on"); // K-24: the button says it
+  await expect(page.locator("#guided-next")).toBeDisabled();
+  await expect(page.locator("#guided-next")).toHaveText("Add a case to go on"); // K-24: the button says it
   await g.getByRole("button", { name: "One more 320" }).click();
-  await expect(g.locator("#guided-next")).toBeEnabled();
-  await expect(g.locator("#guided-next")).toHaveText("Next: lay out cases");
+  await expect(page.locator("#guided-next")).toBeEnabled();
+  await expect(page.locator("#guided-next")).toHaveText("Next: lay out cases");
   await g.locator("#case-chips .x").click();
-  await expect(g.locator("#guided-next")).toBeDisabled();
-  await expect(g.locator("#guided-next")).toHaveText("Add a case to go on");
+  await expect(page.locator("#guided-next")).toBeDisabled();
+  await expect(page.locator("#guided-next")).toHaveText("Add a case to go on");
   // The disabled Next does not move the step.
-  await g.locator("#guided-next").click({ force: true });
+  await page.locator("#guided-next").click({ force: true });
   await expect(page).toHaveURL(/#guided$/);
 });
 
@@ -254,7 +254,7 @@ test("step 4 lists the bins by case, with the Files panel beside the queue", asy
   await expect(files.locator("#gx-bed")).toHaveText(/Print bed 256 × 256 · Edit/);
   await expect(files.locator("#gx-magnets")).toHaveText("Magnet holes: on");
   await expect(files.locator("#gx-cards")).toContainText("Label cards: none needed.");
-  await expect(g.locator("#guided-next")).toHaveText("Done: open the canvas");
+  await expect(page.locator("#guided-next")).toHaveText("Done: open the canvas");
 });
 
 test("with no bins placed the step says so and offers nothing to render", async ({ page }) => {
@@ -446,8 +446,9 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   await expect(g.locator(".bin-top")).toBeVisible();
   await expect(g.locator(".mini-plan rect.here")).toHaveCount(1);
   await expect(g.locator("#gb-multi")).toHaveCount(0);
+  // L-15: "Save and next bin" is the footer's main button (#guided-next), not a button in the page.
   // No change: Save and next just moves on.
-  await g.locator("#gb-next").click();
+  await page.locator("#guided-next").click();
   await expect(g.locator(".bin-chip.done")).toHaveText(["✓ Big"]);
   await expect(g.locator(".bin-chip.current")).toHaveText(["Small"]); // K-14: only the copy being edited is lit
   await expect(g.locator("#gb-multi")).toContainText("used in 2 cases");
@@ -462,7 +463,7 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   await g.locator(".seg label", { hasText: "H95" }).click();
   await expect(g.getByRole("radio", { name: "H95" })).toBeChecked();
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
-  await g.locator("#gb-next").click();
+  await page.locator("#guided-next").click();
   await expect(g.locator("#gb-save")).toBeVisible();
   await g.locator("#gb-note").fill("taller, 3 across");
   await g.locator("#gb-go").click();
@@ -481,6 +482,7 @@ test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins
   await expect(g.getByRole("radiogroup", { name: "Height" }).getByRole("radio")).toHaveCount(3);
   await expect(g.locator('input[name="hmm"]')).toHaveCount(0);
   await g.locator(".seg label", { hasText: "Custom mm" }).click();
+  // (L-15: the footer's Next, #guided-next, saves the bin.)
   await expect(g.getByRole("radio", { name: "Custom mm" })).toBeChecked();
   const mm = g.locator('input[name="hmm"]');
   await expect(mm).toHaveValue("63.5");
@@ -491,7 +493,7 @@ test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins
   await g.locator('input[name="hmm"]').fill("80");
   await g.locator('input[name="hmm"]').dispatchEvent("change");
   await expect(g.locator(".bin-edit figure > figcaption").first()).toContainText("80 mm");
-  await g.locator("#gb-next").click();
+  await page.locator("#guided-next").click();
   await g.locator("#gb-go").click();
   await expect(g.locator(".bin-chip.done").first()).toHaveText("✓ Big");
   const h = await page.evaluate(() => { const b = (window as any).sortimo.store.project.library.find((x: any) => x.name === "Big"); return b.versions.at(-1).spec.height; });
@@ -536,13 +538,13 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
   await goHash(page, "#guided/bins");
   await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
-  await expect(g.locator(".ep-card")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
-  await expect(g.locator(".ep-card svg.ep-mini")).toHaveCount(4);
-  await expect(g.locator('.ep-card[data-edge="back"] input')).toBeChecked();
+  // L-15: step 3 shows the label edge as one segment (Hinge · Handle · Left · Right), not picture cards.
+  await expect(g.locator(".gb-edge label")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
+  await expect(g.getByRole("radio", { name: "Hinge" })).toBeChecked();
   await expect(g.locator(".ep-rotated")).toContainText("Rotated to fit.");
   await expect(g.locator(".ep-rotated")).toContainText("turned 180°");
-  await g.locator('.ep-card[data-edge="front"]').click();
-  await expect(g.locator('.ep-card[data-edge="front"] input')).toBeChecked();
+  await g.locator(".gb-edge label", { hasText: "Handle" }).click();
+  await expect(g.getByRole("radio", { name: "Handle" })).toBeChecked();
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
   // The workshop uses the same picker, with the note for this bin.
   await g.locator("#gb-more").click();
@@ -598,7 +600,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
 test("I-11 wording: a step line, a Next that names the step, a subtitle per case kind read from the model, × in headers", async ({ page }) => {
   await goHash(page, "#guided/cases");
   const g = page.locator("#guided");
-  const line = g.locator("#guided-stepline"), next = g.locator("#guided-next");
+  const line = g.locator("#guided-stepline"), next = page.locator("#guided-next");
   // Step 1: the line, the subtitles and the Next label.
   await expect(line).toHaveText("Step 1 of 4");
   await expect(g.locator('.kind[data-kind="320"] .sub')).toHaveText("8 × 6 cells · H63 bins");
@@ -618,9 +620,14 @@ test("I-11 wording: a step line, a Next that names the step, a subtitle per case
   // Step 3: "bin n of N" follows the current bin chip.
   await next.click();
   await expect(line).toHaveText("Step 3 of 4 · bin 1 of 3");
-  await expect(next).toHaveText("Next: export");
-  await g.locator("#gb-next").click();
+  // L-15: "Next: export" is for the last bin only; before it the footer says Save and next bin.
+  await expect(next).toHaveText("Save and next bin");
+  await page.locator("#guided-next").click();
   await expect(line).toHaveText("Step 3 of 4 · bin 2 of 3");
+  // L-15: the last bin's Next says Next: export.
+  await next.click();
+  await expect(line).toHaveText("Step 3 of 4 · bin 3 of 3");
+  await expect(next).toHaveText("Next: export");
   // Step 4: the bare line; the last button is Done; sizes use ×.
   await next.click();
   await expect(line).toHaveText("Step 4 of 4");

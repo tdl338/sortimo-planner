@@ -224,8 +224,8 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
     }
     const caps = opts.name.toUpperCase();
     if (sc < 0.9) return s + (opts.selected ? selectionSvg(rect, sc) : "") + `</g>`; // lines only: no text or chips
-    // K-21: the name goes in the label band whenever the band is at least 12 px thick
-    const inBand = !!lb && (edge === "left" || edge === "right" ? lb.w : lb.h) * sc >= 12;
+    // K-21: the name goes in the label band whenever the band is at least 10 px thick (L-15)
+    const inBand = !!lb && (edge === "left" || edge === "right" ? lb.w : lb.h) * sc >= 10;
     if (lb && inBand && caps) {
       const cx = lb.x + lb.w / 2, cy = lb.y + lb.h / 2, vert = edge === "left" || edge === "right";
       const room = (vert ? lb.h : lb.w) * sc, maxCh = Math.max(1, Math.floor(room / 6.5)); // ~6.5 px per cap letter at 9 px

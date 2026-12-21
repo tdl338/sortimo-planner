@@ -2,6 +2,7 @@
 // project counts. Each step hosts an existing view for now; GU-02..06 replace them one by one.
 import { STEPS, store, type Step } from "../state.ts";
 import { NEXT_HINT } from "./guided-cases.ts";
+import { binsAdvance, binsNextLabel } from "./guided-bins.ts";
 
 export const GUIDED_HASH = "guided";
 const LABELS: Record<Step, string> = { cases: "Cases", layout: "Layout", bins: "Bins", export: "Export" };
@@ -54,7 +55,8 @@ export function mountGuided(el: HTMLElement, step: Step, host: (step: Step, body
     const blocked = step === "cases" && store.project.cases.length === 0;
     next.disabled = blocked;
     // K-24: a blocked step 1 says why on the button itself; the hint line stays empty.
-    next.textContent = blocked ? NEXT_HINT : NEXT_LABEL[step];
+    // L-15: on step 3 the footer's Next saves the open bin ("Save and next bin", "Next: export" on the last).
+    next.textContent = blocked ? NEXT_HINT : step === "bins" ? binsNextLabel() : NEXT_LABEL[step];
     hint.textContent = "";
   };
   sync();
@@ -62,7 +64,10 @@ export function mountGuided(el: HTMLElement, step: Step, host: (step: Step, body
   for (const b of el.querySelectorAll<HTMLButtonElement>(".stepper button")) b.onclick = () => go(`${GUIDED_HASH}/${b.dataset.step}`);
   $("#guided-back").onclick = () => go(`${GUIDED_HASH}/${STEPS[i - 1]}`);
   // The last step has nothing after it: Done leaves for the free canvas, same project.
-  $("#guided-next").onclick = () => go(i === STEPS.length - 1 ? "planner" : `${GUIDED_HASH}/${STEPS[i + 1]}`);
+  $("#guided-next").onclick = () => {
+    if (step === "bins" && binsAdvance()) return;
+    go(i === STEPS.length - 1 ? "planner" : `${GUIDED_HASH}/${STEPS[i + 1]}`);
+  };
   host(step, $("#guided-body"));
 }
 

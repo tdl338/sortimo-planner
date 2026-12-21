@@ -9,18 +9,26 @@ import { caseLabel, rectOf } from "../model/layout.ts";
 import { addBin, addVersion, copyName, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { LibraryBin, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
-import { binSvg, binTint } from "./bin-draw.ts";
+import { EDGE_LABEL } from "../model/bin.ts";
+import { binSvg, binTint, TINTS } from "./bin-draw.ts";
 import { caseGeom, caseLayersSvg } from "./case-draw.ts";
 import { openInWorkshop } from "./workshop.ts";
-import { setStepTail } from "./guided.ts";
-import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
+import { GUIDED_HASH, setStepTail } from "./guided.ts";
+import { rotatedNote } from "./edge-picker.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+/** L-15: the label edge is one segment, Hinge · Handle · Left · Right. */
+const EDGES: Edge[] = ["back", "front", "left", "right"];
 
 let current: string | null = null; // library bin id
 let currentCase: string | null = null; // the case whose copy is being edited (K-14: one chip is lit, not every copy)
 const done = new Set<string>();
 let draft: BinSpec | null = null;
+// L-15: the footer's Next drives the open bin's save. Set on each render.
+let lastBin = false; // the open bin is the last one: the footer says "Next: export"
+let pendingSave = false; // the open bin has changes to save
+let exportAfter = false; // save, then go on to export
+let saveNext: (() => void) | null = null;
 let rendering = false; // replacing innerHTML blurs a focused field, whose change must not re-enter
 
 /** Bin ids placed in each case, in case order, each case listing a bin once. */
@@ -34,6 +42,18 @@ function heightOf(sel: FormDataEntryValue | null, mm: FormDataEntryValue | null,
   if (sel !== "custom") return cur;
   const v = mm === null ? (typeof cur === "number" ? cur : heightMm(cur)) : Number(mm);
   return Number.isFinite(v) && mm !== "" ? Math.min(150, Math.max(15, v)) : typeof cur === "number" ? cur : heightMm(cur);
+}
+
+/** The footer's Next label on step 3 (L-15): "Save and next bin", or "Next: export" on the last bin. */
+export const binsNextLabel = () => (lastBin ? "Next: export" : "Save and next bin");
+
+/** The footer's Next on step 3: save the open bin (the dialog if it changed) and move on. False: the footer goes on by itself (last bin, nothing to save). */
+export function binsAdvance(): boolean {
+  if (!saveNext) return false;
+  if (lastBin && !pendingSave) return false;
+  exportAfter = lastBin;
+  saveNext();
+  return true;
 }
 
 export function mountBinsStep(el: HTMLElement) {
@@ -70,11 +90,16 @@ function renderStep(el: HTMLElement) {
   const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM, ppm = 1.2;
   const top = `<svg class="bin-top" viewBox="-4 -4 ${fx + 8} ${fy + 8}" role="img" aria-label="Top view of ${esc(bin.name)}">${binSvg(spec, { x: 0, y: 0, w: fx, h: fy }, 0, { name: spec.labelText || bin.name, pxPerMm: ppm, tint: binTint(bin), id: "gb" })}</svg>`;
   const { W, H, gx, gy } = caseGeom(inst.kind), cy = CASES[inst.kind].cellsY;
+  // L-15: the whole case in gray; this bin in its own tint.
+  const t = TINTS[binTint(bin)];
   const rects = inst.placements.map((q) => {
     const r = rectOf(p.library, q);
-    return r ? `<rect x="${gx + r.x * CELL_MM + 1}" y="${gy + (cy - r.y - r.h) * CELL_MM + 1}" width="${r.w * CELL_MM - 2}" height="${r.h * CELL_MM - 2}" rx="4" class="${q.binId === bin.id ? "here" : "other"}"/>` : "";
+    if (!r) return "";
+    const here = q.binId === bin.id;
+    const paint = here ? ` fill="${t.bg}" stroke="${t.bd}"` : "";
+    return `<rect x="${gx + r.x * CELL_MM + 1}" y="${gy + (cy - r.y - r.h) * CELL_MM + 1}" width="${r.w * CELL_MM - 2}" height="${r.h * CELL_MM - 2}" rx="4" class="${here ? "here" : "other"}"${paint}/>`;
   }).join("");
-  const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(bin.name)} sits in ${esc(caseLabel(p, inst))}">${caseLayersSvg(inst.kind, 0.3)}${rects}</svg>`;
+  const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(bin.name)} sits in ${esc(caseLabel(p, inst))}"><g class="gb-case-gray">${caseLayersSvg(inst.kind, 0.3)}</g>${rects}</svg>`;
 
   const zones = (z: string) => Math.max(1, z.split(",").filter(Boolean).length);
   const changes = specChanges(base.spec, spec);
@@ -94,8 +119,9 @@ function renderStep(el: HTMLElement) {
           <label>Across <input name="zx" type="number" min="1" max="8" value="${zones(spec.zonesX)}"></label>
           <label>Front to back <input name="zy" type="number" min="1" max="8" value="${zones(spec.zonesY)}"></label></fieldset>
         <fieldset><legend>Label</legend>
-          <label class="check"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
-          ${edgePickerHtml("edge", spec.labelEdge, { disabled: !spec.label, rotated: rotatedNote(p, bin.id, spec) })}
+          <label class="check switch"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
+          <div class="seg gb-edge" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}${spec.label ? "" : " disabled"}><span>${EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase())}</span></label>`).join("")}</div>
+          ${rotatedNote(p, bin.id, spec) ? `<p class="ep-rotated" role="note"><b>Rotated to fit.</b> ${rotatedNote(p, bin.id, spec)} The label edge is your choice, separate from the rotation.</p>` : ""}
           <label>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(bin.name)}"${spec.label ? "" : " disabled"}></label></fieldset>
         <fieldset><legend>Height</legend>
           <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${(typeof spec.height === "number" ? "custom" : spec.height) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
@@ -103,8 +129,7 @@ function renderStep(el: HTMLElement) {
       </form>
         <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, card holders</span></p>
         ${usedIn.length > 1 ? `<p class="notice" id="gb-multi">${esc(bin.name)} is used in ${usedIn.length} cases (${usedIn.map((c) => esc(caseLabel(p, c))).join(", ")}). A new version updates every copy.</p>` : ""}
-        <div class="gb-actions"><p class="gb-status muted" id="gb-status">${changes.length ? `Changed from v${base.n}: ${esc(changes.join(", "))}` : `No changes from v${base.n}.`}</p>
-        <button type="button" class="primary" id="gb-next">Save and next bin</button></div>
+        <div class="gb-actions"><p class="gb-status muted" id="gb-status">${changes.length ? `Changed from v${base.n}: ${esc(changes.join(", "))}` : `No changes from v${base.n}.`}</p></div>
       </div>
     </div>
     <dialog id="gb-save" aria-labelledby="gb-save-t"><form method="dialog">
@@ -143,14 +168,22 @@ function renderStep(el: HTMLElement) {
     mountBinsStep(el);
   };
   const dlg = $<HTMLDialogElement>("#gb-save");
-  $("#gb-next").onclick = () => (changes.length ? dlg.showModal() : next());
+  // L-15: the footer's Next (#guided-next) runs this through binsAdvance().
+  lastBin = all.indexOf(bin.id) === all.length - 1;
+  pendingSave = changes.length > 0;
+  saveNext = () => (changes.length ? dlg.showModal() : next());
+  const footerNext = document.querySelector<HTMLButtonElement>("#guided-next");
+  if (footerNext) footerNext.textContent = binsNextLabel();
   dlg.addEventListener("close", () => {
+    const toExport = exportAfter;
+    exportAfter = false;
     if (dlg.returnValue !== "save") return;
     const mode = (dlg.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value ?? "version");
     const note = $<HTMLInputElement>("#gb-note").value.trim() || undefined;
     // Move on first: the store update may remount the step.
     done.add(bin.id); current = all.find((id) => !done.has(id)) ?? null; currentCase = null; draft = null;
     store.update((pr) => saveBin(pr, bin, spec, mode as "version" | "new", note, inst.id));
+    if (toExport) { location.hash = `${GUIDED_HASH}/export`; return; }
     if (el.isConnected) mountBinsStep(el);
   });
 }
