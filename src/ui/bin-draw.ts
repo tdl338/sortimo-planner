@@ -37,12 +37,12 @@ export const TINT_NAMES = ["blue", "orange", "green", "purple", "yellow", "gray"
 export type TintName = (typeof TINT_NAMES)[number];
 /** Six neutral, low-saturation tints (A11: no brand colors). bg body/floor, bd outline, dk rim, fr label band. */
 export const TINTS: Record<TintName, { bg: string; bd: string; dk: string; fr: string }> = {
-  blue: { bg: "#DDE7F7", bd: "#6483C4", dk: "#B9C9E8", fr: "#A2B7DF" },
-  orange: { bg: "#FBE6D0", bd: "#C98A45", dk: "#EFCB9F", fr: "#E4B98A" },
-  green: { bg: "#DBEFE2", bd: "#58A074", dk: "#B3DBC0", fr: "#98C9AA" },
-  purple: { bg: "#EBE0F4", bd: "#9A6DB5", dk: "#D3BBE5", fr: "#C0A3D6" },
-  yellow: { bg: "#F8EFBD", bd: "#B79C35", dk: "#EBDB86", fr: "#DDC96F" },
-  gray: { bg: "#E7EAEE", bd: "#7F8998", dk: "#CCD2DB", fr: "#B5BDC9" },
+  blue: { bg: "#DCE8FF", bd: "#5B7FD6", dk: "#B7CBF5", fr: "#9DB5EA" },
+  orange: { bg: "#FFE4C7", bd: "#D08A3C", dk: "#F5C893", fr: "#E8B57C" },
+  green: { bg: "#D8F0E0", bd: "#4F9A6B", dk: "#AEDDBE", fr: "#93CBA6" },
+  purple: { bg: "#EEDDF6", bd: "#9563B0", dk: "#D6B7E8", fr: "#C29DD8" },
+  yellow: { bg: "#FFF1B3", bd: "#B9962A", dk: "#F2DC7A", fr: "#E0C766" },
+  gray: { bg: "#E6E9EE", bd: "#7D8796", dk: "#CBD1DA", fr: "#B4BCC8" },
 };
 
 /** The tint a library bin shows everywhere (plan, 3D, export rows, thumbnails). */
@@ -114,9 +114,9 @@ export function landingRings(spec: Pick<BinSpec, "footprintX" | "footprintY">, r
 export { halfStripSides };
 
 /** A base ring as an SVG rounded square outline centered on (cx, cy). */
-const ringEl = (cx: number, cy: number, color: string) => {
+const ringEl = (cx: number, cy: number, color: string, width = RING_WALL_MM) => {
   const s = RING_MM - RING_WALL_MM;
-  return `<rect x="${f(cx - s / 2)}" y="${f(cy - s / 2)}" width="${s}" height="${s}" rx="${RING_R_MM - RING_WALL_MM / 2}" fill="none" stroke="${color}" stroke-width="${RING_WALL_MM}"/>`;
+  return `<rect x="${f(cx - s / 2)}" y="${f(cy - s / 2)}" width="${s}" height="${s}" rx="${RING_R_MM - RING_WALL_MM / 2}" fill="none" stroke="${color}" stroke-width="${f(width)}"/>`;
 };
 
 // ---- drawing --------------------------------------------------------------------------------------
@@ -224,14 +224,16 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
     }
     const caps = opts.name.toUpperCase();
     if (sc < 0.9) return s + (opts.selected ? selectionSvg(rect, sc) : "") + `</g>`; // lines only: no text or chips
-    if (lb && sc >= 1.6 && caps) {
+    // K-21: the name goes in the label band whenever the band is at least 12 px thick
+    const inBand = !!lb && (edge === "left" || edge === "right" ? lb.w : lb.h) * sc >= 12;
+    if (lb && inBand && caps) {
       const cx = lb.x + lb.w / 2, cy = lb.y + lb.h / 2, vert = edge === "left" || edge === "right";
       const room = (vert ? lb.h : lb.w) * sc, maxCh = Math.max(1, Math.floor(room / 6.5)); // ~6.5 px per cap letter at 9 px
       const shown = caps.length > maxCh ? caps.slice(0, Math.max(1, maxCh - 1)) + "…" : caps;
       s += `<text x="${f(cx)}" y="${f(cy)}" font-size="${f(px(9))}" font-weight="600" fill="#2A3140" text-anchor="middle" dominant-baseline="central"${vert ? ` transform="rotate(-90 ${f(cx)} ${f(cy)})"` : ""}>${esc(shown)}</text>`;
     }
     // name in the middle when the label band does not carry it
-    if (opts.name && !(lb && sc >= 1.6) && Math.min(rect.w, rect.h) >= CELL_MM && o.w * sc > 70) {
+    if (opts.name && !inBand && Math.min(rect.w, rect.h) >= CELL_MM && o.w * sc > 70) {
       const maxCh = Math.max(1, Math.floor((o.w * sc - 16) / 7));
       const shown = opts.name.length > maxCh ? opts.name.slice(0, Math.max(1, maxCh - 1)) + "…" : opts.name;
       s += `<text x="${f(o.x + o.w / 2)}" y="${f(o.y + o.h / 2)}" font-size="${f(px(12))}" font-weight="600" fill="#18202E" text-anchor="middle" dominant-baseline="central">${esc(shown)}</text>`;
@@ -241,7 +243,7 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
     const cw = px(opts.tooTall ? 36 : 26), ch = px(15), m = px(5);
     const lift = lb && edge === "front" ? lb.h : 0, shift = lb && edge === "right" ? lb.w : 0;
     const cx = o.x + o.w - cw - m - shift, cy = o.y + o.h - ch - m - lift;
-    const label = `${opts.tooTall ? "⚠ " : ""}${f(hMm)}`;
+    const label = `${opts.tooTall ? "⚠ " : ""}${Math.floor(hMm)}`; // K-21: 63 / 95, not 63.5 / 95.5
     s += `<rect x="${f(cx)}" y="${f(cy)}" width="${f(cw)}" height="${f(ch)}" rx="${f(ch / 2)}" fill="${opts.tooTall ? RED : "#fff"}" fill-opacity="${opts.tooTall ? 1 : 0.85}" stroke="${opts.tooTall ? RED : t.bd}" stroke-width="${f(px(1))}"/>`;
     s += `<text x="${f(cx + cw / 2)}" y="${f(cy + ch / 2)}" font-size="${f(px(10))}" font-weight="600" fill="${opts.tooTall ? "#fff" : "#18202E"}" text-anchor="middle" dominant-baseline="central">${esc(label)}</text>`;
   }
@@ -258,9 +260,12 @@ export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect:
   const d = chamferPath(o.x, o.y, o.w, o.h), color = valid ? GREEN : RED;
   let s = `<g class="bin-ghost ${valid ? "valid" : "blocked"}">`;
   s += `<path d="${d}" fill="${valid ? GREEN_FILL : RED_FILL}" fill-opacity="0.75" stroke="${color}" stroke-width="${f(px(2))}" stroke-dasharray="${f(px(6))} ${f(px(4))}"/>`;
-  if (valid) for (const r of landingRings(spec, rot)) s += ringEl(rect.x + r.x, rect.y + r.y, GREEN);
-  else {
-    const id = `ghost-${Math.round(rect.x * 10)}-${Math.round(rect.y * 10)}`;
+  const id = `ghost-${Math.round(rect.x * 10)}-${Math.round(rect.y * 10)}`;
+  if (valid) { // K-22: thin, faint rings, clipped to the ghost so they stay off the walls and the neighbors
+    s += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})" opacity="0.4">`;
+    for (const r of landingRings(spec, rot)) s += ringEl(rect.x + r.x, rect.y + r.y, GREEN, px(1.5));
+    s += `</g>`;
+  } else {
     s += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${hatch(o.x, o.y, o.w, o.h, RED, 0.45, px(1.5))}</g>`;
   }
   return s + `</g>`;

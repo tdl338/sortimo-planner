@@ -36,7 +36,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   await page.mouse.up();
   p = await project(page);
   expect(p.cases[0]!.placements[1]).toMatchObject({ x: 2, y: 0 });
-  await expect(page.locator("#sel-place")).toHaveText("D\u2013F, 3\u20134"); // I-04: the plan's own labels (rows from the hinge)
+  await expect(page.locator("#sel-place")).toHaveText("rows D\u2013F, columns 3\u20134"); // I-04: the plan's own labels (rows from the hinge)
   await expect(page.locator("#grid g.bin.bad")).toHaveCount(0);
 
   // Arrow keys move one node pitch (a whole cell, PL-01); R rotates.
@@ -71,7 +71,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
 test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)", async ({ page }) => {
   await page.click('[data-add-case="320"]');
   await expect(page.locator("#board-title")).toContainText("8 × 6 cells");
-  await expect(page.locator("#board-title")).toContainText("handle at the bottom");
+  await expect(page.locator("#cap-handle")).toHaveText(/handle side/i); // K-21: captions, not title words
   await expect(page.locator("#board-title")).toContainText("H63");
   await expect(page.locator("#fill")).toHaveText(/ of 48 cells filled$/);
   await expect(page.locator("#legend")).toContainText("label bar");
@@ -171,7 +171,7 @@ test("120 is drawn upright with its half strip on the left, coordinates 1/2,1,2,
   await page.click('[data-add-case="120"]');
   await expect(page.locator("#grid")).toHaveAttribute("viewBox", "0 0 205 357");
   await expect(page.locator("#grid .cd-half")).toHaveCount(1);
-  await expect(page.locator("#grid .cd-coords text")).toHaveText(["1/2", "1", "2", "3", "A", "B", "C", "D", "E"]);
+  await expect(page.locator("#grid .cd-coords text")).toHaveText(["½", "1", "2", "3", "A", "B", "C", "D", "E"]);
   await page.click('[data-add-case="320"]');
   await expect(page.locator(".lidmap .cd-spot")).toHaveCount(2);
   await expect(page.locator(".lidmap")).toContainText("Left spot");

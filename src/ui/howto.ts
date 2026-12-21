@@ -18,7 +18,7 @@ export function mountHowto(el: HTMLElement) {
     <p>Every case is a grid of ${CELL_MM} mm cells. The 320 and 330 are ${c320.cellsX} cells across and ${c320.cellsY} deep.
     The 320 takes bins up to ${c320.maxBinHeightMm} mm tall, the 330 up to ${CASES["330"].maxBinHeightMm} mm.
     A bin covers whole or half cells, in steps of 0.5, up to 8 x 6 cells (one side at most 6).
-    Drag bins in the Planner and they snap to the floor nodes, one whole cell at a time (arrow keys do the same). Press R to rotate.
+    Drag bins in the Planner and they snap to the floor nodes, one whole cell at a time (arrow keys do the same). Press R to rotate and Delete to remove the selected bin.
     A drop on a spot that is taken or off the floor nodes is refused. The Checks list names overlaps, bins that stick out and bins off the nodes.</p>
 
     <h3 id="howto-120">The 120 half column</h3>

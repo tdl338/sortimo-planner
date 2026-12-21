@@ -4,6 +4,7 @@
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
+import { icon } from "./icons.ts";
 import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
@@ -117,7 +118,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="result" id="result" hidden>
           <strong id="result-title"></strong>
           <div class="viewer" id="viewer" hidden></div>
-          <a class="button primary" id="download" hidden>Download STL</a>
+          <a class="button primary" id="download" hidden>${icon("down")}Download STL</a>
         </div>
         <details class="log-details" id="details" hidden>
           <summary>Details (OpenSCAD log)</summary>
@@ -190,7 +191,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
         ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
       <div class="lib-actions">
-        <button class="primary" id="save-open" aria-haspopup="dialog">Save…</button>
+        <button class="primary" id="save-open" aria-haspopup="dialog">${icon("save")}Save…</button>
         <span class="muted" id="lib-state"></span>
       </div>
     </div>

@@ -83,8 +83,10 @@ export function mountPlanner(host: HTMLElement) {
       </aside>
       <div class="board">
         <div id="board-title" class="muted"></div>
+        <div class="side-cap" id="cap-hinge">Hinge side</div>
         <svg id="grid" xmlns="${SVGNS}" tabindex="0" aria-label="Case grid"></svg>
-        <p class="muted hint">Drag bins to move: they snap to the floor nodes. Keys on a selected bin: arrows move, R rotates, Delete removes.</p>
+        <div class="side-cap" id="cap-handle" hidden>Handle side</div>
+        <!-- K-04: the drag and keys hint lives in How it works -->
       </div>
       <aside class="library">
         <section id="lib-drawer" class="lib-drawer" aria-label="Library"${libClosed ? " hidden" : ""}>
@@ -103,6 +105,8 @@ export function mountPlanner(host: HTMLElement) {
 
   // Guided Layout hides the cases rail (one case at a time): its sizes go to the top of the right rail.
   if (host.closest(".step-layout")) el.querySelector(".library")!.prepend(el.querySelector(".new-bin")!);
+  /** K-18: "D–F, 3–4" reads "rows D–F, columns 3–4" in the Selected panel. */
+const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `rows ${r}, columns ${c}` : pp; };
   const $ = <T extends Element>(id: string) => el.querySelector<T>("#" + id)!;
   const svg = $<SVGSVGElement>("grid");
   wireLibSearch($<HTMLInputElement>("lib-search"), $("lib-list"));
@@ -163,13 +167,14 @@ export function mountPlanner(host: HTMLElement) {
       const others = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q !== pl && q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
       const chips = (n: number) => { const u = others(n); return (n === pl.version ? '<span class="chip use this">this bin</span>' : "") + [...new Set(u)].map((c) => { const k = u.filter((x) => x === c).length; return `<span class="chip use">${k > 1 ? `${k}× ` : ""}in ${esc(c)}</span>`; }).join(""); };
       const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><span class="hv"><b>v${v.n}</b> ${v.note ? esc(v.note) : '<span class="muted">No note</span>'}<br><span class="muted">${esc(when(v.createdAt))} · ${heightMm(v.spec.height)} mm${where(v.n) === "not placed" ? " · not placed" : ""}</span></span><span class="uses">${chips(v.n)}</span></li>`).join("") : "";
-      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at <span id="sel-place">${planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) })}</span> · ${pl.rot}°${inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}` : ""}</p>
+      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(b?.name ?? pl.binId)}</b> <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
+        ${s ? `<p class="sel-meta" id="sel-meta">${footprint(s, pl.rot).w} × ${footprint(s, pl.rot).h} · ${typeof s.height === "number" ? `${s.height} mm` : s.height} · <span id="sel-place">${selPlace(planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) }))}</span>${pl.rot ? ` · turned ${pl.rot}°` : ""}</p>` : ""}
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
-        <div class="row">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
-        <button class="ghost" id="edit">Open v${pl.version} in Workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>
         ${b ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(b.name)}" aria-label="Bin name"></label>
           <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(b) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(b) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}</span></div>` : ""}
-        ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>History · ${b.versions.length} versions</summary><ul class="hist">${hist}</ul></details>` : ""}`;
+        ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>Versions · ${b.versions.length}</summary><ul class="hist">${hist}</ul></details>` : ""}
+        <div class="row sel-actions">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
+        <button class="ghost" id="edit" aria-label="Open v${pl.version} in Workshop" title="Open v${pl.version} in Workshop">Edit v${pl.version}</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
       $("sel-close").addEventListener("click", () => { selected = null; render(); });
       $("rot").addEventListener("click", () => rotate());
       // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
@@ -222,8 +227,9 @@ export function mountPlanner(host: HTMLElement) {
     const hClass = heightClass(c.kind);
     const filled = inst.placements.reduce((a, pl) => { const r = rectOf(p.library, pl); return a + (r ? r.w * r.h : 0); }, 0);
     const total = c.cellsX * c.cellsY, n = inst.placements.length;
+    $<HTMLElement>("cap-handle").hidden = !c.handleEdge;
     $("board-title").innerHTML = `<b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} cells · ${hClass} · <span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>` +
-      ` · hinge at top${c.handleEdge ? ", handle at the bottom" : ""}${esc(outdatedNote(p, inst))}` +
+      `${esc(outdatedNote(p, inst))}` +
       `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones · ${n} bin${n === 1 ? "" : "s"}</div>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
@@ -263,7 +269,7 @@ export function mountPlanner(host: HTMLElement) {
       // PL-02: a half bin in the 120 turned so its half strip lies in the half column gets a "rotated" tag.
       if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9) {
         const tw = 52 / ppm;
-        g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#2B59C3"/>` +
+        g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
           `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
         ty -= th + 3 / ppm; onChipRow = false;
       }
@@ -398,8 +404,21 @@ export function mountPlanner(host: HTMLElement) {
     dropSrc = size ? { size: size.dataset.size!.split("x").map(Number) as [number, number] } : { bin: card!.dataset.bin! };
     ev.dataTransfer?.setData("text/plain", size ? `size:${size.dataset.size}` : `bin:${card!.dataset.bin}`);
     if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "copy";
+    // K-22: the picked card fades; the pointer carries the bin in its tint, name and size.
+    const src = (size ?? card)!;
+    src.classList.add("dragging");
+    const sp = dropSpec(), b = dropSrc.bin ? store.project.library.find((x) => x.id === dropSrc!.bin) : undefined;
+    if (sp && ev.dataTransfer?.setDragImage) {
+      const t = TINTS[b ? binTint(b) : "gray"], img = document.createElement("div");
+      img.className = "drag-img";
+      img.style.cssText = `background:${t.bg};border-color:${t.bd}`;
+      img.innerHTML = `<b>${esc(b?.name ?? "New bin")}</b><span>${sp.footprintX} × ${sp.footprintY}</span>`;
+      document.body.append(img);
+      ev.dataTransfer.setDragImage(img, 24, 18);
+      setTimeout(() => img.remove(), 0);
+    }
   });
-  host.addEventListener("dragend", () => { dropSrc = null; clearDrop(); });
+  host.addEventListener("dragend", (ev) => { (ev.target as HTMLElement).closest?.(".dragging")?.classList.remove("dragging"); dropSrc = null; clearDrop(); });
   const dropSpec = () => {
     if (!dropSrc) return null;
     if (dropSrc.size) return { footprintX: dropSrc.size[0], footprintY: dropSrc.size[1] };
@@ -446,7 +465,7 @@ export function mountPlanner(host: HTMLElement) {
     const c = CASES[inst.kind], S = CELL_MM, rect = { x: sp.x * S, y: (c.cellsY - sp.y - f.h) * S, w: f.w * S, h: f.h * S };
     const o = outlineOf(rect), ppm = drawnPpm;
     const label = sp.valid ? "Fits · drop here" : "No room here";
-    const tag = `<text x="${o.x + o.w / 2}" y="${o.y + o.h / 2}" font-size="${12 / ppm}" font-weight="600" fill="${sp.valid ? "#15803D" : "#B91C1C"}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+    const tag = `<text x="${o.x + o.w / 2}" y="${o.y + 14 / ppm}" font-size="${12 / ppm}" font-weight="700" fill="${sp.valid ? "#15803D" : "#B91C1C"}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
     svg.querySelector("#drop-ghost")?.remove();
     svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm)}${tag}</g>`);
   });

@@ -313,11 +313,11 @@ test("3D bins: dividers and the label shelf on the real, rotated edge; tints mat
   expect(d["bin-4"]!.shelfDepth).toBeCloseTo(14, 1);
 
   // Tints are the plan's colors for the same library bin.
-  expect(d["bin-0"]!.tint).toBe("green"); expect(d["bin-0"]!.color).toBe("#DBEFE2");
-  expect(d["bin-3"]!.tint).toBe("orange"); expect(d["bin-3"]!.color).toBe("#FBE6D0");
-  expect(d["bin-5"]!.tint).toBe("purple"); expect(d["bin-5"]!.color).toBe("#EBE0F4");
+  expect(d["bin-0"]!.tint).toBe("green"); expect(d["bin-0"]!.color).toBe("#D8F0E0");
+  expect(d["bin-3"]!.tint).toBe("orange"); expect(d["bin-3"]!.color).toBe("#FFE4C7");
+  expect(d["bin-5"]!.tint).toBe("purple"); expect(d["bin-5"]!.color).toBe("#EEDDF6");
   await goHash(page, "./#planner");
-  for (const c of ["#DBEFE2", "#FBE6D0", "#EBE0F4"]) await expect(page.locator(`#grid .bin-draw path[fill="${c}"]`).first()).toBeAttached();
+  for (const c of ["#D8F0E0", "#FFE4C7", "#EEDDF6"]) await expect(page.locator(`#grid .bin-draw path[fill="${c}"]`).first()).toBeAttached();
   await goHash(page, "./#preview");
   await expect(page.locator("#p3-view canvas")).toBeVisible();
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-bins.png" });
@@ -331,7 +331,7 @@ test("3D plan panel: the selected case's plan, the project print list, the expor
   await expect(panel.locator("#p3-plan-sub")).toContainText("6 bins");
   // The plan is the Planner's drawing: the case layers plus one bin-draw group per placed bin, in the tint colors.
   await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(6);
-  for (const c of ["#DBEFE2", "#FBE6D0", "#EBE0F4"]) await expect(panel.locator(`.p3-plan-svg .bin-draw path[fill="${c}"]`).first()).toBeAttached();
+  for (const c of ["#D8F0E0", "#FFE4C7", "#EEDDF6"]) await expect(panel.locator(`.p3-plan-svg .bin-draw path[fill="${c}"]`).first()).toBeAttached();
   await expect(panel.locator(".p3-plan-svg .cd-shell")).toHaveCount(1);
   // I-19: the lane A drawing with its lines at this small scale (dividers, label bands); the stack cards replace the select.
   await expect(page.locator("#p3-case")).toHaveCount(0);

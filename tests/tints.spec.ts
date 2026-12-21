@@ -28,8 +28,8 @@ test("rename and tint a bin in the Selected panel; tint shows on plan, card and 
   await page.click('#sel [data-tint="purple"]');
   await expect.poll(async () => (await lib(page))[0]!.tint).toBe("purple");
   // Plan body and thumbnail use the purple fill.
-  await expect(page.locator('#grid g.bin path[fill="#EBE0F4"]').first()).toBeAttached();
-  await expect(page.locator('#lib-list svg.thumb path[fill="#EBE0F4"]').first()).toBeAttached();
+  await expect(page.locator('#grid g.bin path[fill="#EEDDF6"]').first()).toBeAttached();
+  await expect(page.locator('#lib-list svg.thumb path[fill="#EEDDF6"]').first()).toBeAttached();
   await page.click('button[data-tab="export"]');
-  await expect(page.locator("tr[data-row] .swatch").first()).toHaveAttribute("style", /#EBE0F4/i);
+  await expect(page.locator("tr[data-row] .swatch").first()).toHaveAttribute("style", /#EEDDF6/i);
 });

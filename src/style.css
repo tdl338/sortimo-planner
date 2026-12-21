@@ -484,7 +484,7 @@ li.lib-card[hidden] { display:none; }
   .planner > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; margin:0; }
   .planner-cols { flex:1; min-height:0; align-items:stretch; }
   .planner-cols > .cases, .planner-cols > .library { min-height:0; overflow-y:auto; padding-right:2px; }
-  .planner-cols > .board { min-height:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; align-content:start; }
+  .planner-cols > .board { min-height:0; display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; align-content:start; }
   .board #board-title { font-size:13px; }
   .board #grid { width:auto; height:auto; max-width:100%; max-height:100%; min-height:0; margin:0 auto; align-self:start; justify-self:center; }
   .board .hint { margin:6px 0 0; font-size:12px; }
@@ -700,3 +700,32 @@ form.bin label.check > input[type=checkbox]:focus-visible { outline:2px solid va
 #place-head { font-size:14px; font-weight:700; }
 #place-sub { font-size:12px; }
 #place-text .pt-sep { display:none; }
+/* K-21: hinge and handle captions above and below the case drawing. */
+.board .side-cap { font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); text-align:center; line-height:14px; margin:2px 0 8px; }
+.board #cap-handle { margin:8px 0 0; }
+.board .side-cap[hidden] { display:none; }
+@media (max-height:800px) { #guided .board .side-cap { display:none; } } /* short windows: the guided case keeps its room (I-10 tag) */
+/* K-18: Selected bin: name over a muted size line, a warning box, version rows, then the buttons on one row. */
+#sel .sel-name { margin:10px 0 2px; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+#sel .sel-name b { font-size:18px; font-weight:700; }
+#sel .sel-meta { margin:0 0 12px; font-size:13px; color:var(--muted); }
+#sel #ver-tall { background:#FFF1E8; border:1px solid #F2B58C; border-radius:10px; padding:10px 12px; font-size:13px; color:#5A2405; margin:0 0 12px; }
+#sel #ver-hist { margin:12px 0; }
+#sel #ver-hist summary { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); cursor:pointer; }
+#sel #ver-hist .hist { list-style:none; padding:0; margin:6px 0 0; }
+#sel #ver-hist .hist li { padding:10px 0; justify-content:space-between; }
+#sel .sel-actions { display:flex; flex-wrap:nowrap; gap:6px; margin-top:12px; }
+#sel .sel-actions button { flex:1 1 auto; height:32px; padding:0 8px; font-size:13px; white-space:nowrap; }
+/* K-22: drag from a card or size: the card fades, the pointer carries the bin. */
+.planner .dragging { opacity:.55; border:1px dashed var(--accent) !important; }
+.drag-img { position:fixed; left:-1000px; top:-1000px; display:flex; flex-direction:column; gap:2px; padding:10px 14px; border:1px solid; border-radius:8px; font-size:13px; color:#18202E; opacity:.85; transform:rotate(-2deg); box-shadow:0 10px 24px rgba(0,0,0,.18); }
+.drag-img span { font-size:12px; color:var(--muted); }
+/* K-17: line icons before the text; plain project name that becomes a field on focus; a soft export pill. */
+svg.ico { flex:none; vertical-align:-3px; }
+#tabs button, #lib-btn, #project-share, #save-open, #download { display:inline-flex; align-items:center; gap:7px; }
+.projectbar #project-name { width:auto; min-width:6ch; max-width:220px; field-sizing:content; padding:4px 6px; border:1px solid transparent; border-radius:6px; background:transparent; font:inherit; font-size:13px; color:var(--muted); cursor:text; }
+.projectbar #project-name:hover { border-color:var(--line); }
+.projectbar #project-name:focus { border-color:var(--accent); background:#fff; color:var(--ink); outline:none; }
+#project-menu { border:0 !important; background:none !important; padding:4px 4px !important; color:var(--muted); }
+.export-pill { gap:8px; border:0; background:var(--accent-l, #E8EEFB); color:var(--accent); font-size:12px; font-weight:600; padding:0 14px; }
+.export-pill progress { position:static; width:60px; height:5px; flex:none; }

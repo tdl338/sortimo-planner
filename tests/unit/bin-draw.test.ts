@@ -71,7 +71,7 @@ test("binSvg: chamfered path, shadow, label band on the rotated edge, height chi
   assert.ok(svg.includes(chamferPath(o.x, o.y, o.w, o.h)));
   assert.ok(svg.includes(chamferPath(o.x + 1, o.y + 2, o.w, o.h)));          // shadow (+1, +2)
   assert.ok(svg.includes("SCREWS"));                                          // label text at >= 1.6
-  assert.ok(svg.includes(">63.5<"));
+  assert.ok(svg.includes(">63<"));                                           // K-21: 63, not 63.5
   const tallSvg = binSvg(spec({ height: "H95" }), rect, 0, { name: "Screws", pxPerMm: 2 });
   assert.ok(tallSvg.includes(chamferPath(o.x + 1.6, o.y + 3.2, o.w, o.h)));  // H >= 90 shadow
   // label_edge back, turned 90 -> left: the text turns -90 degrees
@@ -81,7 +81,7 @@ test("binSvg: chamfered path, shadow, label band on the rotated edge, height chi
 
 test("binSvg: too tall chip is red with a warning sign; no brand colors, text escaped", () => {
   const svg = binSvg(spec({ height: "H95" }), { x: 0, y: 0, w: 52, h: 52 }, 0, { name: "A<b>&", pxPerMm: 2, tooTall: true });
-  assert.ok(svg.includes("#B42318") && svg.includes("⚠ 95.5"));
+  assert.ok(svg.includes("#B42318") && svg.includes("⚠ 95"));
   assert.ok(!svg.includes("<b>"));
 });
 
@@ -89,8 +89,9 @@ test("binSvg: level of detail", () => {
   const rect = { x: 0, y: 0, w: 104, h: 52 };
   const plain = binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 0.5 });
   assert.ok(!plain.includes("<text") && !plain.includes("clipPath"));
-  const mid = binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 1.2 });
-  assert.ok(mid.includes("<text") && mid.includes(">63.5<") && !mid.includes("NUTS")); // chip and name, no label text
+  const mid = binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 1.0 });
+  assert.ok(mid.includes("<text") && mid.includes(">63<") && mid.includes(">Nuts<") && !mid.includes("NUTS")); // band under 12 px: name in the middle
+  assert.ok(binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 1.2 }).includes("NUTS")); // K-21: a 12 px band carries the name
   assert.ok(binSvg(spec({}), rect, 0, { name: "Nuts", pxPerMm: 2 }).includes("NUTS"));
 });
 

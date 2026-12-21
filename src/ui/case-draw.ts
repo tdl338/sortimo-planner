@@ -170,7 +170,7 @@ export function caseLayersSvg(kind: CaseKind, pxPerMm: number): string {
     cols.forEach((name, i) => {
       const x0 = halfLeft ? (i === 0 ? 0 : CELL_MM / 2 + (i - 1) * CELL_MM) : i * CELL_MM;
       const w = halfLeft && i === 0 ? CELL_MM / 2 : CELL_MM;
-      t += `<text x="${f(gx + x0 + w / 2)}" y="${f(gy - 9)}">${name}</text>`;
+      t += `<text x="${f(gx + x0 + w / 2)}" y="${f(gy - 9)}">${name === "1/2" ? "½" : name}</text>`;
     });
     rowNames(kind).forEach((name, j) => { t += `<text x="${f(gx - 9)}" y="${f(gy + j * CELL_MM + CELL_MM / 2)}" dominant-baseline="central">${name}</text>`; });
     s += `<g class="cd-coords" font-family="system-ui, sans-serif" font-size="${px(COORD_PX)}" fill="${COL.text}" text-anchor="middle">${t}</g>`;

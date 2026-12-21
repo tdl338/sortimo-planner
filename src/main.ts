@@ -18,6 +18,7 @@ import { mountExportPill } from "./ui/export-pill.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
+import { addIcon, type IconName } from "./ui/icons.ts";
 
 const client = new RenderClient();
 
@@ -36,6 +37,9 @@ const TABS: { id: string; label: string; tab?: false; mount: (el: HTMLElement) =
 ];
 
 const tabs = document.getElementById("tabs")!;
+const TAB_ICON: Record<string, IconName> = { planner: "grid", workshop: "cube", preview: "cube", export: "down" };
+addIcon(document.getElementById("lib-btn"), "save");
+addIcon(document.getElementById("project-share"), "link");
 const view = document.getElementById("view")!;
 
 /** The 3D tab was opened from Guided (not by a free-canvas tab): its Export project button then goes to the guided Export step. */
@@ -55,6 +59,7 @@ for (const t of TABS) {
   if (t.tab === false) continue;
   const b = document.createElement("button");
   b.textContent = t.label;
+  addIcon(b, TAB_ICON[t.id] ?? "cube");
   b.dataset.tab = t.id;
   b.setAttribute("role", "tab");
   b.onclick = () => show(t.id);
