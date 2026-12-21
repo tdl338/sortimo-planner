@@ -1,6 +1,7 @@
 :root { --bg:#F4F5F7; --panel:#fff; --ink:#18202E; --muted:#5B6577; --line:#E2E6EC; --accent:#2B59C3; --accent-l:#E9EFFC; --ok:#2E7D4F; --ok-l:#E3F3E9; --warn:#B4470B; --warn-l:#FFF1E8; --warn-line:#F2B58C; --bad:#B42318; --bad-l:#FDE7E4; --neutral-l:#EEF0F3;
   font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
 * { box-sizing: border-box; }
+button, a, label, input, select, summary { touch-action:manipulation; } /* no double-tap zoom: two quick taps on nearby buttons are two clicks (T110) */
 /* K-02: one base style for buttons, fields and bars. The tabs, mode switch, segments, stepper, export pill, tint dots,
    × buttons and the case and stack cards keep their own. */
 button:not(.primary):not(.x):not(.case-item):not(#tabs button):not(#mode-switch button):not(.export-pill):not(.tint):not(.seg button):not(.p3-card):not(.p3-spot):not(.p3-addcase):not(.stepper button) {
@@ -850,6 +851,7 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 #guided .guided-foot .muted { text-align:left; }
 #guided .guided-foot button.primary { height:40px; }
 @media (max-height:800px) { #guided .stepper { height:48px; } #guided .stepline { padding:10px 16px 0; } #guided .guided-body { padding:6px 16px 10px; } #guided .guided-foot { height:56px; } #guided .guided-body > section > h2:first-child { font-size:20px; } #guided .guided-body > section > h2:first-child + p { margin-bottom:8px; } } /* short windows: the case keeps its scale (I-10 tag) */
+@media (max-width:600px) { #guided .stepper { padding:0 8px; } #guided .stepper li + li::before { width:12px; margin:0 4px; } #guided .stepper button { gap:5px; font-size:12px; } } /* phone: the four steps fit 390px (T110) */
 
 /* K-20: picker fits the pane height in a white r12 card; help, list and legend to its right (450px). */
 .label-picker { display:grid; grid-template-columns:minmax(0,3fr) minmax(240px,2fr); --lp-side-max:450px; gap:20px; height:100%; min-height:0; align-items:start; }

@@ -347,7 +347,9 @@ test("Cancel all stops the run; Retry renders a cancelled bin again", async ({ p
   await expect.poll(() => jobCount(page)).toBe(2);
   await expect(row(page, "Wide v1")).toHaveAttribute("data-status", "rendering");
   await expect(row(page, "Big v1")).toHaveAttribute("data-status", "cancelled"); // only that one
-  // A second Retry while the first renders joins the same run.
+  // A second Retry while the first renders joins the same run. The two Retry buttons sit one above the
+  // other, so on a phone two quick taps there read as a double-tap; wait it out as a person would.
+  if (test.info().project.use.isMobile) await page.waitForTimeout(500);
   await row(page, "Big v1").locator("[data-retry]").click();
   await expect(row(page, "Big v1")).toHaveAttribute("data-status", "queued");
   await finishJob(page, 1);

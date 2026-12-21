@@ -28,3 +28,11 @@
 /* K-13: 28 × 28 icon buttons at the end of a queue row (download, cancel, retry). */
 .ico-btn { width: 28px; height: 28px; min-height: 28px; padding: 0; display: inline-grid; place-items: center; border-radius: 6px; }
 .ico-btn .ico { width: 16px; height: 16px; }
+
+/* Phone: the queue row fits 390px; the size and the bar give way to the name and the status chip (T110). */
+@media (max-width: 600px) {
+  .step-export .queue-col { padding:12px; }
+  .step-export .qrows li { gap:8px; padding:0 8px; }
+  .step-export .qrows li .nm { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .step-export .qrows .sz, .step-export .qrows .row-progress { display:none; }
+}

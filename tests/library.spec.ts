@@ -91,7 +91,8 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await expect(page.locator("#ver-hist li.cur .chip.use.this")).toHaveText("this bin");
   await expect(page.locator("#ver-hist li").first().locator(".chip.use")).toHaveText(/^in /);
   await expect(page.locator("#ver-hist li").nth(1).locator(".chip.use")).toHaveCount(0);
-  await page.locator("#grid g.bin").first().screenshot({ path: "test-results/library-outdated-tag.png" });
+  // On a phone the grid redraws once as the bin panel opens; take the picture once it settles.
+  await expect(async () => { await page.locator("#grid g.bin").first().screenshot({ path: "test-results/library-outdated-tag.png", timeout: 2000 }); }).toPass({ timeout: 10000 });
   await page.click("#upd");
   await expect(page.locator("#grid g.outdated")).toHaveCount(0);
   await expect.poll(async () => (await project(page)).cases[0]!.placements[0]!.version).toBe(3);

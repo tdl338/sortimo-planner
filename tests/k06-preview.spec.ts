@@ -19,7 +19,9 @@ test("workshop 3D preview: bin tint, gradient background, orthographic framing (
   await expect(host).not.toHaveAttribute("data-draws", before!);
   // The canvas is transparent: its corner shows the gradient's edge (#E9ECF1-ish), not the old #F4F5F3 clear color.
   const shot = await host.screenshot();
-  const px = await page.evaluate(async (b64) => {
+  const cssW = (await host.boundingBox())!.width;
+  // Sample 16 CSS px in from the corner: closer in, the rounded corner shows the page behind it at 2x/3x density.
+  const px = await page.evaluate(async ([b64, cssW]) => {
     const img = new Image();
     img.src = "data:image/png;base64," + b64;
     await img.decode();
@@ -27,8 +29,9 @@ test("workshop 3D preview: bin tint, gradient background, orthographic framing (
     c.width = img.width; c.height = img.height;
     const g = c.getContext("2d")!;
     g.drawImage(img, 0, 0);
-    return Array.from(g.getImageData(img.width - 3, img.height - 3, 1, 1).data);
-  }, shot.toString("base64"));
+    const d = Math.round(16 * img.width / (cssW as number));
+    return Array.from(g.getImageData(img.width - d, img.height - d, 1, 1).data);
+  }, [shot.toString("base64"), cssW] as const);
   expect(px[0]).toBeLessThan(242);
   expect(px[2]).toBeGreaterThan(px[0]); // cool, not the old warm gray
 });
