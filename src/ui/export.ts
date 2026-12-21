@@ -1,3 +1,4 @@
+import { icon } from "./icons.ts";
 // Export tab (E-01, E-02): renders the chosen bins through the shared
 // RenderClient queue with per-bin status, elapsed time and cancel, then
 // packs them as STL files in a zip or as one 3MF per case. The run lives at module
@@ -282,7 +283,7 @@ function rowHtml(r: Row): string {
           <td>${r.item.placed || "not placed"}</td>
           <td>${rowChip(r)}</td>
           <td class="pg">${rowProgress(r)}</td>
-          <td class="acts">${r.status === "queued" || r.status === "rendering" ? `<button class="ghost" data-cancel="${esc(r.item.key)}">Cancel</button>` : ""}${r.status === "failed" ? `<button class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}${rowDownload(r)}</td>
+          <td class="acts">${r.status === "queued" || r.status === "rendering" ? `<button type="button" class="ghost ico-btn" data-cancel="${esc(r.item.key)}" aria-label="Cancel ${esc(r.item.file)}" title="Cancel">${icon("x")}</button>` : ""}${r.status === "failed" ? `<button type="button" class="ghost ico-btn" data-retry="${esc(r.item.key)}" aria-label="Retry ${esc(r.item.file)}" title="Retry">${icon("retry")}</button>` : ""}${rowDownload(r)}</td>
         </tr>`;
 }
 
@@ -300,7 +301,7 @@ const sharedHtml = (r: Row, caseId: string) => `
 /** I-16: the status chip of a row, the same on the Export tab and in the guided step. An unpicked row says so. */
 const rowChip = (r: Row) => `<span class="st rchip ${r.status}${r.item.blocked ? " block" : ""}">${esc(r.picked || r.item.blocked ? statusText(r) : "Not exported")}</span>`;
 /** I-16: the download button of a finished row (its STL), nothing before that. */
-const rowDownload = (r: Row) => r.status === "done" && r.stl ? `<button type="button" class="ghost" data-dl="${esc(r.item.key)}" aria-label="Download ${esc(r.item.file)}.stl">Download</button>` : "";
+const rowDownload = (r: Row) => r.status === "done" && r.stl ? `<button type="button" class="ghost ico-btn" data-dl="${esc(r.item.key)}" aria-label="Download ${esc(r.item.file)}.stl" title="Download">${icon("down")}</button>` : "";
 
 /** EX-04: one line per failed bin; the queue goes on without it. */
 function failedBanner(): string {

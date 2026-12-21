@@ -1,3 +1,4 @@
+import { icon } from "./icons.ts";
 // GU-06: guided step 4, Export. The export queue inside the step (rows by case, progress, Done or
 // Failed with Retry, Rendering, Waiting, Pause, Cancel all, By case / Small first) and a Files
 // panel (zip any time, 3MF when all are done, print bed with Edit, magnets, label cards). The run,
@@ -90,7 +91,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
             ${q.bar(r)}
             ${q.chip(r)}
             ${q.downloadButton(r)}
-            ${r.status === "failed" || r.status === "cancelled" ? `<button type="button" class="ghost" data-retry="${esc(r.item.key)}">Retry</button>` : ""}
+            ${r.status === "failed" || r.status === "cancelled" ? `<button type="button" class="ghost ico-btn" data-retry="${esc(r.item.key)}" aria-label="Retry ${esc(r.item.file)}" title="Retry">${icon("retry")}</button>` : ""}
             ${r.item.bedWarn ? `<span class="bed-warn warn">${esc(r.item.bedWarn)}</span>` : ""}
           </li>`).join("")}
         </ul>
