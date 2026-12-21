@@ -166,7 +166,7 @@ test.describe("desktop", () => {
           if (step === "/export") {
             await inView(page, "#gx-actions", "export actions");
             await inView(page, "#gx-zip", "STL per bin in the guided step");
-            await inView(page, "#gx-done", "Done: open the canvas");
+            await expect(page.locator("#guided-next")).toHaveText("Done: open the canvas");
           }
           await info.attach(`guided${name.replace("/", "-")}-${size.width}.png`, { body: await page.screenshot(), contentType: "image/png" });
         }
