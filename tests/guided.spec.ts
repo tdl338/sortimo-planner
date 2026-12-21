@@ -464,6 +464,38 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   expect(st).toEqual({ n: 2, zx: "1,1,1", h: "H95", vs: [2, 2, 2] });
 });
 
+test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins get a ✓ chip", async ({ page }) => {
+  await page.goto("#guided/cases");
+  await seedBins(page);
+  await page.goto("#guided/bins");
+  await reloadFresh(page);
+  const g = page.locator("#guided .step-bins");
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
+  await expect(g.getByRole("radiogroup", { name: "Height" }).getByRole("radio")).toHaveCount(3);
+  await expect(g.locator('input[name="hmm"]')).toHaveCount(0);
+  await g.locator(".seg label", { hasText: "Custom mm" }).click();
+  await expect(g.getByRole("radio", { name: "Custom mm" })).toBeChecked();
+  const mm = g.locator('input[name="hmm"]');
+  await expect(mm).toHaveValue("63.5");
+  // Out of range comes back to the nearest end, as in the Workshop.
+  await mm.fill("200");
+  await mm.dispatchEvent("change");
+  await expect(g.locator('input[name="hmm"]')).toHaveValue("150");
+  await g.locator('input[name="hmm"]').fill("80");
+  await g.locator('input[name="hmm"]').dispatchEvent("change");
+  await expect(g.locator(".bin-edit figure > figcaption").first()).toContainText("80 mm");
+  await g.locator("#gb-next").click();
+  await g.locator("#gb-go").click();
+  await expect(g.locator(".bin-chip.done").first()).toHaveText("✓ Big");
+  const h = await page.evaluate(() => { const b = (window as any).sortimo.store.project.library.find((x: any) => x.name === "Big"); return b.versions.at(-1).spec.height; });
+  expect(h).toBe(80);
+  // Back to a preset hides the mm field.
+  await g.locator(".bin-chip", { hasText: "Big" }).click();
+  await expect(g.getByRole("radio", { name: "Custom mm" })).toBeChecked();
+  await g.locator(".seg label", { hasText: "H95" }).click();
+  await expect(g.locator('input[name="hmm"]')).toHaveCount(0);
+});
+
 test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, only sizes with a valid spot", async ({ page }) => {
   await page.goto("#guided/cases");
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases = [{ id: "a", kind: "120", placements: [] }, { id: "b", kind: "320", placements: [] }]; }); s.store.flush(); });

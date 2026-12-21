@@ -27,6 +27,14 @@ function groups(p: Project) {
   return p.cases.map((c) => ({ c, ids: [...new Set(c.placements.map((q) => q.binId))].filter((id) => p.library.some((b) => b.id === id)) }));
 }
 
+/** Step 3's Height choice: H63/H95, or Custom mm (15 to 150, as the Workshop; it starts at the current height in mm). */
+function heightOf(sel: FormDataEntryValue | null, mm: FormDataEntryValue | null, cur: BinSpec["height"]): BinSpec["height"] {
+  if (sel === "H63" || sel === "H95") return sel;
+  if (sel !== "custom") return cur;
+  const v = mm === null ? (typeof cur === "number" ? cur : heightMm(cur)) : Number(mm);
+  return Number.isFinite(v) && mm !== "" ? Math.min(150, Math.max(15, v)) : typeof cur === "number" ? cur : heightMm(cur);
+}
+
 export function mountBinsStep(el: HTMLElement) {
   if (rendering) return;
   rendering = true;
@@ -82,7 +90,8 @@ function renderStep(el: HTMLElement) {
           ${edgePickerHtml("edge", spec.labelEdge, { disabled: !spec.label, rotated: rotatedNote(p, bin.id, spec) })}
           <label>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(bin.name)}"${spec.label ? "" : " disabled"}></label></fieldset>
         <fieldset><legend>Height</legend>
-          <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${spec.height === h ? " checked" : ""}><span>${h}</span></label>`).join("")}${typeof spec.height === "number" ? `<span class="muted"> custom ${spec.height} mm</span>` : ""}</div></fieldset>
+          <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${(typeof spec.height === "number" ? "custom" : spec.height) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
+          ${typeof spec.height === "number" ? `<label>Custom height (mm) <input name="hmm" type="number" min="15" max="150" step="0.5" value="${spec.height}"></label>` : ""}</fieldset>
       </form>
     </div>
     <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, card holders</span></p>
@@ -107,7 +116,7 @@ function renderStep(el: HTMLElement) {
       ...spec,
       zonesX: Array(n("zx")).fill("1").join(","), zonesY: Array(n("zy")).fill("1").join(","),
       label: f.has("label"), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
-      height: (f.get("h") as BinSpec["height"] | null) ?? spec.height,
+      height: heightOf(f.get("h"), f.get("hmm"), spec.height),
     };
     mountBinsStep(el);
   });
