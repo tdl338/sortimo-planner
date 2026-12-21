@@ -1,6 +1,7 @@
 // Planner: cases in the project, a top-down grid per case, bins placed on a
 // 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
+import { icon } from "./icons.ts";
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
@@ -51,7 +52,7 @@ function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y
     const spot = hasSpot(x, y);
     if (!fits) flags.push(`<small class="bed-flag">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`);
     return `<li${spot ? "" : ' class="nospot"'}><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
-      `<span class="sz">${x} × ${y}</span><span class="chip h">${h}</span></button></li>`;
+      `<span class="sz">${x} × ${y}</span>${fits ? `<span class="chip h">${h}</span>` : `<span class="chip h warn" title="${h}, bigger than your print bed">${icon("warn", 14)}</span>`}</button></li>`; // L-17: warn in place of H63
   }).join("");
   return chips + (flags.length ? `<li class="bed-flags">${flags.join("")}</li>` : "");
 }

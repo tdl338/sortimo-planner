@@ -15,6 +15,7 @@ import { mountLayoutStep } from "./ui/guided-layout.ts";
 import { GUIDED_HASH, isGuidedHash, mountGuided, mountModeSwitch, stepFromHash } from "./ui/guided.ts";
 import type { Step } from "./state.ts";
 import { mountExportPill } from "./ui/export-pill.ts";
+import { watchButtonIcons } from "./ui/button-icons.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
@@ -40,6 +41,7 @@ const tabs = document.getElementById("tabs")!;
 const TAB_ICON: Record<string, IconName> = { planner: "grid", workshop: "cube", preview: "cube", export: "down" };
 addIcon(document.getElementById("lib-btn"), "save");
 addIcon(document.getElementById("project-share"), "link");
+watchButtonIcons(); // L-17
 const view = document.getElementById("view")!;
 
 /** The 3D tab was opened from Guided (not by a free-canvas tab): its Export project button then goes to the guided Export step. */

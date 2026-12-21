@@ -231,7 +231,7 @@ test("3D stack panel: stacks, lid spots, select a card highlights the case, add 
   await expect(panel.getByRole("button", { name: /Right spot · add a 120/ })).toHaveCount(1); // the 330's is left
 
   // + Add case: pick a kind; it becomes a stack of its own and is selected.
-  await panel.getByRole("button", { name: "+ Add case" }).click();
+  await panel.getByRole("button", { name: "Add case" }) /* L-17: a plus icon, not a typed + */.click();
   await expect(panel.locator("[data-p3-add]")).toHaveText(["T-BOXX 320", "T-BOXX 330", "T-BOXX 120"]);
   await panel.locator('[data-p3-add="330"]').click();
   await expect(pv).toHaveAttribute("data-stacks", "4");

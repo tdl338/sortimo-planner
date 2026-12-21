@@ -936,3 +936,21 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 .ws-side .grp .size-line { margin:6px 0 0; }
 .ws-main > #issues:empty { margin:0; } /* L-07: no 14px strip above the preview when there are no issues */
 .ws-side form.bin.grouped fieldset.grp:first-child { border-top:0; padding-top:0; } /* the fits line moved under Footprint: no rule left at the top */
+
+/* L-08 By case / Small first: the normal .seg look (as the Workshop view switch): no border around single buttons,
+   a 1px line between them, the active one light blue with no outline. */
+:is(.step-export, .export) .seg > button { height:31px; margin:0; border:0; border-right:1px solid var(--line); border-radius:0; background:transparent; color:var(--muted); }
+:is(.step-export, .export) .seg > button:last-child { border-right:0; }
+:is(.step-export, .export) .seg > button[aria-pressed="true"] { border-color:var(--line); }
+
+/* L-17 icons: 16px, 7px from the text, left of it */
+:is(button, a.button):has(> svg.ico[data-ico]) { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+:is(#ws-new, #lib-new, .p3-spot, #quick-add button) { justify-content:flex-start; }
+.planner-cols > .cases .add-case { flex-wrap:nowrap; }
+.planner-cols > .cases [data-add-case]:has(> svg.ico) { flex:1 1 0; min-width:0; gap:3px; padding:0 5px; } /* L-17: Add: + 120 + 320 + 330 on one line */
+#ws-new:has(> svg.ico), #lib-new:has(> svg.ico) { display:flex; }
+:is(#gb-multi, #sv-warn > li):has(> svg.ico) { display:flex; align-items:flex-start; gap:7px; }
+:is(#gb-multi, #sv-warn > li) > svg.ico { margin-top:1px; color:var(--warn); }
+#sel-rotated > svg.ico { margin-right:4px; vertical-align:-2px; }
+.size.too-big .chip.h.warn { background:none; color:var(--warn); padding:0; }
+

@@ -538,11 +538,11 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
           // The unhook button sits beside the card, not in it (a button in a button is invalid HTML).
           h += small ? `<div class="p3-hooked">` + card(small, `T-BOXX ${caseLabel(p, small)} · ${side.toLowerCase()} spot`, " · hooked on", true) +
             `<button type="button" class="p3-unhook" data-p3-unhook="${owner.id}:${i}" aria-label="Unhook ${caseLabel(p, small)} from the ${side.toLowerCase()} spot">Unhook</button></div>`
-            : `<button type="button" class="p3-spot" data-p3-spot="${owner.id}:${i}">+ ${side} spot · add a 120</button>`;
+            : `<button type="button" class="p3-spot" data-p3-spot="${owner.id}:${i}">${side} spot · add a 120</button>`;
         });
       }
     });
-    h += `<button type="button" class="p3-addcase" id="p3-addcase" aria-expanded="${adding}">+ Add case</button>`;
+    h += `<button type="button" class="p3-addcase" id="p3-addcase" aria-expanded="${adding}">Add case</button>`;
     if (adding) h += `<div class="p3-kinds" role="group" aria-label="Case to add">${(["320", "330", "120"] as CaseKind[]).map((k) => `<button type="button" data-p3-add="${k}">${CASES[k].name}</button>`).join("")}</div>`;
     stackBox.innerHTML = h;
     const key = focus?.p3Card ? `[data-p3-card="${focus.p3Card}"]` : focus?.p3Spot ? `[data-p3-spot="${focus.p3Spot}"]` : focus?.p3Unhook ? `[data-p3-unhook="${focus.p3Unhook}"]` : focus?.p3Add ? `[data-p3-add="${focus.p3Add}"]` : (document.activeElement as HTMLElement | null)?.id === "p3-addcase" ? "#p3-addcase" : null;
