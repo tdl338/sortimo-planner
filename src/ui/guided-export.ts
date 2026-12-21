@@ -28,7 +28,10 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
           <div class="actions" id="gx-actions"></div>
           <div id="gx-queue"></div>
         </div>
-        <aside class="files panel" aria-label="Files">
+        <div class="side-col">
+          <div class="side-card" id="gx-time"></div>
+          <div class="side-card" id="gx-order-card"><h3>Order</h3><div id="gx-order"></div></div>
+        <aside class="files panel side-card" aria-label="Files">
           <h3>Files</h3>
           <div id="gx-files"></div>
           <p class="muted" id="gx-file-msg" role="status"></p>
@@ -36,6 +39,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
           <p class="muted" id="gx-magnets"></p>
           <p class="muted" id="gx-cards"></p>
         </aside>
+        </div>
       </div>
       <div class="actions"><button type="button" class="primary" id="gx-done">Done: open the canvas</button></div>
     </section>`;
@@ -63,10 +67,12 @@ export function mountExportStep(el: HTMLElement, client: RenderClient, go: (hash
       <button type="button" class="primary" id="gx-start" ${!idle || !todo.length || done === todo.length ? "disabled" : ""}>${startLabel}</button>
       ${pauseButtonHtml("gx", f)}
       <button type="button" class="ghost" id="gx-cancel" ${f.running ? "" : "disabled"}>Cancel all</button>
-      ${orderSegHtml(f)}
+` : "";
+    $("gx-time").innerHTML = rows.length ? `
+      <span id="gx-eta" class="time-big">${q.etaText()}</span>
       <progress id="gx-progress" max="${todo.length || 1}" value="${finished}"></progress>
-      <span id="gx-count" class="muted" role="status">${f.paused ? "Paused · " : ""}${done} of ${todo.length} done${failed && idle ? " · some did not finish" : ""}</span>
-      <span id="gx-eta" class="muted">${q.etaText()}</span>` : "";
+      <span id="gx-count" class="muted" role="status">${f.paused ? "Paused · " : ""}${done} of ${todo.length} done${failed && idle ? " · some did not finish" : ""}</span>` : "";
+    $("gx-order").innerHTML = rows.length ? orderSegHtml(f) : "";
     const p = store.project;
     $("gx-queue").innerHTML = rows.length ? p.cases.map((c) => {
       const items = rowsOfCase(p, c, q.rows());
