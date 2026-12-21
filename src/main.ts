@@ -103,6 +103,7 @@ mountExportPill(document.getElementById("export-pill") as HTMLButtonElement, tab
 let opening = ""; // the share code being opened: a second route() for it (load + hashchange) must not ask again
 async function route() {
   const hash = location.hash.slice(1);
+  document.body.classList.remove("is-onboarding"); // K-07: mountOnboarding sets it again
   if (hash.startsWith(SHARE_PREFIX)) {
     if (opening === hash) return;
     opening = hash;
