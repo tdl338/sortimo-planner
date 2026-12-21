@@ -25,7 +25,7 @@ export function createStlViewer(host: HTMLElement): StlViewer {
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
   camera.up.set(0, 0, 1); // OpenSCAD is Z-up
   const controls = new OrbitControls(camera, renderer.domElement);
-  const material = new THREE.MeshStandardMaterial({ color: 0x2f6f4f, roughness: 0.6, metalness: 0.05 });
+  const material = new THREE.MeshStandardMaterial({ color: 0x2b59c3, roughness: 0.6, metalness: 0.05 });
   let mesh: THREE.Mesh | null = null;
 
   const draw = () => renderer.render(scene, camera);

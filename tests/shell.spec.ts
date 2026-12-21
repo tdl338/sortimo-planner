@@ -69,3 +69,21 @@ test("tabs, Library · n, project switcher and footer links", async ({ page }) =
   await foot.getByRole("link", { name: "How it works" }).click();
   await expect(page.locator("#howto-page h2")).toHaveText("How it works");
 });
+
+test("T94: the library drawer has Library · n bins and closes; the Library button opens it again", async ({ page }) => {
+  await page.click('[data-add-case="320"]');
+  await page.click("#quick-add button");
+  const drawer = page.locator("#lib-drawer");
+  await expect(drawer.locator("#lib-title")).toHaveText("Library · 1 bin");
+  await expect(drawer.getByRole("button", { name: "New bin in Workshop" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Close library" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page.locator("#lib-btn")).toBeFocused();
+  // Closed stays closed across tabs, until the button opens it.
+  await page.click('#tabs button[data-tab="export"]');
+  await page.click('#tabs button[data-tab="planner"]');
+  await expect(page.locator("#lib-drawer")).toBeHidden();
+  await page.click("#lib-btn");
+  await expect(page.locator("#lib-drawer")).toBeVisible();
+  await expect(page.locator("#lib-search")).toBeFocused();
+});

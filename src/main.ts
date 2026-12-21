@@ -1,7 +1,7 @@
 import "./style.css";
 import { RenderClient } from "./render/client.ts";
 import { mountWorkshop } from "./ui/workshop.ts";
-import { mountPlanner } from "./ui/planner.ts";
+import { mountPlanner, openLibDrawer } from "./ui/planner.ts";
 import { store } from "./state.ts";
 import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
@@ -79,7 +79,8 @@ store.subscribe(libCount);
 libCount();
 document.getElementById("lib-btn")!.onclick = () => {
   if (store.ui.mode === "guided" || (current !== "planner" && current !== "workshop") || !view.querySelector(".library, .ws-lib")) show("planner");
-  const lib = view.querySelector<HTMLElement>(".library, .ws-lib");
+  openLibDrawer();
+  const lib = view.querySelector<HTMLElement>("#lib-drawer, .ws-lib, .library");
   if (!lib) return;
   lib.scrollIntoView({ block: "nearest" });
   (lib.querySelector<HTMLElement>("#lib-search, .lib-cards li button, button") ?? lib).focus();

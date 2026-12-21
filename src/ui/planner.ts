@@ -19,6 +19,9 @@ const SVGNS = "http://www.w3.org/2000/svg";
 let selectedCase: string | null = null;
 let selected: number | null = null; // placement index in the selected case
 let lidPick: number | null = null; // PL-09: the empty lid spot whose 120 picker is open
+let libClosed = false; // the library drawer stays closed across re-mounts until the Library button opens it
+/** The Library button: open the drawer again. */
+export function openLibDrawer() { libClosed = false; const d = document.getElementById("lib-drawer"); if (d) d.hidden = false; }
 
 /** The selected bin as placed (case id and placement index), or null. Guided step 2 builds its right panel from it. */
 export const selection = (): { caseId: string; index: number } | null => (selectedCase !== null && selected !== null ? { caseId: selectedCase, index: selected } : null);
@@ -72,10 +75,13 @@ export function mountPlanner(host: HTMLElement) {
         <p class="muted hint">Drag bins to move: they snap to the floor nodes. Keys on a selected bin: arrows move, R rotates, Delete removes.</p>
       </div>
       <aside class="library">
-        <h3>Bins</h3>
-        <input id="lib-search" type="search" placeholder="Search bins" aria-label="Search bins">
-        <ul id="lib-list" class="lib-cards"></ul>
-        <button class="ghost" id="lib-new">New bin in Workshop</button>
+        <section id="lib-drawer" class="lib-drawer" aria-label="Library"${libClosed ? " hidden" : ""}>
+          <div class="lib-head"><h3 id="lib-title">Library</h3><button type="button" class="x" id="lib-close" aria-label="Close library">×</button></div>
+          <input id="lib-search" type="search" placeholder="Search bins" aria-label="Search bins">
+          <ul id="lib-list" class="lib-cards"></ul>
+          <button class="ghost" id="lib-new">New bin in Workshop</button>
+          <p class="muted lib-foot">Each placed bin keeps its version. Saving a new version in the Workshop asks which copies move up.</p>
+        </section>
         <h3>Sizes</h3>
         <ul id="size-palette" class="size-palette" aria-label="Preset sizes: click to make and place a bin"></ul>
         <form id="quick-add" class="quick-add">
@@ -95,6 +101,7 @@ export function mountPlanner(host: HTMLElement) {
   const svg = $<SVGSVGElement>("grid");
   wireLibSearch($<HTMLInputElement>("lib-search"), $("lib-list"));
   $("lib-new").addEventListener("click", () => { newInWorkshop(); location.hash = "#workshop"; });
+  $("lib-close").addEventListener("click", () => { libClosed = true; $<HTMLElement>("lib-drawer").hidden = true; document.getElementById("lib-btn")?.focus(); });
 
   const current = (p: Project) => p.cases.find((c) => c.id === selectedCase);
 
@@ -127,6 +134,7 @@ export function mountPlanner(host: HTMLElement) {
     } else lid.innerHTML = "";
 
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
+    $("lib-title").textContent = `Library · ${p.library.length} bin${p.library.length === 1 ? "" : "s"}`;
     $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 });
     $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders
 

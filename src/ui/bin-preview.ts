@@ -70,7 +70,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, renderer.domElement);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x2f6f4f, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2b59c3, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
   const accent = new THREE.MeshStandardMaterial({ color: 0x5fa880, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
   const card = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.8, side: THREE.DoubleSide });
   let bin: THREE.Group | null = null;
