@@ -114,7 +114,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
       <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
-          <figcaption class="muted">drawn in the browser, no render</figcaption></figure>
+          <figcaption class="muted" id="bin-preview-cap">drawn in the browser, no render</figcaption></figure>
         <div class="result" id="result" hidden>
           <strong id="result-title"></strong>
           <div class="viewer" id="viewer" hidden></div>
@@ -202,6 +202,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   (form.elements.namedItem("labelText") as HTMLInputElement).value = spec.labelText;
   (form.elements.namedItem("cardText") as HTMLInputElement).value = spec.cardText;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
+  // T113: the caption says which the 3D view shows: the live sketch or the generator's real render.
+  function previewCaption() {
+    const cap = el.querySelector("#bin-preview-cap");
+    if (cap) cap.textContent = preview?.source() === "render" ? "real render (OpenSCAD) · edit a field to go back to the live drawing" : "drawn in the browser, no render";
+  }
   const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
   const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
   const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
@@ -282,6 +287,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     libState();
     placeBar();
     preview?.update(spec, wsTint());
+    previewCaption();
     picker.update(spec);
   };
 
@@ -492,6 +498,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     details.open = false;
     log.textContent = "";
     const job = client.render(ENTRY, toDefines(spec));
+    const asked = structuredClone(spec);  // T113: the render belongs to this spec
     const t0 = performance.now();
     let st0 = "queued";
     const show = () => {
@@ -518,16 +525,15 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       download.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
       download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;
       download.hidden = false;
-      const viewerEl = $("viewer");
-      viewerEl.hidden = false;
-      try {
-        viewer?.dispose();
-        const { createStlViewer } = await import("./stl-viewer.ts");
-        viewer = createStlViewer(viewerEl);
-        viewer.show(r.stl);
-      } catch (e) {
-        viewerEl.textContent = `Preview unavailable (${(e as Error).message}); the STL download still works.`;
+      // T113: the real render takes the 3D view's place (its own small viewer is no longer shown), unless the
+      // form changed while it rendered: then the sketch keeps showing the newer spec.
+      viewer?.dispose();
+      viewer = null;
+      if (preview && JSON.stringify(asked) === JSON.stringify(spec)) {
+        if (wsView === "holders") showView("3d");
+        try { preview.showRender(r.stl, asked); } catch (e) { status.textContent = `3D view could not show the render (${(e as Error).message}); the STL download still works.`; }
       }
+      previewCaption();
       resultTitle.textContent = `STL ready: ${spec.footprintX} x ${spec.footprintY} cells${spec.labelText ? `, label "${spec.labelText}"` : ""}`;
       result.classList.add("ok");
       result.hidden = false;

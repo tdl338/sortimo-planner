@@ -47,7 +47,11 @@ test("workshop UI renders the default bin and offers a download", async ({ page,
   await expect(page.locator("#download")).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("#status")).toContainText("Done in");
   await expect(page.locator("#result")).toContainText("STL ready");
-  await expect(page.locator("#viewer canvas")).toBeVisible();
+  // T113: the real render shows in the Workshop's 3D view (its own small viewer is gone).
+  await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
+  // Any field change goes back to the live sketch (the render belongs to the spec it was made from).
+  await page.locator('#bin-form input[name="zonesX"]').fill("1,1");
+  await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "sketch");
   await expect(page.locator("#details")).not.toHaveAttribute("open", "");
   await expect(page.locator("#log")).not.toContainText("Could not initialize localization");
   // Generator c500814 (T34) fits WebKit's small worker stack: every engine,
