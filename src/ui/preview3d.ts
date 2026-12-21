@@ -177,12 +177,12 @@ function makeMats(): Mats {
   const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
   const free = new THREE.LineDashedMaterial({ color: ACCENT, dashSize: 8, gapSize: 6 });
   const freeFill = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
-  // The plan's colors: body = bg, dividers = bd (its outline), label shelf = fr (its label band).
+  // The plan's colors: body = bg, dividers = dk (L-12: bd, the outline color, was the darkest thing in view), label shelf = fr.
   // Under the scene's lights an up-facing face comes out at LIT_UP of its albedo (measured: a floor pixel is ~0.88 of the
   // plan's color in sRGB, ~0.74 in linear light). The emissive term tops up exactly that part, so floors and rims show the
   // plan's color and the walls still shade a little darker.
   const mk = (c: string) => { const col = new THREE.Color(c); return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7 }); };
-  const bins = new Map(TINT_NAMES.map((t) => [t, { name: t, body: mk(TINTS[t].bg), divider: mk(TINTS[t].bd), shelf: mk(TINTS[t].fr) }] as const));
+  const bins = new Map(TINT_NAMES.map((t) => [t, { name: t, body: mk(TINTS[t].bg), divider: mk(TINTS[t].dk), shelf: mk(TINTS[t].fr) }] as const));
   return { free, freeFill, edge, shellEdge, shell, lid, label, handle, bin: (t) => bins.get(t)!, dispose() { [free, freeFill, edge, shellEdge, shell, lid, label, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.dispose(); b.divider.dispose(); b.shelf.dispose(); } } };
 }
 
@@ -525,7 +525,8 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     `<b>${name}</b><span>${sub(i)}${extra}</span></button>`;
   const renderStacks = () => {
     const focus = (document.activeElement as HTMLElement | null)?.closest?.("#p3-stacks") ? (document.activeElement as HTMLElement).dataset : null;
-    let h = `<h2>Stacks</h2>`;
+    // L-12: no "Stacks" heading; each stack has its own "Stack n" label.
+    let h = "";
     stacks.forEach((st, n) => {
       const owner = p.cases.find((c) => c.id === st.owner)!;
       h += `<h3>Stack ${n + 1}</h3>` + card(owner, `T-BOXX ${caseLabel(p, owner)}`);
