@@ -1077,3 +1077,44 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 .row-progress:indeterminate::-moz-progress-bar { background:transparent; }
 @keyframes row-run { to { background-position:100% 0; } }
 @media (prefers-reduced-motion: reduce) { .row-progress:indeterminate { animation:none; } }
+
+/* M-06: secondary buttons look off when they are off; step 1 has no Back. */
+button:disabled:not(.primary, .count button) { color:#A9B1BE; cursor:default; }
+#guided-back:disabled { visibility:hidden; }
+
+/* M-08 (X-7, X-8): dialogs in ink, 18px radios and checkboxes, group labels, buttons on one 40px line. */
+dialog { color:var(--ink); }
+dialog input:is([type="radio"], [type="checkbox"]) { width:18px; height:18px; accent-color:var(--accent); flex:none; margin-top:0; }
+.sv-mode legend, .upd-case legend { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:0 0 8px; }
+.upd-case { margin-top:10px; }
+dialog .row { align-items:center; }
+dialog .row > button { height:40px; }
+
+/* M-09 (X-3, X-9, G-4): plan rail and top bar. */
+.quick-add label { margin:0; }
+.quick-add { align-items:flex-end; }
+.planner-cols > .cases p.muted { font-size:12px; line-height:17px; margin:8px 0; }
+.lib-card.dragging .lib-body > .row { opacity:0 !important; }
+#ver-tall { display:flex; gap:8px; align-items:flex-start; }
+#ver-tall > svg.ico { flex:none; margin-top:1px; }
+.projectbar #project-menu { font-size:0; padding:0 4px; }
+.projectbar #project-menu::before { content:""; display:block; width:7px; height:7px; margin-top:-4px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+#lib-btn { gap:4px; }
+#lib-btn > svg { margin-right:3px; }
+
+/* M-11: step 3 chips 6px apart; the start screen link in the app's blue. */
+.step-bins .bin-chip { margin:0 !important; }
+.onb-foot a { color:var(--accent); }
+
+/* M-04 (X-2): step 2 on a 120 leaves room for the legend; the rotated note in the light blue with its icon. */
+@media (min-width:901px) and (min-height:801px) {
+  #guided .step-layout[data-kind="120"] #grid { max-height:calc(100vh - 490px); }
+}
+#guided .step-layout[data-kind="120"] #board-foot { white-space:nowrap; }
+.ep-rotated { display:flex; gap:8px; align-items:flex-start; background:var(--accent-l); font-size:13px; }
+.ep-rotated > svg.ico { flex:none; margin-top:2px; }
+.lib-cards > .lib-none-fit { display:none; list-style:none; font-size:13px; padding:4px 0; }
+.step-layout .lib-cards:not(:has(> .lib-card:not(.nofit))) > .lib-none-fit { display:block; }
+.step-layout .bed-flag.nospot, .step-layout .bed-flags:not(:has(.bed-flag:not(.nospot))) { display:none; }
+.step-layout .edge-picker + *, .gl-edit .ep-note, .gl-edit .edge-picker ~ p { font-size:12px; }
+

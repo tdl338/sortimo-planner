@@ -51,7 +51,7 @@ function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y
     const mx = x * CELL_MM, my = y * CELL_MM;
     const fits = (mx <= bed.bedX && my <= bed.bedY) || (my <= bed.bedX && mx <= bed.bedY);
     const spot = hasSpot(x, y);
-    if (!fits) flags.push(`<small class="bed-flag">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`);
+    if (!fits) flags.push(`<small class="bed-flag${spot ? "" : " nospot"}">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`);
     return `<li${spot ? "" : ' class="nospot"'}><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="New ${x} × ${y} bin, placed in the first free spot">` +
       `<span class="sz">${x} × ${y}</span>${fits ? `<span class="chip h">${h}</span>` : `<span class="chip h warn" title="${h}, bigger than your print bed">${icon("warn", 14)}</span>`}</button></li>`; // L-17: warn in place of H63
   }).join("");
@@ -150,7 +150,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
     $("lib-title").textContent = `Library · ${p.library.length} bin${p.library.length === 1 ? "" : "s"}`;
-    $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 });
+    $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 }) +
+      (p.library.length ? `<li class="lib-none-fit muted">No saved bin fits the free cells.</li>` : ""); // M-04: shown on step 2 when every card is hidden
     $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders
 
     drawGrid(p, inst, issues);
@@ -177,7 +178,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         ${b ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(b.name)}" aria-label="Bin name"></label>
           <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(b) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(b) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}</span></div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>Versions · ${b.versions.length}</summary><ul class="hist">${hist}</ul></details>` : ""}
-        <div class="row sel-actions">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
+        <div class="row sel-actions">${behind ? `<button class="${tooTall ? "ghost" : "primary"}" id="upd">Update to v${last!.n}</button>` : ""}
         <button class="ghost" id="edit" aria-label="Open v${pl.version} in Workshop" title="Open v${pl.version} in Workshop">Edit v${pl.version}</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
       $("sel-close").addEventListener("click", () => { selected = null; render(); });
       $("rot").addEventListener("click", () => rotate());

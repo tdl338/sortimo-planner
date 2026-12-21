@@ -12,6 +12,9 @@ const RULES: [selector: string, name: IconName, size?: number][] = [
   ["#place-btn", "grid"],
   ["#edit, #gb-more, #onb-bin", "cube"],
   ["#sel-rotated", "rot", 12],
+  [".ep-rotated", "rot"], // M-04
+  ["#sv-go", "save"], // M-08
+  ["#ver-tall", "warn"], // M-09
   ["#gb-multi, #sv-warn > li", "warn"],
 ];
 
