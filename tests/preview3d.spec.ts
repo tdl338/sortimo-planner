@@ -328,7 +328,8 @@ test("3D plan panel: the selected case's plan, the project print list, the expor
   await loadSeed(page);
   const panel = page.locator("#p3-plan");
   await expect(panel.locator("h2")).toHaveText("T-BOXX 320 · plan");
-  await expect(panel.locator("#p3-plan-sub")).toContainText("6 bins");
+  // M-13: the plan's repeated "320 #1 · 8 × 6 · 8 bins" line is gone; the stack card carries the count.
+  await expect(page.locator('#p3-stacks [data-p3-card="c320"]')).toContainText("6 bins");
   // The plan is the Planner's drawing: the case layers plus one bin-draw group per placed bin, in the tint colors.
   await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(6);
   for (const c of ["#D8F0E0", "#FFE4C7", "#EEDDF6"]) await expect(panel.locator(`.p3-plan-svg .bin-draw path[fill="${c}"]`).first()).toBeAttached();
@@ -357,7 +358,7 @@ test("3D plan panel: the selected case's plan, the project print list, the expor
   await page.locator('#p3-stacks [data-p3-card="c330"]').click();
   await expect(panel.locator("h2")).toHaveText("T-BOXX 330 · plan");
   await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(0);
-  await expect(panel.locator("#p3-plan-sub")).toContainText("0 bins");
+  await expect(page.locator('#p3-stacks [data-p3-card="c330"]')).toContainText("0 bins");
   await expect(panel.locator("#p3-total")).toHaveText("6 bins");
   await page.locator('#p3-stacks [data-p3-card="c320"]').click();
   await expect(panel.locator(".p3-plan-svg .bin-draw")).toHaveCount(6);

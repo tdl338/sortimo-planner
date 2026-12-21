@@ -65,7 +65,7 @@ interface Mats {
   inner: THREE.MeshBasicMaterial;      // tint bg, unlit: the inner floor, the rim and the scoops
   wallY: THREE.Color;                  // tint fr: walls facing ±y
   wallX: THREE.Color;                  // halfway between fr and bg: walls facing ±x
-  divider: THREE.Material;             // white, opacity 0.6
+  divider: THREE.Material;             // white, unlit, opacity 0.5 (M-03)
   white: THREE.Material;               // label shelf and card frame
   card: THREE.Material;
   edge: THREE.LineBasicMaterial;
@@ -182,8 +182,9 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     inner: new THREE.MeshBasicMaterial({ color: TINTS.gray.bg, side: THREE.DoubleSide }),
     wallY: new THREE.Color(),
     wallX: new THREE.Color(),
-    divider: lit(0xffffff, { transparent: true, opacity: 0.6, depthWrite: false }),
-    white: lit(0xffffff),
+    // M-03: the dividers are clear white glass and the label shelf is white, both unlit (were gray: lit white).
+    divider: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }),
+    white: new THREE.MeshBasicMaterial({ color: 0xffffff }),
     card: lit(0xf2efe6),
     edge: new THREE.LineBasicMaterial({ color: EDGE_COLOR }),
   };
