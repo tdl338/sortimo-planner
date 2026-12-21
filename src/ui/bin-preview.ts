@@ -10,6 +10,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { BinSpec } from "../model/bin.ts";
 import { TINTS, type TintName } from "./bin-draw.ts";
+import { binParts, type BinParts } from "./bin-preview-csg.ts";
 import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
 
 export type PreviewView = "3d" | "top" | "section";
@@ -74,17 +75,51 @@ interface Mats {
 const capsAndSides = (caps: THREE.Material, sides: THREE.Material) => [caps, sides];
 
 /** L-11: a color per vertex from its normal: fr where the face looks along y, the x color where it looks along x. */
-function paintWalls(geo: THREE.BufferGeometry, mats: Mats): THREE.BufferGeometry {
-  const n = geo.getAttribute("normal"), col = new Float32Array(n.count * 3), c = new THREE.Color();
+// T113: `ceiling`, if given, colors faces that look down from above z = 0.05 (the base recesses' ceilings).
+function paintWalls(geo: THREE.BufferGeometry, mats: Mats, ceiling?: THREE.Color): THREE.BufferGeometry {
+  const n = geo.getAttribute("normal"), pos = geo.getAttribute("position"), col = new Float32Array(n.count * 3), c = new THREE.Color();
   for (let i = 0; i < n.count; i++) {
     const nx = n.getX(i), ny = n.getY(i), k = nx * nx + ny * ny;
+    if (ceiling && n.getZ(i) < -0.5 && pos.getZ(i) > 0.05) { ceiling.toArray(col, i * 3); continue; }
     c.lerpColors(mats.wallY, mats.wallX, k > 1e-6 ? (nx * nx) / k : 0).toArray(col, i * 3);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   return geo;
 }
 
-function buildBin(s: BinShape, d: BinDetails, mats: Mats): THREE.Group {
+/** T113: a non-indexed geometry split into its up-facing triangles (the inner floor) and the rest. */
+function splitUp(geo: THREE.BufferGeometry): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const p = geo.getAttribute("position"), n = geo.getAttribute("normal"), up: number[] = [], upN: number[] = [], rest: number[] = [], restN: number[] = [];
+  for (let i = 0; i < p.count; i += 3) {
+    const isUp = (n.getZ(i) + n.getZ(i + 1) + n.getZ(i + 2)) / 3 > 0.5;
+    for (let k = i; k < i + 3; k++) {
+      (isUp ? up : rest).push(p.getX(k), p.getY(k), p.getZ(k));
+      (isUp ? upN : restN).push(n.getX(k), n.getY(k), n.getZ(k));
+    }
+  }
+  const mk = (a: number[], b: number[]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(a, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(b, 3));
+    return g;
+  };
+  return [mk(up, upN), mk(rest, restN)];
+}
+
+/** Edge lines of a geometry, less the segments that lie flat at height z (a seam between two parts). */
+function edgesBut(geo: THREE.BufferGeometry, z: number): THREE.BufferGeometry {
+  const e = new THREE.EdgesGeometry(geo, 30), p = e.getAttribute("position"), keep: number[] = [];
+  for (let i = 0; i < p.count; i += 2) {
+    if (Math.abs(p.getZ(i) - z) < 1e-4 && Math.abs(p.getZ(i + 1) - z) < 1e-4) continue;
+    keep.push(p.getX(i), p.getY(i), p.getZ(i), p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1));
+  }
+  e.dispose();
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3));
+  return out;
+}
+
+function buildBin(s: BinShape, d: BinDetails, p: BinParts, mats: Mats): THREE.Group {
   const g = new THREE.Group();
   const outline = (m: THREE.Mesh) => {
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), mats.edge);
@@ -92,17 +127,25 @@ function buildBin(s: BinShape, d: BinDetails, mats: Mats): THREE.Group {
     g.add(e);
   };
   const add = (m: THREE.Mesh, edges = true) => { m.updateMatrix(); g.add(m); if (edges) outline(m); return m; };
-  // Walls: outline with the cavity cut out, from the floor to the rim (the lip stands above it). Sides fr, rim bg.
+  // Walls: outline with the cavity cut out, from the top of the floor to the rim (the lip stands above it).
+  // T113: they stand on the floor slab, so the base cut reaches the outer edge as in the generator.
   const walls = poly(s.outer);
   walls.holes.push(new THREE.Path(s.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
-  add(new THREE.Mesh(paintWalls(new THREE.ExtrudeGeometry(walls, { depth: d.body, bevelEnabled: false }), mats), capsAndSides(mats.inner, mats.wall)));
-  // Floor, thicker than the wall so the cavity reads: its top is the inner floor (bg), its sides are wall (fr).
-  // No edges: its outline lies on the outer wall face.
-  add(new THREE.Mesh(paintWalls(new THREE.ExtrudeGeometry(poly(s.outer), { depth: s.floor, bevelEnabled: false }), mats), capsAndSides(mats.inner, mats.wall)), false);
+  const wallGeo = paintWalls(new THREE.ExtrudeGeometry(walls, { depth: d.body - s.floor, bevelEnabled: false }).translate(0, 0, s.floor), mats);
+  g.add(new THREE.Mesh(wallGeo, capsAndSides(mats.inner, mats.wall)));
+  g.add(new THREE.LineSegments(edgesBut(wallGeo, s.floor), mats.edge));
+  // T113: the floor with the base grid and magnet recesses cut in (bin-preview-csg.ts); the inner floor is bg.
+  // Flat like the walls (no edge lines on CSG output, which has T-junctions): the bottom face is fr, the recess
+  // ceilings bg so the grid and the magnet recesses read from below, their sides by facing as the walls.
+  const [upF, restF] = splitUp(p.floor);
+  p.floor.dispose();
+  g.add(new THREE.Mesh(upF, mats.inner));
+  g.add(new THREE.Mesh(paintWalls(restF, mats, mats.inner.color), mats.wall));
   for (const b of d.dividers) add(box(b, mats.divider));
-  if (d.shelf) add(box(d.shelf, mats.white));
-  if (d.frame) add(box(d.frame, mats.white));
-  if (d.card) add(box(d.card, mats.card));
+  // T113: the label shelf as the generator's wedge, and the slot style's card frame with its pocket and window.
+  if (p.shelf) add(new THREE.Mesh(p.shelf, mats.white));
+  if (p.frame) add(new THREE.Mesh(p.frame, mats.white));
+  if (p.card) add(new THREE.Mesh(p.card, mats.card));
   for (const c of d.scoops) add(scoopMesh(c, mats.inner), false);
   if (d.lip) {
     const ring = poly(d.lip.outer);
@@ -276,7 +319,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       if (bin) { scene.remove(bin); dispose1(bin); }
       const det = binDetails(spec);
       height = Math.max(s.h, det.total);
-      bin = buildBin(s, det, mats);
+      bin = buildBin(s, det, binParts(spec), mats);
       bin.visible = !rendered;
       scene.add(bin);
       host.dataset.w = s.w.toFixed(2);
