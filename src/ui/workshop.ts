@@ -12,7 +12,7 @@ import { caseLabel, freeSpotFor } from "../model/layout.ts";
 import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChanges, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
-import { createBinPreview, type BinPreview } from "./bin-preview.ts";
+import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
 import { binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
@@ -29,7 +29,7 @@ let caseKind: CaseKind = "320";
 /** The library bin + version loaded in the form, or null for a new, unsaved bin. */
 let editing: { binId: string; version: number } | null = null;
 /** I-13: what the centre column shows. Picked by the person; a bin that already has card holders opens on them. */
-type WsView = "holders" | "3d";
+type WsView = "holders" | PreviewView;
 let wsView: WsView = "3d";
 
 /** Load a library bin version into the workshop (used by the planner). */
@@ -106,13 +106,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <input id="bin-name" class="ws-title" aria-label="Bin name" value="${escH(eb?.name ?? "")}" placeholder="Name this bin">
         <span class="chip ws-chip" id="ws-chip" data-testid="ws-chip"></span>
         <div class="ws-tabs">
-        <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["holders", "Card holders"], ["3d", "3D"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
+        <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["3d", "3D"], ["top", "Top"], ["section", "Section"], ["holders", "Card holders"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
         <span class="muted ws-hint" id="ws-view-hint"></span>
         </div>
       </div>
       <ul class="issues" id="issues"></ul>
       <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
-      <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "3d" ? "" : " hidden"}>
+      <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
           <figcaption class="muted">drawn in the browser, no render</figcaption></figure>
         <div class="result" id="result" hidden>
@@ -223,7 +223,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   // the picker keeps its selection and the preview keeps its size; the 3D view resizes itself when it shows.
   const showView = (v: WsView) => {
     wsView = v;
-    el.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== v));
+    // K-05: one segment, 3D · Top · Section · Card holders; the first three are views of the 3D pane.
+    const pane = v === "holders" ? "holders" : "3d";
+    el.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== pane));
+    if (v !== "holders") preview?.setView(v);
     el.querySelectorAll<HTMLInputElement>('input[name="wsView"]').forEach((r) => (r.checked = r.value === v));
   };
   $("ws-view").addEventListener("change", (e) => showView((e.target as HTMLInputElement).value as WsView));
@@ -471,14 +474,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   wireBedField(el, read);
   preview?.dispose();
   preview = null;
-  try { preview = createBinPreview($("bin-preview")); }
+  try { preview = createBinPreview($("bin-preview")); if (wsView !== "holders") preview.setView(wsView); }
   catch (e) { $("bin-preview").textContent = `Preview unavailable (${(e as Error).message}).`; }
   read();
 
   renderBtn.onclick = async () => {
     read();
     if (renderBtn.disabled) return;
-    showView("3d"); // the result shows under the preview
+    if (wsView === "holders") showView("3d"); // the result shows under the preview
     renderBtn.disabled = true;
     cancelBtn.hidden = false;
     download.hidden = true;

@@ -8,9 +8,13 @@ import type { BinSpec } from "../model/bin.ts";
 import { TINTS, type TintName } from "./bin-draw.ts";
 import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
 
+export type PreviewView = "3d" | "top" | "section";
+
 export interface BinPreview {
   /** Redraw for this spec; `tint` is the bin's tint (binTint), gray if left out. */
   update(spec: BinSpec, tint?: TintName): void;
+  /** Show the bin in 3D, from the top, or cut along its middle. */
+  setView(v: PreviewView): void;
   dispose(): void;
 }
 
@@ -179,30 +183,21 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     fitFrustum();
     controls.update();
   };
-  // The 3D / Top / Section toggle, a segmented radio group laid over the canvas.
+  // K-05: the 3D / Top / Section choice is part of the Workshop's one view segment; it calls setView.
   host.style.position = "relative";
-  const bar = document.createElement("div");
-  bar.className = "seg preview-views";
-  bar.setAttribute("role", "radiogroup");
-  bar.setAttribute("aria-label", "Preview view");
-  bar.style.cssText = "position:absolute;top:8px;left:8px;z-index:1;background:#fff;font-size:12px";
-  const VIEWS: [View, string][] = [["3d", "3D"], ["top", "Top"], ["section", "Section"]];
-  bar.innerHTML = VIEWS.map(([v, t]) => `<label><input type="radio" name="previewView" value="${v}"${v === view ? " checked" : ""}><span style="padding:4px 10px">${t}</span></label>`).join("");
-  bar.addEventListener("change", (e) => {
-    const t = e.target as HTMLInputElement;
-    if (!t.checked) return;
-    view = t.value as View;
-    host.dataset.view = view;
-    if (shape) frame(shape);
-    draw();
-  });
-  host.appendChild(bar);
   host.dataset.view = view;
   host.dataset.camera = "ortho";
   // Geometries belong to one drawing; the materials are shared and live as long as the preview.
   const dispose1 = (g: THREE.Group) => g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
 
   return {
+    setView(v) {
+      if (v === view) return;
+      view = v;
+      host.dataset.view = view;
+      if (shape) frame(shape);
+      draw();
+    },
     update(spec, tint = "gray") {
       const s = binShape(spec);
       shape = s;
@@ -236,7 +231,6 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       renderer.dispose();
       renderer.domElement.remove();
       host.style.background = "";
-      bar.remove();
     },
   };
 }

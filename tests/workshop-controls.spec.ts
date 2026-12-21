@@ -113,10 +113,10 @@ test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({
   await expect(host).not.toHaveAttribute("data-lip", "0");
 });
 
-test("preview toggles between 3D, Top and Section views (WS-03)", async ({ page }) => {
+test("preview toggles between 3D, Top and Section views in the one view segment (WS-03, K-05)", async ({ page }) => {
   await goHash(page, "#workshop");
   const host = page.locator("#bin-preview");
-  const group = host.getByRole("radiogroup", { name: "Preview view" });
+  const group = page.getByRole("radiogroup", { name: "Centre view" });
   await expect(group.getByRole("radio", { name: "3D" })).toBeChecked();
   await expect(host).toHaveAttribute("data-view", "3d");
   const draws = Number(await host.getAttribute("data-draws"));
