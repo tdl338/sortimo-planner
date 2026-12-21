@@ -40,6 +40,13 @@ export function mountHowto(el: HTMLElement) {
     select the 320 or 330 in the Planner, then click a spot on the lid map to put a 120 on it. Click a filled spot to clear it.
     The 3D tab shows the 120s on their lids, and its stack panel can unhook them too. Deleting a 120 empties its spot.</p>
 
+    <h3 id="howto-3d">The Assembly view</h3>
+    <p>Drag to orbit, scroll to zoom, click a case to select it. The whole project is shown: each 320/330 with its lid and the 120s on it is one stack, and the stacks stand side by side.
+    Exploded lifts the lid and the 120s; Closed puts the lid flush; Side by side puts the lid, with its 120s on it, beside the box. The 320/330 handle is on the near long edge.
+    Boxes and lids are drawn at the real outer size (444 x 358 mm); the 120 is drawn to its grid.
+    Bins are open trays at their real footprint and height, in the tint they have in the plan, with the dividers and the label shelf on the edge they really sit on.
+    To see one bin's real shape, render it in the Bin workshop.</p>
+
     <h3 id="howto-export">Export formats</h3>
     <p>The Export tab (or guided step 4) lists the bins by case; placed bins are picked for you. Start the run, then download from the Files panel:</p>
     <ul>
