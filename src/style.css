@@ -623,7 +623,11 @@ dialog .row { gap:10px; justify-content:flex-end; }
   /* The case list scrolls so Add case and New bin stay in view on a short window. */
   .planner-cols > .cases { display:flex; flex-direction:column; overflow:hidden !important; }
   .planner-cols > .cases > * { flex:none; }
-  .planner-cols > .cases > #case-list { flex:0 1 auto; min-height:48px; overflow-y:auto; }
+  .planner-cols > .cases > #case-list, .planner-cols > .cases > #lid { flex:0 1 auto; min-height:48px; overflow-y:auto; }
+  .planner-cols > .cases > #lid:empty { min-height:0; }
+  #guided section.planner { height:auto !important; }
+  #guided .planner-cols > .board { padding:0; }
+  #guided .planner-cols > .library { background:none; border-left:0; padding:0 0 0 14px !important; }
   .new-bin h3 { margin-top:14px; }
   .ws-cols { gap:0 !important; }
   .ws-cols > .ws-lib { background:#fff; border-right:1px solid var(--line); padding:16px !important; }
