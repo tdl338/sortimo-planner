@@ -74,7 +74,8 @@ const STEP_TAB: Record<Step, string> = { cases: "planner", layout: "planner", bi
 function showGuided(step: Step) {
   cameFromGuided = false;
   store.setUi({ mode: "guided", step });
-  for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", "false");
+  // L-03: Plan stays the marked tab on all four guided steps.
+  for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.tab === "planner"));
   view.replaceChildren();
   mountGuided(view, step, (s, body) => (s === "cases" ? mountCasesStep(body) : s === "bins" ? mountBinsStep(body) : s === "layout" ? mountLayoutStep(body) : s === "export" ? mountExportStep(body, client, (h) => { location.hash = "#" + h; }) : TABS.find((t) => t.id === STEP_TAB[s])!.mount(body)), (h) => { location.hash = "#" + h; });
 }

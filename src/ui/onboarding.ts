@@ -4,6 +4,7 @@ import { isEmpty, parseProject } from "../model/codec.ts";
 import { migrate, type Project } from "../model/project.ts";
 import { GUIDED_HASH } from "./guided.ts";
 import { HOWTO_HASH } from "./howto.ts";
+import { TINTS, chamferPath, type TintName } from "./bin-draw.ts";
 
 const KEY = "sortimo-planner/project";
 /** I-17: the project New or Open replaced, so onboarding can still offer it as Recent. */
@@ -57,7 +58,8 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
   const n = recent?.cases.length ?? 0;
   document.body.classList.add("is-onboarding");
   // K-07: a centered column; two cards (Guided is the primary one); the file row and the notes sit under them.
-  const dots = [1, 2, 3, 4].map((k) => `<i class="onb-dot">${k}</i>`).join("");
+  // L-02: four numbered steps (only the first filled) with their names under them.
+  const dots = ["Cases", "Layout", "Bins", "Export"].map((t, k) => `<span class="onb-step"><i class="onb-dot${k ? "" : " on"}">${k + 1}</i><small>${t}</small></span>`).join(`<span class="onb-line"></span>`);
   el.innerHTML = `
     <section class="onboarding" id="onboarding">
       <h1>Plan the inside of your T-BOXX</h1>
@@ -71,7 +73,7 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
           <button type="button" class="primary onb-go" id="onb-guided">Start guided</button>
         </div>
         <div class="onb-card">
-          <div class="onb-pic" aria-hidden="true"><span class="onb-grid"></span></div>
+          <div class="onb-pic" aria-hidden="true">${miniPlan()}</div>
           <h2>Free canvas</h2>
           <p>Place cases and bins however you like.</p>
           <ul class="onb-checks"><li>Drag cases and bins anywhere</li><li>All cases on one plan</li><li>Turn and label each bin</li></ul>
@@ -109,4 +111,15 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
       $("onb-msg").textContent = `Could not open ${f.name}: ${(e as Error).message}`;
     }
   };
+}
+
+/** L-02: a small 8 × 6 case plan with tinted bins, in the plan's own drawing style (bin-draw). */
+function miniPlan(): string {
+  const u = 20, bins: [number, number, number, number, TintName][] = [
+    [0, 0, 2, 3, "blue"], [2, 0, 3, 2, "orange"], [5, 0, 3, 3, "green"], [2, 2, 3, 1, "yellow"],
+    [0, 3, 4, 3, "purple"], [4, 3, 2, 3, "gray"], [6, 3, 2, 3, "blue"],
+  ];
+  const body = bins.map(([x, y, w, h, t]) => `<path d="${chamferPath(x * u + 1.5, y * u + 1.5, w * u - 3, h * u - 3, 3)}" fill="${TINTS[t].bg}" stroke="${TINTS[t].bd}" stroke-width="1"/>`
+    + `<rect x="${x * u + 4}" y="${y * u + 4}" width="${w * u - 8}" height="4" rx="1" fill="${TINTS[t].fr}"/>`).join("");
+  return `<svg class="onb-plan" viewBox="-4 -4 168 128" width="180" height="136"><rect x="-3" y="-3" width="166" height="126" rx="6" fill="#fff" stroke="#9aa6b8"/>${body}</svg>`;
 }
