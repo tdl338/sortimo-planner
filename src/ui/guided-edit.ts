@@ -1,12 +1,13 @@
 // I-10: guided step 2's right panel for the selected bin: the four label-edge picture cards (edge-picker.ts), the
 // "Rotated to fit" note, and chips of the sizes (and library bins) that fit the selected spot, e.g. "Fits the 1.5 column".
 // A card saves a new version of the bin with that label edge (every copy moves to it); a chip swaps the bin for one of that size.
-import { CASES } from "../model/cases.ts";
-import { footprint, hasXStrip, inside, landsOk, overlaps, rectOf, specOf, turnOrder, type Rot } from "../model/layout.ts";
+import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
+import { footprint, hasXStrip, inside, landsOk, overlaps, placedSpec, rectOf, specOf, turnOrder, type Rot } from "../model/layout.ts";
 import { addSizeBin, addVersion, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { BinSpec, Edge } from "../model/bin.ts";
 import type { Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
+import { binSvg, binTint, type TintName } from "./bin-draw.ts";
 import { onPlannerRender, selection, SIZES } from "./planner.ts";
 import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
@@ -25,6 +26,14 @@ function fitAt(p: Project, caseId: string, index: number, foot: Foot): Rot | nul
   return null;
 }
 
+/** K-14: an edge card shows the bin itself, turned as it sits, with its label band on that edge (lines only, under 0.9 px/mm). */
+function edgePicture(kind: CaseKind, spec: BinSpec, rot: Rot, e: Edge, tint: TintName): string {
+  const f = footprint(spec, rot), w = f.w * CELL_MM, h = f.h * CELL_MM, pad = 3;
+  const ppm = Math.min(0.89, 84 / Math.max(w, h));
+  return `<svg class="ep-mini ep-pic" viewBox="${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}" width="${(w + 2 * pad) * ppm}" height="${(h + 2 * pad) * ppm}" aria-hidden="true">` +
+    binSvg(placedSpec(kind, { ...spec, labelEdge: e }, rot), { x: 0, y: 0, w, h }, rot, { name: "", pxPerMm: ppm, tint, lines: true, id: `gle-${e}` }) + `</svg>`;
+}
+
 export function mountStepEditor(box: HTMLElement) {
   const render = () => {
     const sel = selection(), p = store.project;
@@ -38,10 +47,13 @@ export function mountStepEditor(box: HTMLElement) {
     const lib = p.library.filter((b) => b.id !== bin.id && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
     const title = halfCol ? `Fits the ${f.w} column` : "Fits this spot";
     box.innerHTML = `<h3 id="gl-edit-title">${esc(bin.name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
+      <h4>Label edge</h4>
       ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated: rotatedNote(p, bin.id, spec) })}
       <p class="muted small">${spec.label ? `Any edge works on any bin. Applies to ${esc(bin.name)}${p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === bin.id).length, 0) > 1 ? " and its copies" : ""}.` : "The label shelf is off: turn it on in step 3."}</p>
       <h4 id="gl-fits-title">${esc(title)}</h4>
       <div class="gl-fits" role="group" aria-labelledby="gl-fits-title">${sizes.map(([x, y]) => `<button type="button" class="chip fit" data-swap-size="${x}x${y}" title="Swap in a ${x} × ${y} bin">${x} × ${y}</button>`).join("")}${lib.map((b) => `<button type="button" class="chip fit lib" data-swap-bin="${b.id}" title="Swap in ${esc(b.name)}">From library: ${esc(b.name)}</button>`).join("")}${sizes.length || lib.length ? "" : `<span class="muted small">Nothing else fits here.</span>`}</div>`;
+    for (const card of box.querySelectorAll<HTMLElement>(".ep-card"))
+      card.querySelector("svg.ep-mini")!.outerHTML = edgePicture(inst.kind, spec, pl.rot, card.dataset.edge as Edge, binTint(bin));
   };
   // Delegated, so the redraws above do not drop the handlers.
   box.addEventListener("change", (ev) => {

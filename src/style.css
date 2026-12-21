@@ -781,3 +781,28 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 #guided .guided-foot .muted { text-align:left; }
 #guided .guided-foot button.primary { height:40px; }
 @media (max-height:800px) { #guided .stepper { height:48px; } #guided .stepline { padding:10px 16px 0; } #guided .guided-body { padding:6px 16px 10px; } #guided .guided-foot { height:56px; } #guided .guided-body > section > h2:first-child { font-size:20px; } #guided .guided-body > section > h2:first-child + p { margin-bottom:8px; } } /* short windows: the case keeps its scale (I-10 tag) */
+
+/* K-14 guided step 2: the plan on the left (as wide as its case needs), the rest is the bin panel. */
+@media (min-width: 901px) {
+  #guided .step-layout .planner-cols { grid-template-columns:minmax(420px,1.2fr) minmax(360px,1fr); }
+  #guided .step-layout[data-kind="120"] .planner-cols { grid-template-columns:320px minmax(0,1fr); }
+  #guided .step-layout .planner-cols > .library { padding:0 4px 0 24px !important; }
+}
+/* !important: the K-02 base button rule outranks a single id. */
+#guided .step-layout .gl-case { height:24px !important; padding:0 10px !important; border:0 !important; border-radius:12px !important; background:var(--neutral-l) !important; color:var(--muted) !important; font-size:12px !important; }
+#guided .step-layout .gl-case.done { background:var(--ok-l) !important; color:var(--ok) !important; }
+#guided .step-layout .gl-case.current { background:var(--accent-l) !important; color:var(--accent) !important; }
+#guided .gl-edit { margin:0 0 14px; padding-bottom:14px; }
+#guided .gl-edit h3, #guided .gl-edit h4 { margin:0 0 8px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+#guided .gl-edit h4 { margin-top:12px; }
+.gl-edit .ep-rotated { border:1px solid #C8D6F2; border-radius:10px; }
+#guided .gl-edit .edge-picker { grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
+.gl-edit .ep-card { background:#fff; justify-content:space-between; }
+.gl-edit .ep-card svg.ep-pic { max-width:100%; height:auto; }
+.gl-edit .ep-card > span::before { content:""; box-sizing:border-box; display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; border:1px solid var(--muted); border-radius:50%; }
+.gl-edit .ep-card:has(input:checked) > span::before { border:4px solid var(--accent); }
+#guided .gl-edit .gl-fits .chip { height:26px !important; padding:0 10px !important; border:0 !important; border-radius:13px !important; background:#fff !important; color:var(--ink) !important; font-size:12px !important; }
+#guided .gl-edit .gl-fits .chip.lib { background:var(--accent-l) !important; color:var(--accent) !important; }
+#guided .step-layout .size-palette { grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)) !important; }
+#guided .step-layout .lib-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; align-content:start; }
+@media (max-height:800px) { #guided .step-layout #board-title .legend { display:none; } } /* short windows: the case keeps 0.9 px/mm (I-10) */
