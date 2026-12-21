@@ -21,7 +21,9 @@ let selected: number | null = null; // placement index in the selected case
 let lidPick: number | null = null; // PL-09: the empty lid spot whose 120 picker is open
 let libClosed = false; // the library drawer stays closed across re-mounts until the Library button opens it
 /** The Library button: open the drawer again. */
-export function openLibDrawer() { libClosed = false; const d = document.getElementById("lib-drawer"); if (d) d.hidden = false; }
+let rerender: (() => void) | null = null;
+/** The Library button: the right rail shows the library again (K-04: it replaces the selected bin's panel). */
+export function openLibDrawer() { libClosed = false; selected = null; if (rerender) rerender(); else { const d = document.getElementById("lib-drawer"); if (d) d.hidden = false; } }
 
 /** The selected bin as placed (case id and placement index), or null. Guided step 2 builds its right panel from it. */
 export const selection = (): { caseId: string; index: number } | null => (selectedCase !== null && selected !== null ? { caseId: selectedCase, index: selected } : null);
@@ -68,6 +70,14 @@ export function mountPlanner(host: HTMLElement) {
           ${(Object.keys(CASES) as CaseKind[]).map((k) => `<button class="ghost" data-add-case="${k}">${k}</button>`).join("")}
         </div>
         <div id="lid"></div>
+        <h3>New bin</h3>
+        <ul id="size-palette" class="size-palette" aria-label="Preset sizes: click to make and place a bin"></ul>
+        <form id="quick-add" class="quick-add">
+          <label>X<input name="x" type="number" min="0.5" max="8" step="0.5" value="1"></label>
+          <label>Y<input name="y" type="number" min="0.5" max="8" step="0.5" value="1"></label>
+          <button class="ghost" type="submit">New bin</button>
+        </form>
+        <p id="place-note" class="place-note" role="status"></p>
       </aside>
       <div class="board">
         <div id="board-title" class="muted"></div>
@@ -82,14 +92,6 @@ export function mountPlanner(host: HTMLElement) {
           <button class="ghost" id="lib-new">New bin in Workshop</button>
           <p class="muted lib-foot">Each placed bin keeps its version. Saving a new version in the Workshop asks which copies move up.</p>
         </section>
-        <h3>Sizes</h3>
-        <ul id="size-palette" class="size-palette" aria-label="Preset sizes: click to make and place a bin"></ul>
-        <form id="quick-add" class="quick-add">
-          <label>X<input name="x" type="number" min="0.5" max="8" step="0.5" value="1"></label>
-          <label>Y<input name="y" type="number" min="0.5" max="8" step="0.5" value="1"></label>
-          <button class="ghost" type="submit">New bin</button>
-        </form>
-        <p id="place-note" class="place-note" role="status"></p>
         <div id="sel"></div>
         <h3>Checks</h3>
         <ul class="issues" id="layout-issues"></ul>
@@ -106,6 +108,7 @@ export function mountPlanner(host: HTMLElement) {
   const current = (p: Project) => p.cases.find((c) => c.id === selectedCase);
 
   const render = () => {
+    rerender = () => { if (el.isConnected) render(); };
     const p = store.project;
     if (!current(p)) { selectedCase = p.cases[0]?.id ?? null; selected = null; }
     const inst = current(p);
@@ -140,7 +143,7 @@ export function mountPlanner(host: HTMLElement) {
 
     drawGrid(p, inst, issues);
 
-    const sel = $("sel");
+    const sel = $<HTMLElement>("sel");
     const pl = inst && selected !== null ? inst.placements[selected] : undefined;
     if (inst && pl) {
       const b = p.library.find((x) => x.id === pl.binId);
@@ -156,13 +159,14 @@ export function mountPlanner(host: HTMLElement) {
       const others = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q !== pl && q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
       const chips = (n: number) => { const u = others(n); return (n === pl.version ? '<span class="chip use this">this bin</span>' : "") + [...new Set(u)].map((c) => { const k = u.filter((x) => x === c).length; return `<span class="chip use">${k > 1 ? `${k}× ` : ""}in ${esc(c)}</span>`; }).join(""); };
       const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><span class="hv"><b>v${v.n}</b> ${v.note ? esc(v.note) : '<span class="muted">No note</span>'}<br><span class="muted">${esc(when(v.createdAt))} · ${heightMm(v.spec.height)} mm${where(v.n) === "not placed" ? " · not placed" : ""}</span></span><span class="uses">${chips(v.n)}</span></li>`).join("") : "";
-      sel.innerHTML = `<h3>Selected</h3><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at <span id="sel-place">${planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) })}</span> · ${pl.rot}°${inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}` : ""}</p>
+      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p>${esc(b?.name ?? pl.binId)} <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s ? ` · ${footprint(s, pl.rot).w}x${footprint(s, pl.rot).h} at <span id="sel-place">${planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) })}</span> · ${pl.rot}°${inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}` : ""}</p>
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         <div class="row">${behind ? `<button class="primary" id="upd">Update to v${last!.n}</button>` : ""}
         <button class="ghost" id="edit">Open v${pl.version} in Workshop</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>
         ${b ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(b.name)}" aria-label="Bin name"></label>
           <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(b) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(b) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}</span></div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>History · ${b.versions.length} versions</summary><ul class="hist">${hist}</ul></details>` : ""}`;
+      $("sel-close").addEventListener("click", () => { selected = null; render(); });
       $("rot").addEventListener("click", () => rotate());
       // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
       el.querySelector<HTMLInputElement>("#sel-name")?.addEventListener("change", (ev) => {
@@ -179,6 +183,9 @@ export function mountPlanner(host: HTMLElement) {
       $("dup").addEventListener("click", () => duplicate());
       $("del").addEventListener("click", () => remove());
     } else sel.innerHTML = "";
+    // K-04: the right rail holds one panel: the selected bin's, else the library (unless it was closed).
+    sel.hidden = !pl;
+    $<HTMLElement>("lib-drawer").hidden = !!pl || libClosed;
 
     const shown = issues.filter((i) => !inst || i.caseId === inst.id || !p.cases.some((c) => c.id === i.caseId));
     $("layout-issues").innerHTML = shown.map((i) => `<li class="${i.level}">${esc(i.message)}</li>`).join("") ||

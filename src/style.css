@@ -573,8 +573,8 @@ li.lib-card[hidden] { display:none; }
 /* T94: the library drawer (X frame "Free canvas + library drawer") */
 .lib-drawer { display:flex; flex-direction:column; gap:8px; }
 .lib-drawer[hidden] { display:none; }
-.lib-drawer .lib-head { display:flex; align-items:center; justify-content:space-between; }
-.lib-drawer .lib-head h3 { margin:0; }
+.lib-drawer .lib-head, #sel .lib-head { display:flex; align-items:center; justify-content:space-between; }
+.lib-drawer .lib-head h3, #sel .lib-head h3 { margin:0; }
 .lib-drawer .lib-foot { font-size:11px; line-height:15px; margin:0; }
 
 /* K-09: active segments are light accent; solid blue is kept for the one main button. */
@@ -599,3 +599,40 @@ dialog::backdrop { background:rgba(24,32,46,.45); }
 dialog h3 { font-size:20px; font-weight:700; margin:0 0 6px; }
 dialog .sv-note input { width:100%; height:38px; padding:0 12px; }
 dialog .row { gap:10px; justify-content:flex-end; }
+/* K-01: full-bleed shell. The header is one 56 px row plus a 52 px row; the working views fill the window under it
+   with white rails against the window edges on a gray canvas, no card around them. K-04: plan rails 250 / 364. */
+@media (min-width: 1000px) {
+  .topbar { padding:0; }
+  .topbar > .top-row { height:56px; padding:0 16px; gap:6px; }
+  .topbar > .top-sub { height:52px !important; padding:0 20px; border-top:1px solid var(--line); }
+  .brand { font-weight:700; margin-right:6px; }
+  #tabs button { height:56px; padding:0 14px; font-size:14px; }
+  #lib-btn, #project-share { height:34px !important; }
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  :root { --top-h:110px; }
+  main { padding:0 !important; }
+  .planner, .workshop, .preview3d { border:0; border-radius:0; padding:0 !important; background:var(--bg); height:calc(100dvh - var(--top-h)) !important; }
+  .planner-cols { gap:0 !important; grid-template-columns:clamp(200px, 17vw, 250px) minmax(0,1fr) clamp(280px, 25vw, 364px); }
+  .planner-cols > .cases { background:#fff; border-right:1px solid var(--line); padding:16px !important; }
+  .planner-cols > .library { background:#fff; border-left:1px solid var(--line); padding:16px !important; }
+  .planner-cols > .board { padding:24px 28px; }
+  .planner h3 { font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--muted); }
+  .case-item { padding:10px 12px; border-radius:10px; font-size:13px; }
+  .library #sel[hidden] { display:none; }
+  .ws-cols { gap:0 !important; }
+  .ws-cols > .ws-lib { background:#fff; border-right:1px solid var(--line); padding:16px !important; }
+  .ws-cols > :last-child { background:#fff; border-left:1px solid var(--line); padding:18px !important; }
+  .preview3d { gap:0 !important; }
+  .preview3d > * { border:0 !important; border-radius:0 !important; padding:18px !important; }
+  .preview3d > .p3-main { background:var(--bg); }
+  .preview3d > :first-child { background:#fff; border-right:1px solid var(--line) !important; }
+  .preview3d > :last-child { background:#fff; border-left:1px solid var(--line) !important; }
+  .viewer3d { border:0; }
+  .export, .step-export:not(#guided .step-export) { border-radius:12px; margin:18px 28px; height:calc(100dvh - var(--top-h) - 36px) !important; }
+  #guided { height:calc(100dvh - var(--top-h)) !important; padding:12px 16px; }
+}
+@media (min-width: 1400px) and (min-height: 600px) {
+  .ws-cols { grid-template-columns:320px minmax(0,1fr) 340px; }
+  .preview3d { grid-template-columns:300px minmax(0,1fr) 380px; }
+}
