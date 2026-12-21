@@ -736,7 +736,7 @@ svg.ico { flex:none; vertical-align:-3px; }
 /* K-07 onboarding: the header is brand + the affiliation line only; a centered column of two 440px cards */
 .top-note { display:none; font-size:12px; }
 body.is-onboarding .top-note { display:inline; }
-body.is-onboarding #projectbar, body.is-onboarding #tabs, body.is-onboarding .top-gap, body.is-onboarding #export-pill,
+body.is-onboarding #projectbar, body.is-onboarding #tabs, body.is-onboarding .top-gap,
 body.is-onboarding #lib-btn, body.is-onboarding #project-share, body.is-onboarding .top-sub { display:none !important; }
 body.is-onboarding .topbar > .top-row { height:56px; }
 .onboarding { max-width:920px; margin:0 auto; padding:44px 24px 24px; text-align:center; }
@@ -780,3 +780,4 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 #guided .guided-foot { height:72px; margin:0; padding:0 32px; background:#fff; border-top:1px solid var(--line); position:static; }
 #guided .guided-foot .muted { text-align:left; }
 #guided .guided-foot button.primary { height:40px; }
+@media (max-height:800px) { #guided .stepper { height:48px; } #guided .stepline { padding:10px 16px 0; } #guided .guided-body { padding:6px 16px 10px; } #guided .guided-foot { height:56px; } #guided .guided-body > section > h2:first-child { font-size:20px; } #guided .guided-body > section > h2:first-child + p { margin-bottom:8px; } } /* short windows: the case keeps its scale (I-10 tag) */
