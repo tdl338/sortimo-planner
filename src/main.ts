@@ -83,7 +83,7 @@ document.getElementById("lib-btn")!.onclick = () => {
   const lib = view.querySelector<HTMLElement>("#lib-drawer, .ws-lib, .library");
   if (!lib) return;
   lib.scrollIntoView({ block: "nearest" });
-  (lib.querySelector<HTMLElement>("#lib-search, .lib-cards li button, button") ?? lib).focus();
+  (lib.querySelector<HTMLElement>("#lib-search") ?? lib.querySelector<HTMLElement>(".lib-cards li button, button") ?? lib).focus();
   lib.classList.remove("flash");
   void lib.offsetWidth;
   lib.classList.add("flash");
