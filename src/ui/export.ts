@@ -232,9 +232,9 @@ async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: stri
 }
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
-/** PL-06: the bin's tint as a small swatch before its name. key = binId@version. */
+/** PL-06: the bin's tint as a small swatch before its name. key = binId@version, or binId@version@turn<rot> (M-05). */
 const swatch = (key: string) => {
-  const b = store.project.library.find((x) => x.id === key.slice(0, key.lastIndexOf("@")));
+  const b = store.project.library.find((x) => x.id === key.split("@")[0]);
   return b ? `<span class="swatch" style="background:${TINTS[binTint(b)].bg};border-color:${TINTS[binTint(b)].bd}"></span>` : "";
 };
 
@@ -274,9 +274,12 @@ function rowProgress(r: Row): string {
 }
 
 /** L-04: "4 × 3 · H95"; a label card has no footprint. */
-const sizeText = (r: Row) => r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY} · ${heightTag(r.item.spec)}`;
+const sizeText = (r: Row) => r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY} · ${heightTag(r.item.spec)}${turned(r) ? ` <span class="chip rot-chip" title="Turned to fit the 120's half column">rotated</span>` : ""}`;
+/** M-05: a copy turned to fit renders as its own row; the name drops the "(turned to fit)" and a chip says it instead. */
+const turned = (r: Row) => /@turn\d+$/.test(r.item.key);
+const shownName = (r: Row) => r.item.name.replace(/ \(turned to fit\)$/, "");
 /** The name column: tint swatch, name, and a small second line when there is something to add. */
-const nameCell = (r: Row, copies: number, note: string) => `<td class="nm" title="${esc(r.item.name)}">${swatch(r.item.key)}<span class="nm-text"><span class="nm-line">${esc(r.item.name)}${copies > 1 ? ` × ${copies}` : ""}</span>${note ? `<span class="muted also">${esc(note)}</span>` : ""}</span></td>`;
+const nameCell = (r: Row, copies: number, note: string) => `<td class="nm" title="${esc(r.item.name)}">${swatch(r.item.key)}<span class="nm-text"><span class="nm-line">${esc(shownName(r))}${copies > 1 ? ` × ${copies}` : ""}</span>${note ? `<span class="muted also">${esc(note)}</span>` : ""}</span></td>`;
 
 function rowHtml(r: Row): string {
   const others = r.item.cases.slice(1);
@@ -362,7 +365,8 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
     const picked = state.rows.filter((r) => r.picked && !r.item.blocked);
     const finished = picked.filter((r) => r.status === "done" || r.status === "failed" || r.status === "cancelled").length;
     const f = exportQueue.flags();
-    const eta = etaText();
+    const allDone = !state.running && picked.length > 0 && picked.every((r) => r.status === "done"); // M-05
+    const eta = allDone ? "All done" : etaText();
     root.innerHTML = `
       ${state.rows.length ? `
       <h2 class="sr-only">Export</h2>
@@ -371,7 +375,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
           <div class="queue-head">
             <h3>Queue · one bin at a time in this tab</h3>
             <div class="actions">
-              <button class="primary" id="export-start" ${state.running || !picked.length ? "disabled" : ""}>Render and export ${picked.length} bin${picked.length === 1 ? "" : "s"}</button>
+              <button class="primary" id="export-start" ${state.running || !picked.length ? "disabled" : ""}${allDone ? " hidden" : ""}>Render and export ${picked.length} bin${picked.length === 1 ? "" : "s"}</button>
               ${pauseButtonHtml("export", f)}
               ${state.running ? `<button class="ghost" id="export-cancel">Cancel all</button>` : ""}
             </div>

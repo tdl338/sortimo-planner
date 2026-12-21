@@ -52,7 +52,8 @@ test("a 1.5 × 3 turned to fit the 120 keeps its hinge label in the plan and the
   await page.click('button[data-tab="export"]');
   const row = page.locator(".export-table tr[data-row]").first();
   await expect(row).toHaveAttribute("data-row", /@turn180$/);
-  await expect(row).toContainText("turned to fit");
+  await expect(row.locator(".rot-chip")).toHaveText("rotated"); // M-05: a chip after the size, not "(turned to fit)" in the name
+  await expect(row.locator(".swatch")).toHaveCount(1);
   await page.click("#export-start");
   await expect(row).toHaveAttribute("data-status", "done", { timeout: 200_000 });
   const [dl] = await Promise.all([page.waitForEvent("download"), row.locator("[data-dl]").click()]);

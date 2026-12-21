@@ -237,10 +237,9 @@ test.describe("I-14 per-holder card text", () => {
     await expect(legend).toContainText("Holder with card");
     await expect(legend).toContainText("Free face");
     await expect(legend).toContainText("No card fits");
-    // K-20: the legend sits to the right of the plan; under 1100px wide the two stack, legend below.
+    // M-12: the legend sits under the drawing at every width.
     const plan = (await p.locator("svg.lp-plan").boundingBox())!, lg = (await legend.boundingBox())!;
-    if (page.viewportSize()!.width > 1100) expect(lg.x).toBeGreaterThanOrEqual(plan.x + plan.width - 1);
-    else expect(lg.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1);
+    expect(lg.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1);
     await p.locator('[data-cell="0,0"]').click();
     const row = p.locator('[data-face-row="0,0,back"]');
     await expect(row).toBeVisible();

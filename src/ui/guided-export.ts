@@ -5,6 +5,7 @@ import { icon } from "./icons.ts";
 // the rows and the file packing are the Export tab's (export.ts): both views show one run.
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel } from "../model/layout.ts";
+import { heightTag } from "./assembly-plan.ts";
 import { store } from "../state.ts";
 import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, labelCards, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
@@ -84,8 +85,8 @@ export function mountExportStep(el: HTMLElement, client: RenderClient) {
         <ul class="qrows">${items.map(({ row: r, n }) => `
           <li data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
             ${q.dot(r.item.key)}
-            <span class="nm">${esc(r.item.name)}${n > 1 ? ` × ${n}` : ""}</span>
-            <span class="sz muted">${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY}`}</span>
+            <span class="nm">${esc(r.item.name.replace(/ \(turned to fit\)$/, ""))}${n > 1 ? ` × ${n}` : ""}</span>
+            <span class="sz muted">${r.item.kind === "card" ? "card" : `${r.item.spec.footprintX} × ${r.item.spec.footprintY} · ${heightTag(r.item.spec)}${/@turn\d+$/.test(r.item.key) ? ` <span class="chip rot-chip" title="Turned to fit the 120's half column">rotated</span>` : ""}`}</span>
             ${q.bar(r)}
             <span class="est muted">${q.rowMs(r) ? fmtApprox(q.rowMs(r)) : ""}</span>
             <span class="stc">${q.chip(r)}</span>
@@ -102,7 +103,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient) {
     const cards = labelCards(todo);
     $("gx-cards").textContent = cards.slots + cards.dividers
       ? `Label cards: ${cards.slots} for card slots, ${cards.dividers} for divider holders. Render them in the Workshop (Printed label card).`
-      : "Label cards: none needed.";
+      : ""; // M-10: no line when no card is needed
   };
 
   const download = (format: "zip" | "3mf") => downloadPacked(q.pack, format, (text) => { $("gx-file-msg").textContent = text; });

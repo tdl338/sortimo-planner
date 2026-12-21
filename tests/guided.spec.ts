@@ -253,7 +253,7 @@ test("step 4 lists the bins by case, with the Files panel beside the queue", asy
   await expect(files.locator("#gx-3mf-note")).toHaveText("unlocks when all are done · 0 of 3");
   await expect(files.locator("#gx-bed")).toHaveText(/Print bed 256 × 256 · Edit/);
   await expect(files.locator("#gx-magnets")).toHaveText("Magnet holes: on");
-  await expect(files.locator("#gx-cards")).toContainText("Label cards: none needed.");
+  await expect(files.locator("#gx-cards")).toBeHidden(); // M-10: no line when none are needed
   await expect(page.locator("#guided-next")).toHaveText("Done: open the canvas");
 });
 
@@ -551,9 +551,9 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
   await g.locator("#gb-more").click();
   await expect(page).toHaveURL(/#workshop$/);
   const w = page.locator("#bin-form");
-  await expect(w.locator(".ep-card")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
+  await expect(w.locator(".ws-edge label")).toHaveText(["Hinge", "Handle", "Left", "Right"]); // M-07: a segment, as on step 3
   await expect(w.locator(".ep-rotated")).toContainText("turned 180°");
-  await w.locator('.ep-card[data-edge="left"]').click();
+  await w.locator('.ws-edge label[data-edge="left"]').click();
   await expect(w.locator('input[name="labelEdge"][value="left"]')).toBeChecked();
 });
 

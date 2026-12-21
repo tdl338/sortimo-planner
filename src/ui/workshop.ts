@@ -15,7 +15,7 @@ import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
 import { TINTS, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
-import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
+import { rotatedNote } from "./edge-picker.ts";
 
 let viewer: StlViewer | null = null;
 let preview: BinPreview | null = null;
@@ -58,6 +58,10 @@ const clamp = (v: number, lo: number, hi: number, dflt: number) => (Number.isFin
 const opt = (vals: readonly string[], cur: string, label: (v: string) => string = (v) => v) =>
   vals.map((v) => `<option value="${v}"${v === cur ? " selected" : ""}>${label(v)}</option>`).join("");
 /** Edges as the person names them: hinge (back) / handle (front) / left / right. */
+/** M-07: the label edge as the Hinge · Handle · Left · Right segment that guided step 3 uses. */
+const edgeSegHtml = (cur: Edge, rotated: string) =>
+  (rotated ? `<p class="ep-rotated" role="note"><b>Rotated to fit.</b> ${rotated} The label edge is your choice, separate from the rotation.</p>` : "") +
+  `<div class="seg ws-edge" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label data-edge="${e}"><input type="radio" name="labelEdge" value="${e}"${cur === e ? " checked" : ""}><span>${cap(EDGE_LABEL[e])}</span></label>`).join("")}</div>`;
 const edgeText = (v: string) => (v in EDGE_LABEL ? `${EDGE_LABEL[v as Edge]}${v === "back" || v === "front" ? ` (${v})` : ""}` : v);
 
 /** Number field with -/+ buttons (0.5 cell steps). */
@@ -150,8 +154,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label data-custom>Custom height (mm)<input name="customHeight" type="number" min="15" max="150" step="0.5" value="${custom ? spec.height : 45}"></label>
       </fieldset>
       <fieldset class="grp"><legend>Dividers</legend>
-        <label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label>
-        <label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label>
+        <div class="wide zr-pair"><label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label><label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label></div>
         <label class="range-line"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
           <label>Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
@@ -160,7 +163,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </fieldset>
       <fieldset class="grp"><legend>Label</legend>
         <label class="check wide"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
-        <div class="wide"><span class="lbl">Label edge</span>${edgePickerHtml("labelEdge", spec.labelEdge, { rotated: eb ? rotatedNote(store.project, eb.id, spec) : "" })}</div>
+        <div class="wide"><span class="lbl">Label edge</span>${edgeSegHtml(spec.labelEdge, eb ? rotatedNote(store.project, eb.id, spec) : "")}</div>
         <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
         <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
         <label>Label text<input name="labelText" maxlength="40"></label>

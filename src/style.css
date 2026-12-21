@@ -832,6 +832,32 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 .label-picker .lp-card { fill:#fff; stroke:var(--line-d, #8a8d90); stroke-width:1; vector-effect:non-scaling-stroke; }
 .label-picker .lp-card-t { text-anchor:middle; dominant-baseline:central; fill:#18202E; font-weight:600; pointer-events:none; }
 @media (max-width:1100px) { .label-picker { grid-template-columns:1fr; height:auto; } .label-picker .lp-plan { max-height:none; width:100%; } }
+/* M-12 (D-2): steps above the drawing, legend under it; the list on the right, one card per holder. */
+.label-picker .lp-main { display:flex; flex-direction:column; gap:10px; height:100%; min-height:0; }
+.label-picker .lp-main .lp-card-box { flex:1 1 auto; height:auto; }
+.lp-steps { list-style:none; display:flex; flex-wrap:wrap; gap:6px 20px; margin:0; padding:0; font-size:13px; color:var(--ink); }
+.lp-steps li { display:flex; align-items:center; gap:8px; }
+.lp-steps span { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--accent); color:#fff; font-size:11px; font-weight:700; }
+.label-picker .lp-legend { margin:0; }
+.label-picker .lp-list-h { margin:0 0 8px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink); }
+.label-picker .lp-list { margin:0; display:flex; flex-direction:column; gap:8px; }
+.label-picker .lp-list li { flex-wrap:nowrap; gap:10px; padding:8px 10px 8px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.label-picker .lp-list li.none { border:0; padding:0; background:none; }
+.label-picker .lp-list li.bad { background:var(--bad-l); border-color:transparent; }
+.label-picker .lp-where { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; }
+.label-picker .lp-where strong { font-size:13px; font-weight:600; }
+.label-picker .lp-where small { font-size:12px; color:var(--muted); }
+.label-picker li.bad .lp-where small { color:var(--bad); }
+.label-picker .lp-text { flex:0 0 72px; min-width:0; height:30px; font-size:13px; }
+.label-picker .lp-len { flex:none; background:var(--ok-l); border-color:transparent; color:var(--ok); font-size:11px; font-weight:600; }
+.label-picker .lp-list li .x { width:24px; height:24px; padding:0; border:0; background:none; color:var(--muted); font-size:16px; }
+.label-picker .lp-status:empty { display:none; }
+.label-picker .lp-status { margin:10px 0 0; }
+.label-picker .lp-faces { margin:10px 0 0; display:flex; flex-direction:column; gap:8px; }
+.label-picker .lp-face-row { margin:0; padding:9px 12px; border:0; border-radius:8px; font-size:12px; line-height:17px; }
+.label-picker .lp-face-row.free { background:var(--accent-l); color:var(--accent); }
+.label-picker .lp-face-row.nofit { background:var(--bad-l); color:var(--bad); }
+.label-picker .lp-help { margin:12px 0 0; font-size:12px; line-height:17px; }
 
 /* K-05: Render STL sits in the bottom bar; the status row shows only while it renders or has a message. */
 .ws-foot .actions { display:none; }
@@ -1015,3 +1041,39 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 :is(.lp-cell, .lp-face, #grid):focus:not(:focus-visible) { outline:none; }
 .lp-list li .x { flex:none; }
 #quick-add button:has(> svg.ico) { white-space:nowrap; gap:4px; padding:0 10px; } /* L-17: "New bin" stays on one line with its icon */
+
+/* M-07 (X-4): Workshop rail. Steppers centered, ratios side by side, switches at the right end, cards at least 80px. */
+.ws-side .fp-pair .step-row button { justify-content:center; text-align:center; }
+#place-text #place-sub { font-weight:400; }
+.ws-lib .lib-card { min-height:80px; box-sizing:border-box; }
+.ws-lib .lib-card .lib-body { min-width:0; }
+.ws-lib .lib-card .lib-body > .muted { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#bin-form .zr-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+#bin-form .zr-pair label { min-width:0; }
+#bin-form label.check { display:flex; font-size:13px; }
+#bin-form label.check > input[type=checkbox] { order:2; margin:0 0 0 auto; }
+#bin-form .ws-edge { width:100%; }
+#bin-form .ws-edge > label { flex:1; }
+
+/* M-05 (X-6): side texts 12px, Edit as a link, run buttons only while they do something, a chip for turned bins. */
+:is(.export, .step-export) .file-row .muted, :is(.export, .step-export) .files > p, :is(.export, .step-export) .files .sub { font-size:12px; }
+:is(.export, .step-export) .files button[id$="-bed-edit"] { height:auto; padding:0; border:0; background:none; color:var(--accent); font-size:12px; }
+.export .queue-head:has(#export-cancel) #export-start, .step-export:has(#gx-cancel:not([hidden], :disabled)) #gx-start { display:none; }
+.export .queue-head:not(:has(#export-cancel)) #export-pause, .step-export:has(#gx-cancel:disabled) :is(#gx-pause, #gx-cancel) { display:none; }
+.rot-chip { margin-left:6px; background:var(--accent-l); color:var(--accent); border-color:transparent; font-size:11px; font-weight:600; }
+:is(.export-table, .step-export .qrows) .sz { white-space:nowrap; }
+.step-export .qrows li .sz { flex:0 0 86px; }
+.step-export .qrows li .sz:has(.rot-chip) { flex-basis:auto; }
+
+/* M-10 (D-1 step 4): each note on its button's line; no empty card line. */
+.step-export .side-col .file-row { flex-direction:row; align-items:center; gap:8px; }
+.step-export .side-col .file-row .primary { width:auto; flex:1 1 auto; }
+.step-export .side-col .file-row > .muted { flex:0 1 auto; }
+#gx-cards:empty { display:none; }
+
+/* M-14: the bin that renders gets a moving bar (appearance:none removed the browser's own). */
+.row-progress:indeterminate { background:linear-gradient(90deg, var(--accent), var(--accent)) no-repeat 0 0 / 40% 100% #e9ebef; animation:row-run 1.2s ease-in-out infinite alternate; }
+.row-progress:indeterminate::-webkit-progress-bar { background:transparent; }
+.row-progress:indeterminate::-moz-progress-bar { background:transparent; }
+@keyframes row-run { to { background-position:100% 0; } }
+@media (prefers-reduced-motion: reduce) { .row-progress:indeterminate { animation:none; } }
