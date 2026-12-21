@@ -51,11 +51,13 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
     const r = lastReplaced();
     recent.hidden = !r;
     if (r) recent.textContent = `Switch to "${r.name}"`;
+    // WebKit does not focus a clicked button, so focus could stay outside the bar; move it into the menu.
+    pop.querySelector<HTMLButtonElement>("button:not([hidden])")?.focus();
   };
   menu.onclick = () => setOpen(pop.hidden !== false);
   pop.addEventListener("click", (e) => { if ((e.target as Element).closest("button")) setOpen(false); });
   document.addEventListener("click", (e) => { if (!pop.hidden && !el.contains(e.target as Node)) setOpen(false); });
-  el.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { setOpen(false); menu.focus(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { setOpen(false); menu.focus(); } });
   recent.onclick = () => {
     const r = lastReplaced();
     if (r && replaceProject(r, `"${r.name}"`)) { remount(); say(`Switched to ${r.name}.`); }
