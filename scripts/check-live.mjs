@@ -11,14 +11,16 @@ console.log("engine:", await p.textContent("#engine"));
 await p.fill('input[name="labelText"]', "Live");
 const [dl] = await Promise.all([
   p.waitForEvent("download", { timeout: 90000 }),
-  p.click("#render").then(() => p.waitForSelector("#download:not([hidden])", { timeout: 90000 })).then(() => p.click("#download")),
+  (async () => { if (await p.isVisible("#ws-adv > summary")) await p.click("#ws-adv > summary"); })().then(() => p.click("#render")).then(() => p.waitForSelector("#download:not([hidden])", { timeout: 90000 })).then(() => p.click("#download")),
 ]);
 const stl = await (await import("node:fs/promises")).readFile(await dl.path());
 const text = stl.subarray(0, 5).toString();
 const facets = (stl.toString().match(/facet normal/g) || []).length;
 console.log("status:", await p.textContent("#status"), "| file:", dl.suggestedFilename(), stl.length, "bytes,", facets, "facets, starts", JSON.stringify(text));
 if (!(await p.textContent("#result"))?.includes("STL ready")) throw new Error("no success message");
-if (!(await p.isVisible("#viewer canvas"))) throw new Error("no 3D preview");
+// T113: the real render takes the Workshop 3D view's place (the old #viewer stays hidden); the caption says so.
+if (!(await p.isVisible("#viewer canvas, #bin-preview canvas"))) throw new Error("no 3D preview");
+if (!(await p.textContent("#bin-preview-cap").catch(() => ""))?.includes("real render") && !(await p.isVisible("#viewer canvas"))) throw new Error("3D view does not show the render");
 await p.locator("#result").screenshot({ path: process.env.SHOT ?? "test-results/live-result.png" }).catch(() => {});
 if (facets < 100) throw new Error("STL too small");
 const NOTICE = "Not affiliated with, endorsed by or sponsored by Sortimo.";
