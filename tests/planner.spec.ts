@@ -1,11 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 type P = { cases: { kind: string; placements: { x: number; y: number; rot: number }[]; lidSpots?: (string | null)[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: P } } }).sortimo.store.project);
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
   // The engine badge changes the header height when it finishes loading; wait for it so the grid does not shift under a drag.

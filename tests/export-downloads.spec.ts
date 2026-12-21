@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 import { readFileSync } from "node:fs";
 
 // T87: every row's Download works, 12+ in a row on one page (Chromium cut off the 11th in T85).
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });

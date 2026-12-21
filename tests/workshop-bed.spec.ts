@@ -1,8 +1,9 @@
 // WS-08/09/10 (G-05..G-07): print bed field, bed warning, 6 x 8 footprint cap.
 import { expect, test } from "@playwright/test";
+import { goHash } from "./reload";
 
 test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("6");
   await form.locator('input[name="footprintY"]').fill("4");

@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 // J-04: when an engine file fails to fetch, Retry starts the engine again once the network is back (no page reload).
 test("Retry recovers after a failed engine load (J-04)", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });

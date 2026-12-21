@@ -4,7 +4,7 @@
 // (npx playwright show-report). Layout is the same in every engine, so this
 // runs once, on Chromium.
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 const SIZES = [
   { name: "phone", width: 390, height: 844 },
@@ -18,7 +18,7 @@ const SIZES = [
 test.skip(({ browserName, isMobile }) => browserName !== "chromium" || !!isMobile, "layout check runs once, on desktop Chromium with set viewports");
 
 async function setup(page: Page) {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
   await page.click('[data-add-case="320"]');
@@ -37,7 +37,7 @@ test("views fill the window at every width, nothing overflows sideways", async (
   for (const s of SIZES) {
     await page.setViewportSize({ width: s.width, height: s.height });
     for (const tab of ["planner", "preview", "workshop", "export", "about", "howto"]) {
-      await page.goto("./#" + tab);
+      await goHash(page, "./#" + tab);
       await page.waitForTimeout(150);
       expect(await noSideScroll(page), `${tab} at ${s.name} scrolls sideways`).toBe(true);
       // The main area spans the window (minus padding): no fixed cap.
@@ -65,7 +65,7 @@ test("workshop puts the 3D result beside the form on wide screens, below it on n
     return b.left >= a.right;
   });
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("./#workshop");
+  await goHash(page, "./#workshop");
   expect(await sideBySide()).toBe(true);
   await page.setViewportSize({ width: 820, height: 1180 });
   expect(await sideBySide()).toBe(false);
@@ -74,7 +74,7 @@ test("workshop puts the 3D result beside the form on wide screens, below it on n
 test("3D canvas resizes with the window", async ({ page }) => {
   await setup(page);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   const canvas = page.locator("#p3-view canvas");
   await expect(canvas).toBeVisible();
   const before = await width(page, "#p3-view canvas");

@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 type Lib = { library: { name: string; tint?: string }[] };
 const lib = (page: import("@playwright/test").Page) =>
   page.evaluate(() => (window as unknown as { sortimo: { store: { project: Lib } } }).sortimo.store.project.library);
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
 });

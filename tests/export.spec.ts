@@ -1,10 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readFileSync } from "node:fs";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
@@ -25,10 +25,10 @@ async function download(page: Page, button: "#export-zip" | "#export-3mf") {
 }
 
 test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cancel a queued bin (E-01, E-02)", async ({ page }) => {
-  await page.goto("./#export");
+  await goHash(page, "./#export");
   await expect(page.locator("#export-empty")).toBeVisible();
 
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.click('[data-add-case="320"]');
   await quickAdd(page, 1, 1);       // placed once
   await page.locator("[data-place]").first().click(); // 1x1 twice

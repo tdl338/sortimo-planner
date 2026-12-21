@@ -1,6 +1,6 @@
 // GU-01: the Guided shell, GU-02: step 1 Cases, GU-06: step 4 Export. Run with PW_PORT=4196 after npm run -s build.
 import { expect, test, type Page } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -24,7 +24,7 @@ test("the onboarding Guided card opens the stepper at Cases", async ({ page }) =
 });
 
 test("Back and Next walk the four steps; each hosts its view; Done leaves for the canvas", async ({ page }) => {
-  await page.goto("#guided");
+  await goHash(page, "#guided");
   await seed(page);
   const g = page.locator("#guided");
   await expect(g.locator("#guided-summary")).toHaveText("Autosaved · 2 cases · 0 bins"); // live, no remount
@@ -50,7 +50,7 @@ test("Back and Next walk the four steps; each hosts its view; Done leaves for th
 });
 
 test("the Guided / Free canvas switch works on the same project and remembers the step", async ({ page }) => {
-  await page.goto("#guided/bins");
+  await goHash(page, "#guided/bins");
   await seed(page);
   const guided = page.locator('#mode-switch button[data-mode="guided"]');
   const free = page.locator('#mode-switch button[data-mode="free"]');
@@ -69,7 +69,7 @@ test("the Guided / Free canvas switch works on the same project and remembers th
   await expect(page.locator("#project-name")).toHaveValue("Garage kit");
   // The step survives a reload.
   await page.evaluate(() => (window as any).sortimo.store.flush());
-  await page.goto("#guided");
+  await goHash(page, "#guided");
   await expect(page.locator('#guided .stepper button[aria-current="step"]')).toHaveText("3 Bins");
 });
 
@@ -78,7 +78,7 @@ const kinds = (page: import("@playwright/test").Page) => page.evaluate(() => (wi
 const lidSpots = (page: import("@playwright/test").Page, i: number) => page.evaluate((n) => (window as any).sortimo.store.project.cases[n].lidSpots ?? null, i);
 
 test("Next is off with no cases and says what to do; adding a case turns it on", async ({ page }) => {
-  await page.goto("#guided");
+  await goHash(page, "#guided");
   const g = page.locator("#guided");
   await expect(g.locator("#guided-next")).toBeDisabled();
   await expect(g.locator("#guided-hint")).toHaveText("Add a case to go on");
@@ -94,7 +94,7 @@ test("Next is off with no cases and says what to do; adding a case turns it on",
 });
 
 test("-/+ count per kind adds and removes cases; chips carry an x; each kind has an outline picture", async ({ page }) => {
-  await page.goto("#guided");
+  await goHash(page, "#guided");
   const g = page.locator("#guided");
   for (const k of ["330", "320", "120"]) {
     await expect(g.locator(`.kind[data-kind="${k}"] svg.outline`)).toBeVisible();
@@ -120,7 +120,7 @@ test("-/+ count per kind adds and removes cases; chips carry an x; each kind has
 });
 
 test("a 120 radio list sets its lid spot and the lid map shows it; removing the lid frees the 120", async ({ page }) => {
-  await page.goto("#guided");
+  await goHash(page, "#guided");
   const g = page.locator("#guided");
   await expect(g.locator(".lid")).toHaveCount(0); // nothing to map yet
   for (const k of ["330", "320", "120", "120"]) await g.getByRole("button", { name: `One more ${k}` }).click();
@@ -161,12 +161,12 @@ test("a 120 radio list sets its lid spot and the lid map shows it; removing the 
 });
 
 test("a 120 chosen for a lid survives a reload", async ({ page }) => {
-  await page.goto("#guided");
+  await goHash(page, "#guided");
   const g = page.locator("#guided");
   for (const k of ["320", "120"]) await g.getByRole("button", { name: `One more ${k}` }).click();
   await g.locator("fieldset.where").getByLabel("Left spot on 320 #1").check();
   await page.evaluate(() => (window as any).sortimo.store.flush());
-  await page.goto("#guided");
+  await goHash(page, "#guided");
   await reloadFresh(page);
   await expect(page.locator("#guided fieldset.where").getByLabel("Left spot on 320 #1")).toBeChecked();
 });
@@ -222,7 +222,7 @@ const jobCount = (page: Page) => page.evaluate(() => (window as any).__jobs.leng
 const startedFootprints = (page: Page) => page.evaluate(() => (window as any).__jobs.map((j: any) => j.defines.filter((d: string) => /^footprint_[xy]=/.test(d)).join(",")));
 
 async function openExport(page: Page) {
-  await page.goto("#guided/export");
+  await goHash(page, "#guided/export");
   await page.evaluate(async () => {
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
   });
@@ -258,7 +258,7 @@ test("step 4 lists the bins by case, with the Files panel beside the queue", asy
 });
 
 test("with no bins placed the step says so and offers nothing to render", async ({ page }) => {
-  await page.goto("#guided/export");
+  await goHash(page, "#guided/export");
   await expect(page.locator("#gx-empty")).toContainText("No bins are placed yet");
   await expect(page.locator("#gx-actions button")).toHaveCount(0);
   await expect(page.locator("#gx-zip")).toBeDisabled();
@@ -410,7 +410,7 @@ test("Done: open the canvas leaves for the Free canvas with the same project", a
 });
 
 test("the step renders a bin for real and the zip holds a valid STL", async ({ page }) => {
-  await page.goto("#guided/export");
+  await goHash(page, "#guided/export");
   await page.evaluate(async () => {
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
   });
@@ -433,10 +433,10 @@ test("the step renders a bin for real and the zip holds a valid STL", async ({ p
 });
 
 test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next bin makes a new version", async ({ page }) => {
-  await page.goto("#guided/cases");
+  await goHash(page, "#guided/cases");
   await seedBins(page);
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases[0].placements.push({ binId: "b2", version: 1, x: 2, y: 0, rot: 0 }); }); s.store.flush(); });
-  await page.goto("#guided/bins");
+  await goHash(page, "#guided/bins");
   await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
   await expect(g.locator(".bin-group h3")).toHaveText([/330 #1/, /320 #1/]);
@@ -465,9 +465,9 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
 });
 
 test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins get a ✓ chip", async ({ page }) => {
-  await page.goto("#guided/cases");
+  await goHash(page, "#guided/cases");
   await seedBins(page);
-  await page.goto("#guided/bins");
+  await goHash(page, "#guided/bins");
   await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
   await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
@@ -497,9 +497,9 @@ test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins
 });
 
 test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, only sizes with a valid spot", async ({ page }) => {
-  await page.goto("#guided/cases");
+  await goHash(page, "#guided/cases");
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases = [{ id: "a", kind: "120", placements: [] }, { id: "b", kind: "320", placements: [] }]; }); s.store.flush(); });
-  await page.goto("#guided/layout");
+  await goHash(page, "#guided/layout");
   await reloadFresh(page);
   const g = page.locator("#guided .step-layout");
   await expect(g.locator("#gl-title")).toHaveText("Fill the T-BOXX 120");
@@ -521,12 +521,12 @@ test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, on
 });
 
 test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned half bin, same picker in the workshop", async ({ page }) => {
-  await page.goto("#guided/cases");
+  await goHash(page, "#guided/cases");
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => {
     p.library = [{ id: "h1", name: "Spare parts", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: { ...s.DEFAULT_BIN, footprintX: 1.5, footprintY: 3, label: true, labelEdge: "back" } }] }];
     p.cases = [{ id: "a", kind: "120", placements: [{ binId: "h1", version: 1, x: 0, y: 0, rot: 180 }] }];
   }); s.store.flush(); });
-  await page.goto("#guided/bins");
+  await goHash(page, "#guided/bins");
   await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
   await expect(g.locator(".ep-card")).toHaveText(["Hinge", "Handle", "Left", "Right"]);
@@ -548,7 +548,7 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
 });
 
 test("I-10 step 2: the selected bin shows four edge cards, the rotated note and chips of sizes that fit the spot", async ({ page }) => {
-  await page.goto("#guided/cases");
+  await goHash(page, "#guided/cases");
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => {
     const spec = (o: object) => ({ ...s.DEFAULT_BIN, label: true, labelEdge: "back", ...o });
     p.library = [
@@ -558,7 +558,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
     ];
     p.cases = [{ id: "a", kind: "120", placements: [{ binId: "h1", version: 1, x: 0, y: 0, rot: 180 }] }];
   }); s.store.flush(); });
-  await page.goto("#guided/layout");
+  await goHash(page, "#guided/layout");
   await reloadFresh(page);
   const g = page.locator("#guided .step-layout");
   await expect(g.locator("#gl-edit")).toBeHidden(); // nothing selected yet
@@ -589,7 +589,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
 });
 
 test("I-11 wording: a step line, a Next that names the step, a subtitle per case kind read from the model, × in headers", async ({ page }) => {
-  await page.goto("#guided/cases");
+  await goHash(page, "#guided/cases");
   const g = page.locator("#guided");
   const line = g.locator("#guided-stepline"), next = g.locator("#guided-next");
   // Step 1: the line, the subtitles and the Next label.

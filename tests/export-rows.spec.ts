@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 import { readFileSync } from "node:fs";
 
 // EX-02 groups by case, EX-03 bar + download per row, EX-04 Retry with a banner while the queue goes on.
 test("export rows: grouped by case, shared bin once, progress and download per row, retry a failed bin", async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });

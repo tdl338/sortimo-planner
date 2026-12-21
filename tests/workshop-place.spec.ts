@@ -1,9 +1,10 @@
 // WS-06: the workshop bar says whether the bin is saved/placed and where it fits,
 // and places it into that case.
 import { expect, test } from "@playwright/test";
+import { goHash } from "./reload";
 
 test("place bar: save, then place into the case with room", async ({ page }) => {
-  await page.goto("#planner");
+  await goHash(page, "#planner");
   await page.click('[data-add-case="320"]');
   await page.click('button[data-tab="workshop"]');
   await expect(page.locator("#place-text")).toContainText("Not saved to the library yet");

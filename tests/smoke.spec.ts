@@ -3,6 +3,7 @@
 // (public/scad). Set OPENSCAD_BIN to the desktop binary; without it the
 // desktop comparison is skipped and only WASM renders are checked.
 import { test, expect } from "@playwright/test";
+import { goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,7 +41,7 @@ const FEATURES: Record<string, Feature> = {
 test.describe.configure({ mode: "serial" });
 
 test("workshop UI renders the default bin and offers a download", async ({ page, browserName }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   await page.click("#render");
   await expect(page.locator("#download")).toBeVisible({ timeout: 60_000 });
@@ -57,7 +58,7 @@ test("workshop UI renders the default bin and offers a download", async ({ page,
 
 test("the heaviest bin renders in the worker, not on the page thread (T34)", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   const r = await page.evaluate(async () => {
     const { client, toDefines, DEFAULT_BIN } = (window as any).sortimo;
@@ -74,12 +75,12 @@ test("the heaviest bin renders in the worker, not on the page thread (T34)", asy
 
 test("a missing engine file shows a load error instead of hanging", async ({ page }) => {
   await page.route("**/vendor/openscad/openscad.wasm", (r) => r.fulfill({ status: 404, body: "" }));
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine failed to load", { timeout: 30_000 });
 });
 
 test("cancel stops a running render and the next one still works", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   const r = await page.evaluate(async () => {
     const { client, toDefines, DEFAULT_BIN } = (window as any).sortimo;
@@ -94,7 +95,7 @@ test("cancel stops a running render and the next one still works", async ({ page
 });
 
 test("parameters reach the generator (magnets, custom height, label edge)", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   const stats = async (o: Record<string, unknown>) => {
     const bytes = await page.evaluate(async (o) => {
@@ -118,7 +119,7 @@ test("parameters reach the generator (magnets, custom height, label edge)", asyn
 
 for (const [name, overrides] of Object.entries(CASES)) {
   test(`WASM render ${name} matches desktop`, async ({ page }) => {
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
     const r = await page.evaluate(async (o) => {
       const { client, toDefines, DEFAULT_BIN } = (window as any).sortimo;
@@ -156,7 +157,7 @@ for (const [name, overrides] of Object.entries(CASES)) {
 
 for (const [name, f] of Object.entries(FEATURES)) {
   test(`WASM render ${name} matches desktop`, async ({ page }) => {
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
     const r = await page.evaluate(async ({ o, off, card }) => {
       const { client, toDefines, cardDefines, DEFAULT_BIN } = (window as any).sortimo;

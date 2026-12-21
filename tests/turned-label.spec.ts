@@ -1,11 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 import { readFileSync } from "node:fs";
 
 // J-05 (G-02): a half bin turned 180° to fit the 120's half column keeps its label on the edge that is set (hinge),
 // in the plan and in the exported STL.
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });

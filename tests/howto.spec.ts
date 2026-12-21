@@ -1,8 +1,9 @@
 // DO-01: the "How it works" page, linked from the footer (J-03: About and How it works left the tabs) and reachable at #howto.
 import { expect, test } from "@playwright/test";
+import { goHash } from "./reload";
 
 test("How it works opens from the footer link and covers every topic", async ({ page }) => {
-  await page.goto("#planner");
+  await goHash(page, "#planner");
   await expect(page.locator('#tabs button[data-tab="howto"]')).toHaveCount(0);
   await page.locator(".site-footer").getByRole("link", { name: "How it works" }).click();
   await expect(page).toHaveURL(/#howto$/);
@@ -27,7 +28,7 @@ test("How it works opens from the footer link and covers every topic", async ({ 
 });
 
 test("the #howto link opens the page directly", async ({ page }) => {
-  await page.goto("#howto");
+  await goHash(page, "#howto");
   await expect(page.locator("#howto-page h2")).toBeVisible();
   await expect(page.locator('#tabs button[aria-selected="true"]')).toHaveCount(0);
 });

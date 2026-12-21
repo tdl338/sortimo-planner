@@ -1,10 +1,10 @@
 // J-03: the app shell as on the frames: tabs Plan / Workshop / Assembly / Export, a project switcher
 // ("name ▾ · n cases"), "Library · n" and Share link in the top bar; About and How it works in the footer.
 import { test, expect } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
 });
@@ -45,7 +45,7 @@ test("tabs, Library · n, project switcher and footer links", async ({ page }) =
   // New replaces the project; the menu then offers to switch back to it, and switching keeps both.
   await page.click("#project-menu");
   await page.click("#project-new");
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await expect(page.locator("#project-name")).toHaveValue("Untitled");
   await expect(page.locator("#project-cases")).toHaveText("· 0 cases");
   await page.click("#project-menu");

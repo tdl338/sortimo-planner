@@ -2,6 +2,7 @@
 // divider labels and the printed label card reach the spec, refused options block
 // with a reason, and the label card renders to its own download.
 import { expect, test, type Locator } from "@playwright/test";
+import { goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
 async function pick(input: Locator) {
@@ -10,7 +11,7 @@ async function pick(input: Locator) {
 }
 
 test("new workshop controls reach the spec; refused options block with a reason", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   const form = page.locator("#bin-form");
 
   // Slot-only fields appear only for the slot style.
@@ -63,7 +64,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
 
 test("render shows a progress bar and elapsed seconds while it runs", async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   // A big bin with scoops takes a few seconds, long enough to see the progress.
   const form = page.locator("#bin-form");
@@ -79,7 +80,7 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
 });
 
 test("live 3D bin preview redraws on field change, no render, with caption (WS-01)", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   const host = page.locator("#bin-preview");
   await expect(page.getByText("drawn in the browser, no render")).toBeVisible();
   await expect(host.locator("canvas")).toBeVisible();
@@ -97,7 +98,7 @@ test("live 3D bin preview redraws on field change, no render, with caption (WS-0
 });
 
 test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   const host = page.locator("#bin-preview");
   const form = page.locator("#bin-form");
   await expect(host).toHaveAttribute("data-dividers", "0");
@@ -113,7 +114,7 @@ test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({
 });
 
 test("preview toggles between 3D, Top and Section views (WS-03)", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   const host = page.locator("#bin-preview");
   const group = host.getByRole("radiogroup", { name: "Preview view" });
   await expect(group.getByRole("radio", { name: "3D" })).toBeChecked();

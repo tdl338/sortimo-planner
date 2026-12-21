@@ -1,6 +1,7 @@
 // WS-07 (G-12, G-13): the divider-label picker. Click a compartment, then one of its divider
 // faces, to add or remove a card holder; the code field under "Advanced" follows and leads.
 import { expect, test, type Page, type Locator } from "@playwright/test";
+import { goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
 async function pick(input: Locator) {
@@ -12,7 +13,7 @@ async function pick(input: Locator) {
 const showPicker = (page: Page) => page.locator("#ws-view label", { hasText: "Card holders" }).click();
 
 async function threeByTwo(page: Page) {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await showPicker(page);
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("3");
@@ -106,7 +107,7 @@ test("typing in Advanced updates the picker, and the picker keeps what it does n
 });
 
 test("faces where no card fits are hatched red with the reason from the check", async ({ page }) => {
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   await showPicker(page);
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("0.5");

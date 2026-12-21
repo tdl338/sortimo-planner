@@ -1,17 +1,17 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
 });
 
 test("3D tab: empty state, then a 320 with bins and a 120 on its lid", async ({ page }) => {
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   await expect(page.locator("#p3-note")).toContainText("No cases yet");
 
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.click('[data-add-case="320"]');
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "3");
@@ -23,7 +23,7 @@ test("3D tab: empty state, then a 320 with bins and a 120 on its lid", async ({ 
   await page.locator("[data-case]").first().click();
   await page.click('#lid .cd-spot[data-spot="1"]'); await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
 
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   await expect(page.locator("#p3-note")).toHaveText("320 #1: 2 bins, 1 T-BOXX 120 on the lid.");
   const canvas = page.locator("#p3-view canvas");
   await expect(canvas).toBeVisible();
@@ -36,7 +36,7 @@ test("3D tab: empty state, then a 320 with bins and a 120 on its lid", async ({ 
 });
 
 test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.click('[data-add-case="320"]');
   await page.click('[data-add-case="120"]');
   await page.click('[data-add-case="120"]');
@@ -44,7 +44,7 @@ test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", asy
   await page.click('#lid .cd-spot[data-spot="0"]'); await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
   await page.click('#lid .cd-spot[data-spot="1"]'); await page.getByRole("menuitem", { name: "120 #2", exact: true }).click();
 
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   await expect(page.locator("#p3-note")).toHaveText("320 #1: 0 bins, 2 T-BOXX 120 on the lid.");
   const raw = await page.locator(".preview3d").getAttribute("data-bounds");
   const b = JSON.parse(raw!) as Record<string, [number, number, number, number, number, number]>;
@@ -87,7 +87,7 @@ test("3D tab: both 120s on a 320 lid lie inside the lid and do not overlap", asy
 
 // AS-01 / AS-02: the whole project in one scene, view modes, click to select.
 test("3D tab: all cases stand side by side, view modes, labels, click selects", async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.click('[data-add-case="320"]');
   await page.click('[data-add-case="330"]');
   await page.click('[data-add-case="120"]');
@@ -95,7 +95,7 @@ test("3D tab: all cases stand side by side, view modes, labels, click selects", 
   await page.locator("[data-case]").first().click();
   await page.click('#lid .cd-spot[data-spot="0"]'); await page.getByRole("menuitem", { name: "120 #1", exact: true }).click();
 
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   const pv = page.locator(".preview3d");
   await expect(page.locator("#p3-view canvas")).toBeVisible();
   // 320 (with 120 #1 on its lid), 330, and the free-standing 120 #2: three stacks.
@@ -176,7 +176,7 @@ const loadSeed = async (page: import("@playwright/test").Page) => {
     (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
     localStorage.setItem("sortimo-planner/project", JSON.stringify(doc));
   }, seed);
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   await reloadFresh(page); // the store reads localStorage on load
   await expect(page.locator("#p3-view canvas")).toBeVisible();
 };
@@ -264,7 +264,7 @@ test("3D stack panel: unhook a 120 from a lid spot, same update as the Planner l
   await expect(page.locator("#p3-summary")).toContainText("4 stacks");
 
   // The Planner's lid map agrees: the 320's left spot is no longer filled.
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.locator('[data-case="c320"]').click();
   await expect(page.locator('#lid .cd-spot[data-spot="0"]')).not.toHaveClass(/filled/);
   await expect(page.locator("#lid .cd-spot.filled")).toHaveCount(0);
@@ -315,9 +315,9 @@ test("3D bins: dividers and the label shelf on the real, rotated edge; tints mat
   expect(d["bin-0"]!.tint).toBe("green"); expect(d["bin-0"]!.color).toBe("#DBEFE2");
   expect(d["bin-3"]!.tint).toBe("orange"); expect(d["bin-3"]!.color).toBe("#FBE6D0");
   expect(d["bin-5"]!.tint).toBe("purple"); expect(d["bin-5"]!.color).toBe("#EBE0F4");
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   for (const c of ["#DBEFE2", "#FBE6D0", "#EBE0F4"]) await expect(page.locator(`#grid .bin-draw path[fill="${c}"]`).first()).toBeAttached();
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   await expect(page.locator("#p3-view canvas")).toBeVisible();
   await page.locator("#p3-view").screenshot({ path: "test-results/preview3d-bins.png" });
 });
@@ -372,7 +372,7 @@ test("3D plan panel: a project with no bins says so and the Export button is off
     (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
     localStorage.setItem("sortimo-planner/project", JSON.stringify({ schemaVersion: 2, name: "Empty", settings: { bedX: 256, bedY: 256 }, library: [], cases: [{ id: "c1", kind: "320", placements: [] }] }));
   });
-  await page.goto("./#preview");
+  await goHash(page, "./#preview");
   await reloadFresh(page);
   const panel = page.locator("#p3-plan");
   await expect(panel.locator("#p3-print-empty")).toBeVisible();

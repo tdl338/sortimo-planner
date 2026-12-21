@@ -1,12 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 import { readFileSync } from "node:fs";
 
 type Proj = { name: string; library: unknown[]; cases: { kind: string; placements: unknown[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: Proj } } }).sortimo.store.project);
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
 });
@@ -136,7 +136,7 @@ test("an old saved project (autosave) loads turned into the landscape 320 (A15)"
 test("an old share link and an old project file load turned (A15)", async ({ page }) => {
   const { deflateRawSync } = await import("node:zlib");
   const code = deflateRawSync(Buffer.from(JSON.stringify(OLD))).toString("base64url");
-  await page.goto(`./#p=${code}`);
+  await goHash(page, `./#p=${code}`);
   await expect(page.locator("#project-name")).toHaveValue("Old van");
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
   let p = (await project(page)) as unknown as PP;
@@ -145,7 +145,7 @@ test("an old share link and an old project file load turned (A15)", async ({ pag
 
   // The same project as an old file, opened into a new empty project.
   await page.evaluate(() => localStorage.clear());
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await reloadFresh(page);
   await page.setInputFiles("#project-file", { name: "old.sortimo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(OLD)) });
   await expect(page.locator("#project-name")).toHaveValue("Old van");

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 // S-01 on a big project: 3 cases and ~60 bins, built with real clicks (case buttons, size palette), every bin its own
 // library entry with a v2 (label text, dividers, holder text), so the link carries the worst realistic library.
@@ -12,7 +12,7 @@ const body = (p: Proj) => JSON.stringify({ ...p, edited: undefined });
 
 test("a 3-case, ~60-bin project survives reload and a share link in a fresh browser (S-01)", async ({ page, browser }, info) => {
   test.setTimeout(120_000);
-  await page.goto("./#planner");
+  await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
   page.on("dialog", (d) => void d.dismiss()); // the long-link "Save a file instead?" question: keep the link

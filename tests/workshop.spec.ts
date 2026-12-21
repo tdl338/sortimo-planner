@@ -1,7 +1,7 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
 import { expect, test, type Locator } from "@playwright/test";
-import { reloadFresh } from "./reload";
+import { reloadFresh, goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
 async function pick(input: Locator) {
@@ -14,7 +14,7 @@ test.describe("I-13 layout", () => {
 
   test("three columns side by side at 1440 x 900, no long page, and the header chip", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
     const [lib, main, rail] = [await box(".ws-lib"), await box(".ws-main"), await box(".ws-side")];
     expect(lib.x + lib.width, "library ends before the centre column").toBeLessThanOrEqual(main.x + 1);
@@ -46,7 +46,7 @@ test.describe("I-13 layout", () => {
 
   test("the centre column switches between the holder picker and the 3D view", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     await expect(page.locator("#bin-preview canvas")).toBeVisible();
     await expect(page.locator("#label-picker")).toBeHidden();
     await page.locator("#ws-view label", { hasText: "Card holders" }).click();
@@ -61,7 +61,7 @@ test.describe("I-13 layout", () => {
 
 test("phone: the workshop is one column and nothing scrolls sideways", async ({ page, isMobile }) => {
   test.skip(!isMobile, "phone project only");
-  await page.goto("#workshop");
+  await goHash(page, "#workshop");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const a = await page.locator(".ws-main").boundingBox(), b = await page.locator(".ws-side").boundingBox();
   expect(b!.y).toBeGreaterThanOrEqual(a!.y + a!.height - 1);
@@ -72,7 +72,7 @@ test("phone: the workshop is one column and nothing scrolls sideways", async ({ 
 
 test.describe("I-15 control styles", () => {
   test("label style is a segmented Text shelf / Card slot, scoops are wall chips, Size says up to 6 × 8", async ({ page }) => {
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     const form = page.locator("#bin-form");
     await expect(form.locator("legend", { hasText: "Size" })).toContainText("up to 6 × 8");
     // No select or plain checkbox row for these any more.
@@ -99,7 +99,7 @@ test.describe("I-15 control styles", () => {
   });
 
   test("label cards: 'n cards · Add to export' replaces the Render button, and the cards reach the Export queue", async ({ page }) => {
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     await expect(page.locator("#render-card")).toHaveCount(0);
     const form = page.locator("#bin-form");
     await form.locator('input[name="footprintX"]').fill("3");
@@ -123,7 +123,7 @@ test.describe("I-15 control styles", () => {
     await page.click("#save-open");
     await page.click("#sv-go");
     await page.evaluate(() => { const s = (window as any).sortimo.store; s.update((p: any) => { p.cases.push({ id: "c1", kind: "320", placements: [{ binId: p.library[0].id, version: 1, x: 0, y: 0, rot: 0 }] }); }); });
-    await page.goto("#export");
+    await goHash(page, "#export");
     const rows = page.locator("tr[data-row]");
     await expect(rows.filter({ hasText: "Card “Bits” 30 mm" })).toHaveCount(1);
     await expect(rows.filter({ hasText: "Card “Label” 30 mm" })).toHaveCount(1);
@@ -132,7 +132,7 @@ test.describe("I-15 control styles", () => {
   });
 
   test("an old project (no card fields) loads and uses the defaults", async ({ page }) => {
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     const out = await page.evaluate(() => {
       const s = (window as any).sortimo;
       const old: any = { ...s.DEFAULT_BIN };
@@ -142,7 +142,7 @@ test.describe("I-15 control styles", () => {
     });
     expect(out).toBe(true);
     await reloadFresh(page);
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     await page.locator("#ws-lib-list li.lib-card").first().click();
     await expect(page.locator('#bin-form input[name="cardText"]')).toHaveValue("Label");
     await expect(page.locator('#bin-form input[name="cardsInExport"]')).not.toBeChecked();
@@ -152,7 +152,7 @@ test.describe("I-15 control styles", () => {
 
 test.describe("I-14 per-holder card text", () => {
   async function threeByTwo(page: import("@playwright/test").Page) {
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     await page.locator("#ws-view label", { hasText: "Card holders" }).click();
     const form = page.locator("#bin-form");
     await form.locator('input[name="footprintX"]').fill("3");
@@ -225,7 +225,7 @@ test.describe("I-14 per-holder card text", () => {
   });
 
   test("legend under the picker; the no-fit reason is shown at its face", async ({ page }) => {
-    await page.goto("#workshop");
+    await goHash(page, "#workshop");
     await page.locator("#ws-view label", { hasText: "Card holders" }).click();
     const form = page.locator("#bin-form");
     await form.locator('input[name="footprintX"]').fill("0.5");

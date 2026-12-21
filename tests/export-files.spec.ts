@@ -2,6 +2,7 @@
 // client.render that the test finishes by hand (as in export-pill.spec.ts), so the queue stays where the
 // test puts it. Run with PW_PORT=4196 after `vite build`.
 import { expect, test, type Page } from "@playwright/test";
+import { goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -43,7 +44,7 @@ const finishJob = (page: Page, i: number) => page.evaluate((i) => {
 const jobCount = (page: Page) => page.evaluate(() => (window as any).__jobs.length);
 
 async function open(page: Page) {
-  await page.goto("./#export");
+  await goHash(page, "./#export");
   await page.evaluate(async () => {
     localStorage.clear();
     await new Promise((r) => { const q = indexedDB.deleteDatabase("sortimo-planner-stl"); q.onsuccess = q.onerror = q.onblocked = r; });
