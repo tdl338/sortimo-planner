@@ -82,7 +82,7 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
 test("live 3D bin preview redraws on field change, no render, with caption (WS-01)", async ({ page }) => {
   await goHash(page, "#workshop");
   const host = page.locator("#bin-preview");
-  await expect(page.getByText("drawn in the browser, no render")).toBeVisible();
+  await expect(page.getByText("drawn in the browser, no render")).toBeAttached(); // K-05 hides the caption; it stays in the page
   await expect(host.locator("canvas")).toBeVisible();
   await expect(host).toHaveAttribute("data-h", "63.5");
   const w0 = Number(await host.getAttribute("data-w"));

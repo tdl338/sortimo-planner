@@ -41,6 +41,7 @@ await p.click('[data-add-case="320"]');
 await p.fill('#quick-add input[name="x"]', "2");
 await p.fill('#quick-add input[name="y"]', "3");
 await p.click("#quick-add button");
+await p.click("#lib-btn"); // K-04: placing selects the bin; bring the library back
 await p.click("[data-place]");
 const bins = await p.locator("#grid g.bin").count();
 const checks = await p.textContent("#layout-issues");
