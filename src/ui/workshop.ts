@@ -214,6 +214,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     getText: () => labelsIn.value,
     setText: (t) => { labelsIn.value = t; read(); },
     getCardText: () => cardTextIn.value,
+    // K-20: the picker is filled with the bin's tint (the same one the preview uses).
+    getTint: () => (eb ? binTint(eb) : tintFor($<HTMLInputElement>("bin-name").value.trim() || `${spec.footprintX}x${spec.footprintY}`)),
     setHolderText: (k, t) => { spec = { ...spec, holderTexts: withHolderText(spec.holderTexts, k, t) }; read(); },
   });
 

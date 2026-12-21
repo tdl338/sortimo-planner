@@ -2,6 +2,7 @@
 // compartment, then one of its divider faces, to add or remove a card holder. The code
 // field under "Advanced" stays the source of truth: the picker reads it and writes it back.
 import { holderTextOf, type BinSpec } from "../model/bin.ts";
+import { TINTS, type TintName } from "./bin-draw.ts";
 import { faceKey, faceStatuses, innerFaces, planOf, removeEntry, toggleFace, type Face, type FaceStatus } from "../model/label-picker.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -14,12 +15,13 @@ export interface LabelPicker { update(spec: BinSpec): void }
  * `getText` / `setText` read and write the divider-labels code; `setText` must run the
  * workshop's read() so the spec, the checks and this picker update.
  */
-export function mountLabelPicker(host: HTMLElement, io: { getText: () => string; setText: (t: string) => void; getCardText: () => string; setHolderText: (key: string, text: string) => void }): LabelPicker {
+export function mountLabelPicker(host: HTMLElement, io: { getText: () => string; setText: (t: string) => void; getCardText: () => string; getTint?: () => TintName; setHolderText: (key: string, text: string) => void }): LabelPicker {
   const id = `lp-hatch-${++uid}`;
   host.classList.add("label-picker");
   host.innerHTML = `
+    <div class="lp-card-box"><svg class="lp-plan" role="group" aria-label="Plan view of the compartments"></svg></div>
+    <div class="lp-side">
     <p class="muted lp-help">Click a compartment, then a divider face next to it, to add or remove a card holder. Column 0 is the leftmost compartment; row 0 is the front, the handle side. Outer walls take no holder.</p>
-    <svg class="lp-plan" role="group" aria-label="Plan view of the compartments"></svg>
     <p class="lp-status" aria-live="polite"></p>
     <ul class="lp-faces" aria-label="Faces of the picked compartment"></ul>
     <ul class="lp-legend" aria-label="Legend">
@@ -28,7 +30,8 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
       <li><svg viewBox="0 0 22 10" aria-hidden="true"><defs><pattern id="${id}-lg" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect width="1.8" height="4" fill="#a12d2d"/></pattern></defs><rect class="lp-face nofit" x="1" y="1" width="20" height="8" fill="url(#${id}-lg)"/></svg> No card fits</li>
     </ul>
     <h4 class="lp-list-h">Card holders on dividers</h4>
-    <ul class="lp-list" aria-label="Card holders"></ul>`;
+    <ul class="lp-list" aria-label="Card holders"></ul>
+    </div>`;
   const svg = host.querySelector<SVGSVGElement>(".lp-plan")!;
   const statusEl = host.querySelector<HTMLElement>(".lp-status")!;
   const listEl = host.querySelector<HTMLElement>(".lp-list")!;
@@ -50,8 +53,10 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
     const cardText = io.getCardText().trim();
 
     // Geometry in mm; y is flipped so row 0 (front, the handle side) is at the bottom, hinge at the top.
-    const pad = plan.w * 0.07 + 3, vw = plan.w + 2 * pad, vh = plan.h + 2 * pad;
+    const k0 = Math.max((plan.w + 12) / 540, 0.05);
+    const pad = 22 * k0 + 3, vw = plan.w + 2 * pad, vh = plan.h + 2 * pad;
     const k = Math.max(vw / 540, 0.05); // mm per screen pixel when drawn 540 px wide
+    const tint = TINTS[io.getTint?.() ?? "gray"];
     const t = Math.min(Math.max(2.4, 8 * k), 12);
     const Y = (y: number) => -y;
     const strip = (c: { x0: number; x1: number; y0: number; y1: number }, f: Face) => {
@@ -65,13 +70,12 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
 
     const out: string[] = [];
     out.push(`<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${n1(4 * k)}" height="${n1(4 * k)}" patternTransform="rotate(45)"><rect width="${n1(1.8 * k)}" height="${n1(4 * k)}" fill="#a12d2d"/></pattern></defs>`);
-    out.push(`<rect class="lp-outer" x="${n1(-plan.w / 2 - 2)}" y="${n1(Y(plan.h / 2) - 2)}" width="${n1(plan.w + 4)}" height="${n1(plan.h + 4)}" rx="3"/>`);
+    out.push(`<rect class="lp-outer" x="${n1(-plan.w / 2 - 2)}" y="${n1(Y(plan.h / 2) - 2)}" width="${n1(plan.w + 4)}" height="${n1(plan.h + 4)}" rx="3" style="fill:${tint.dk};stroke:${tint.bd}"/>`);
     for (const c of plan.cells) {
       const on = sel?.i === c.i && sel.j === c.j;
-      out.push(`<rect class="lp-cell${on ? " sel" : ""}" data-cell="${c.i},${c.j}" ${rect({ x: c.x0, y: Y(c.y1), w: c.x1 - c.x0, h: c.y1 - c.y0 })} tabindex="0" role="button" aria-pressed="${on}" aria-label="Compartment column ${c.i}, row ${c.j}"/>`);
-      out.push(`<text class="lp-num" x="${n1((c.x0 + c.x1) / 2)}" y="${n1(Y((c.y0 + c.y1) / 2))}" font-size="${n1(11 * k)}">${c.i},${c.j}</text>`);
+      out.push(`<rect class="lp-cell${on ? " sel" : ""}" data-cell="${c.i},${c.j}" ${rect({ x: c.x0, y: Y(c.y1), w: c.x1 - c.x0, h: c.y1 - c.y0 })} tabindex="0" role="button" aria-pressed="${on}" aria-label="Compartment column ${c.i}, row ${c.j}"${on ? "" : ` style="fill:${tint.bg};stroke:${tint.bd}"`}/>`);
     }
-    for (const d of plan.dividers) out.push(`<rect class="lp-div" ${rect({ x: d.x0, y: Y(d.y1), w: d.x1 - d.x0, h: d.y1 - d.y0 })}/>`);
+    for (const d of plan.dividers) out.push(`<rect class="lp-div" style="fill:${tint.bd}" ${rect({ x: d.x0, y: Y(d.y1), w: d.x1 - d.x0, h: d.y1 - d.y0 })}/>`);
     // Faces of the picked compartment go last so they sit on top; the others are drawn but do not take clicks.
     const ordered = [...plan.cells].sort((a, b) => Number(sel?.i === a.i && sel.j === a.j) - Number(sel?.i === b.i && sel.j === b.j));
     for (const c of ordered) {
@@ -88,12 +92,18 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
           // The card, to scale, centred on the face.
           const along = f === "left" || f === "right" ? c.y1 - c.y0 : c.x1 - c.x0, len = Math.min(s.cardLength, along);
           const cd = r.h > r.w ? { x: r.x, y: r.y + (r.h - len) / 2, w: r.w, h: len } : { x: r.x + (r.w - len) / 2, y: r.y, w: len, h: r.h };
-          out.push(`<rect class="lp-card" ${rect(cd)}/>`);
+          // K-20: a white card with its text, not a filled bar.
+          const txt = holderTextOf(spec, key) || cardText;
+          const vert = cd.h > cd.w, cx = cd.x + cd.w / 2, cy = cd.y + cd.h / 2, fs = Math.min(vert ? cd.w : cd.h, 11 * k) * 0.8;
+          out.push(`<rect class="lp-card" ${rect(cd)} rx="${n1(Math.min(cd.w, cd.h) * 0.2)}"/>`);
+          if (txt && fs > 4 * k) out.push(`<text class="lp-card-t" x="${n1(cx)}" y="${n1(cy)}" font-size="${n1(fs)}"${vert ? ` transform="rotate(-90 ${n1(cx)} ${n1(cy)})"` : ""}>${esc(txt)}</text>`);
         }
       }
     }
-    out.push(`<text class="lp-edge" x="0" y="${n1(Y(plan.h / 2) - 2 - 9 * k)}" font-size="${n1(11 * k)}">Back (hinge)</text>`);
-    out.push(`<text class="lp-edge" x="0" y="${n1(Y(-plan.h / 2) + 2 + 9 * k)}" font-size="${n1(11 * k)}">Front (handle) · row 0</text>`);
+    // K-20: edge captions, 11 px / 700 / .14em.
+    const cap = (x: number, y: number, t: string, rot = 0) => `<text class="lp-edge" x="${n1(x)}" y="${n1(y)}" font-size="${n1(11 * k)}" letter-spacing="${n1(1.54 * k)}"${rot ? ` transform="rotate(${rot} ${n1(x)} ${n1(y)})"` : ""}>${t}</text>`;
+    const gap = 2 + 10 * k;
+    out.push(cap(0, Y(plan.h / 2) - gap, "HINGE"), cap(0, Y(-plan.h / 2) + gap, "HANDLE"), cap(-plan.w / 2 - gap, 0, "LEFT", -90), cap(plan.w / 2 + gap, 0, "RIGHT", 90));
     svg.setAttribute("viewBox", `${n1(-vw / 2)} ${n1(-vh / 2)} ${n1(vw)} ${n1(vh)}`);
     svg.innerHTML = out.join("");
 

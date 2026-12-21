@@ -224,7 +224,7 @@ test.describe("I-14 per-holder card text", () => {
     void form;
   });
 
-  test("legend under the picker; the no-fit reason is shown at its face", async ({ page }) => {
+  test("legend beside the picker (K-20); the no-fit reason is shown at its face", async ({ page }) => {
     await goHash(page, "#workshop");
     await page.locator("#ws-view label", { hasText: "Card holders" }).click();
     const form = page.locator("#bin-form");
@@ -236,9 +236,9 @@ test.describe("I-14 per-holder card text", () => {
     await expect(legend).toContainText("Holder with card");
     await expect(legend).toContainText("Free face");
     await expect(legend).toContainText("No card fits");
-    // The legend sits below the plan.
+    // K-20: the legend sits to the right of the plan.
     const plan = (await p.locator("svg.lp-plan").boundingBox())!, lg = (await legend.boundingBox())!;
-    expect(lg.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1);
+    expect(lg.x).toBeGreaterThanOrEqual(plan.x + plan.width - 1);
     await p.locator('[data-cell="0,0"]').click();
     const row = p.locator('[data-face-row="0,0,back"]');
     await expect(row).toBeVisible();

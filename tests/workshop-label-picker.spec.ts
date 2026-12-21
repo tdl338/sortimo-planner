@@ -39,7 +39,7 @@ test("click a compartment, then a divider face: holders are added and removed, a
   const lower = await p.locator('[data-cell="0,0"]').boundingBox();
   const upper = await p.locator('[data-cell="0,1"]').boundingBox();
   expect(lower!.y).toBeGreaterThan(upper!.y);
-  await expect(p).toContainText("Front (handle)");
+  await expect(p.locator(".lp-edge")).toHaveText(["HINGE", "HANDLE", "LEFT", "RIGHT"]); // K-20 edge captions
 
   // Faces show once a compartment is picked; outer walls are never targets.
   await p.locator('[data-cell="0,0"]').click();
