@@ -109,9 +109,8 @@ button.x { background:none; border:0; font-size:18px; color:var(--muted); cursor
 #grid .empty { fill:var(--muted); font-size:14px; }
 #grid g.bin { cursor:grab; }
 #grid g.bin rect, #grid g.bin path { vector-effect:non-scaling-stroke; }
-/* K-03: the renderer colors the bin; only selection and overlap are drawn here. */
+/* K-03: the renderer colors and selects the bin; only overlap is drawn here. */
 #grid g.bin text { pointer-events:none; }
-#grid g.bin.sel rect.hit { stroke:var(--accent); stroke-width:2.5; }
 #grid g.bin.bad .bin-draw > path:nth-of-type(2) { stroke:var(--bad); }
 #grid g.bin .outdated text { fill:#fff; } /* J-01: light on the dark tag */
 .issues li.ok { color:var(--ok); }
