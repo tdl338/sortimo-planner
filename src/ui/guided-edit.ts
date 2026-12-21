@@ -52,6 +52,7 @@ export function mountStepEditor(box: HTMLElement) {
       <p class="muted small">${spec.label ? `Any edge works on any bin. Applies to ${esc(bin.name)}${p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === bin.id).length, 0) > 1 ? " and its copies" : ""}.` : "The label shelf is off: turn it on in step 3."}</p>
       <h4 id="gl-fits-title">${esc(title)}</h4>
       <div class="gl-fits" role="group" aria-labelledby="gl-fits-title">${sizes.map(([x, y]) => `<button type="button" class="chip fit" data-swap-size="${x}x${y}" title="Swap in a ${x} × ${y} bin">${x} × ${y}</button>`).join("")}${lib.map((b) => `<button type="button" class="chip fit lib" data-swap-bin="${b.id}" title="Swap in ${esc(b.name)}">From library: ${esc(b.name)}</button>`).join("")}${sizes.length || lib.length ? "" : `<span class="muted small">Nothing else fits here.</span>`}</div>`;
+    box.querySelector(".edge-picker")!.before(box.querySelector("h4")!); // the rotated note comes first, then "Label edge"
     for (const card of box.querySelectorAll<HTMLElement>(".ep-card"))
       card.querySelector("svg.ep-mini")!.outerHTML = edgePicture(inst.kind, spec, pl.rot, card.dataset.edge as Edge, binTint(bin));
   };
