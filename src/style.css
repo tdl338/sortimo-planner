@@ -300,9 +300,9 @@ li.lib-card .lib-name { font-weight:600; }
 #ver-hist li.cur .hv b { color:var(--accent); }
 .chip.use.this { color:var(--accent); border-color:var(--accent); background:#fff; }
 li.lib-card[hidden] { display:none; }
-#board-title .legend { font-size:12px; margin-top:2px; display:flex; gap:6px; align-items:center; }
-#board-title .lg-label { display:inline-block; width:18px; height:6px; background:#fff; border:1px solid #6b6f73; border-radius:2px; }
-#board-title .lg-div { display:inline-block; width:18px; border-top:1.5px dashed #6b6f73; margin-left:8px; }
+#board-foot .legend { font-size:12px; margin-top:2px; display:flex; gap:6px; align-items:center; }
+#board-foot .lg-label { display:inline-block; width:18px; height:6px; background:#fff; border:1px solid #6b6f73; border-radius:2px; }
+#board-foot .lg-div { display:inline-block; width:18px; border-top:1.5px dashed #6b6f73; margin-left:8px; }
 /* GU-02 / K-14: guided step 1, Cases: one card per case kind on the left, the project on the right. */
 .step-cases { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:40px; align-items:start; }
 .step-cases .sc-left > h2 { margin:0 0 4px; font-size:26px; line-height:1.2; }
@@ -526,7 +526,7 @@ li.lib-card[hidden] { display:none; }
   .planner > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; margin:0; }
   .planner-cols { flex:1; min-height:0; align-items:stretch; }
   .planner-cols > .cases, .planner-cols > .library { min-height:0; overflow-y:auto; padding-right:2px; }
-  .planner-cols > .board { min-height:0; display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; align-content:start; }
+  .planner-cols > .board { min-height:0; display:grid; grid-template-rows:auto auto minmax(0,1fr) auto auto; align-content:start; }
   .board #board-title { font-size:13px; }
   .board #grid { width:auto; height:auto; max-width:100%; max-height:100%; min-height:0; margin:0 auto; align-self:start; justify-self:center; }
   .board .hint { margin:6px 0 0; font-size:12px; }
@@ -862,7 +862,7 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 #guided .gl-edit .gl-fits .chip.lib { background:var(--accent-l) !important; color:var(--accent) !important; }
 #guided .step-layout .size-palette { grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)) !important; }
 #guided .step-layout .lib-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; align-content:start; }
-@media (max-height:800px) { #guided .step-layout #board-title .legend { display:none; } } /* short windows: the case keeps 0.9 px/mm (I-10) */
+@media (max-height:800px) { #guided .step-layout #board-foot .legend { display:none; } } /* short windows: the case keeps 0.9 px/mm (I-10) */
 @media (max-width: 600px) { .step-bins .gb-form .edge-picker { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 #guided .step-layout #grid:focus-visible { outline-offset:-2px; } /* the ring stays off the title line above */
 
@@ -957,6 +957,7 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 /* L-10 Save dialog: two choice cards (r 12, 14px, the chosen one a 2px accent border), each with a 13px muted line;
    the warnings in one orange box. */
 .sv-mode { border:0; padding:0; display:grid; gap:8px; }
+.sv-mode[hidden] { display:none; } /* a new bin has no version choice */
 .sv-mode legend { padding:0 0 6px; }
 .sv-mode label.sv-card { align-items:flex-start; gap:10px; padding:14px; border:1px solid var(--line); border-radius:12px; cursor:pointer; }
 .sv-mode label.sv-card:has(input:checked) { border:2px solid var(--accent); padding:13px; }
@@ -995,3 +996,21 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 #guided .gb-form .check.switch input:checked { background:var(--accent); }
 #guided .gb-form .check.switch input:checked::after { transform:translateX(16px); }
 #guided .gb-form .check.switch input:disabled { opacity:.5; }
+
+/* L-16 the line above the plan: name and size at the left (13px, the name 700), the fill count at the right;
+   under the plan the legend at the left and "n bins · export ≈ t" at the right, 12px. No case: no captions, the message centered. */
+#board-title { display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:13px; color:var(--muted); }
+#board-title b { color:var(--ink); font-weight:700; }
+#board-title .bt-left { min-width:0; }
+.board-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:6px; font-size:12px; color:var(--muted); }
+.board-foot:empty { display:none; }
+#board-foot .legend { margin:0; }
+.board.empty .side-cap, .board.empty #board-title, .board.empty .board-foot { display:none !important; }
+.planner-cols > .board.empty { display:flex !important; align-items:center; justify-content:center; min-height:100%; }
+.board.empty .grid-empty { margin:0; }
+
+/* L-14 card holders: a placed holder is white with a 1px ink line; no focus ring after a mouse click (the keyboard keeps it) */
+.lp-face.held { fill:#fff; stroke:var(--ink); stroke-width:1; }
+:is(.lp-cell, .lp-face, #grid):focus:not(:focus-visible) { outline:none; }
+.lp-list li .x { flex:none; }
+#quick-add button:has(> svg.ico) { white-space:nowrap; gap:4px; padding:0 10px; } /* L-17: "New bin" stays on one line with its icon */

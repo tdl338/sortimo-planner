@@ -614,7 +614,7 @@ test("I-11 wording: a step line, a Next that names the step, a subtitle per case
   await next.click();
   await expect(line).toHaveText("Step 2 of 4 · case 1 of 2");
   await expect(next).toHaveText("Next: tune bins");
-  await expect(page.locator("#board-title")).toContainText("8 × 6 cells");
+  await expect(page.locator("#board-title")).toContainText("8 × 6 ·") /* L-16: "8 × 6 · H63", no "cells" */;
   await expect(page.locator("#board-title")).not.toContainText("8 x 6");
   await g.locator('.gl-case:has-text("320 #1")').click();
   await expect(line).toHaveText("Step 2 of 4 · case 2 of 2");

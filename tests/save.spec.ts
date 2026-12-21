@@ -120,7 +120,7 @@ test("an old saved project (autosave) loads turned into the landscape 320 (A15)"
   await reloadFresh(page);
   await expect(page.locator("#project-name")).toHaveValue("Old van");
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
-  await expect(page.locator("#board-title")).toContainText("8 × 6 cells");
+  await expect(page.locator("#board-title")).toContainText("8 × 6 ·") /* L-16: "8 × 6 · H63", no "cells" */;
   await expect(page.locator("#layout-issues")).toContainText("No problems");
   const p = (await project(page)) as unknown as PP;
   expect(p.schemaVersion).toBe(2);

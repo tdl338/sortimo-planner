@@ -21,7 +21,7 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
   host.innerHTML = `
     <div class="lp-card-box"><svg class="lp-plan" role="group" aria-label="Plan view of the compartments"></svg></div>
     <div class="lp-side">
-    <p class="muted lp-help">Click a compartment, then a divider face next to it, to add or remove a card holder. Column 0 is the leftmost compartment; row 0 is the front, the handle side. Outer walls take no holder.</p>
+    <p class="muted lp-help">Click a compartment, then a divider face next to it, to add or remove a card holder. The handle row is the front, the hinge row the back. Outer walls take no holder.</p>
     <p class="lp-status" aria-live="polite"></p>
     <ul class="lp-faces" aria-label="Faces of the picked compartment"></ul>
     <ul class="lp-legend" aria-label="Legend">
@@ -42,7 +42,16 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
   let note = "";
   let focusSel = "";
 
-  const place = (i: number, j: number, f: string) => `Column ${i}, row ${j} · ${f} face`;
+  // L-14: places named as the frame does, "Left column, handle row" (row 0 is the front, the handle side).
+  const dims = () => { const c = spec ? planOf(spec).cells : []; return { nx: Math.max(1, ...c.map((x) => x.i + 1)), ny: Math.max(1, ...c.map((x) => x.j + 1)) }; };
+  const colName = (i: number, n: number) => (n === 1 ? "" : i === 0 ? "Left column" : i === n - 1 ? "Right column" : n === 3 ? "Middle column" : `Column ${i + 1}`);
+  const rowName = (j: number, n: number) => (n === 1 ? "" : j === 0 ? "handle row" : j === n - 1 ? "hinge row" : n === 3 ? "middle row" : `row ${j + 1}`);
+  const cellName = (i: number, j: number) => {
+    const { nx, ny } = dims(), c = colName(i, nx), r = rowName(j, ny);
+    const s = c && r ? `${c}, ${r}` : c || r || "The compartment";
+    return s[0]!.toUpperCase() + s.slice(1);
+  };
+  const place = (i: number, j: number, f: string) => `${cellName(i, j)} · ${f} face`;
   const faceText = (s: FaceStatus) => (s.ok ? (s.placed ? `holder placed, ${s.cardLength} mm card` : `a ${s.cardLength} mm card fits`) : `no card fits: ${s.reason}`);
 
   function render() {
@@ -73,7 +82,7 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
     out.push(`<rect class="lp-outer" x="${n1(-plan.w / 2 - 2)}" y="${n1(Y(plan.h / 2) - 2)}" width="${n1(plan.w + 4)}" height="${n1(plan.h + 4)}" rx="3" style="fill:${tint.dk};stroke:${tint.bd}"/>`);
     for (const c of plan.cells) {
       const on = sel?.i === c.i && sel.j === c.j;
-      out.push(`<rect class="lp-cell${on ? " sel" : ""}" data-cell="${c.i},${c.j}" ${rect({ x: c.x0, y: Y(c.y1), w: c.x1 - c.x0, h: c.y1 - c.y0 })} tabindex="0" role="button" aria-pressed="${on}" aria-label="Compartment column ${c.i}, row ${c.j}"${on ? "" : ` style="fill:${tint.bg};stroke:${tint.bd}"`}/>`);
+      out.push(`<rect class="lp-cell${on ? " sel" : ""}" data-cell="${c.i},${c.j}" ${rect({ x: c.x0, y: Y(c.y1), w: c.x1 - c.x0, h: c.y1 - c.y0 })} tabindex="0" role="button" aria-pressed="${on}" aria-label="Compartment: ${esc(cellName(c.i, c.j))}"${on ? "" : ` style="fill:${tint.bg};stroke:${tint.bd}"`}/>`);
     }
     for (const d of plan.dividers) out.push(`<rect class="lp-div" style="fill:${tint.bd}" ${rect({ x: d.x0, y: Y(d.y1), w: d.x1 - d.x0, h: d.y1 - d.y0 })}/>`);
     // Faces of the picked compartment go last so they sit on top; the others are drawn but do not take clicks.
@@ -112,7 +121,7 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
     if (plan.nx * plan.ny === 1) statusEl.textContent = "This bin has no dividers. Add zones (for example Zones X “1,1”) to get compartments with divider faces.";
     else if (!sel) statusEl.textContent = note || "Pick a compartment.";
     else {
-      statusEl.textContent = `${note ? note + " · " : ""}Compartment column ${sel.i}, row ${sel.j}`;
+      statusEl.textContent = `${note ? note + " · " : ""}${cellName(sel.i, sel.j)}`;
       facesEl.innerHTML = innerFaces(plan, sel.i, sel.j).map((f) => {
         const st = faces.get(faceKey(sel!.i, sel!.j, f))!;
         const state = st.ok ? (st.placed ? "held" : "free") : "nofit";
@@ -126,7 +135,7 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
     const rows = results.map((r, n) => {
       const m = /^(-?\d+),(-?\d+),(\w+)$/.exec(r.entry);
       const where = m ? place(Number(m[1]), Number(m[2]), m[3]!) : r.entry.trim();
-      const rm = `<button type="button" class="ghost" data-remove="${n}" aria-label="Remove holder ${esc(where)}">Remove</button>`;
+      const rm = `<button type="button" class="x" data-remove="${n}" aria-label="Remove holder ${esc(where)}" title="Remove holder">×</button>`; // L-14
       if (!r.ok) return `<li class="bad" data-entry="${esc(r.entry)}"><span class="lp-where"><strong>${esc(where)}</strong> · can't be placed: ${esc(r.reason)}</span>${rm}</li>`;
       const own = holderTextOf(spec!, r.entry);
       return `<li class="ok" data-entry="${esc(r.entry)}"><span class="lp-where"><strong>${esc(where)}</strong></span>` +

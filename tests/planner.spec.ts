@@ -70,7 +70,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
 
 test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)", async ({ page }) => {
   await page.click('[data-add-case="320"]');
-  await expect(page.locator("#board-title")).toContainText("8 × 6 cells");
+  await expect(page.locator("#board-title")).toContainText("8 × 6 ·") /* L-16: "8 × 6 · H63", no "cells" */;
   await expect(page.locator("#cap-handle")).toHaveText(/handle side/i); // K-21: captions, not title words
   await expect(page.locator("#board-title")).toContainText("H63");
   await expect(page.locator("#fill")).toHaveText(/ of 48 cells filled$/);
@@ -98,10 +98,10 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
 
   // A 330 is the same; a 120 has no handle and stays upright 3.5 x 5.
   await page.click('[data-add-case="330"]');
-  await expect(page.locator("#board-title")).toContainText("8 × 6 cells");
+  await expect(page.locator("#board-title")).toContainText("8 × 6 ·") /* L-16: "8 × 6 · H63", no "cells" */;
   await expect(page.locator("#grid .handle")).toHaveCount(1);
   await page.click('[data-add-case="120"]');
-  await expect(page.locator("#board-title")).toContainText("3.5 × 5 cells");
+  await expect(page.locator("#board-title")).toContainText("3.5 × 5 ·") /* L-16 */;
   await expect(page.locator("#grid .handle")).toHaveCount(0);
 });
 

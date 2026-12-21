@@ -53,7 +53,7 @@ test("click a compartment, then a divider face: holders are added and removed, a
   await expect(code(page)).toHaveValue("0,0,right");
   await expect(p.locator('[data-face="0,0,right"]')).toHaveAttribute("data-state", "held");
   await expect(p.locator("li.ok")).toHaveCount(1);
-  await expect(p.locator("li.ok")).toContainText("Column 0, row 0 · right face");
+  await expect(p.locator("li.ok")).toContainText("Left column, handle row · right face") /* L-14: named as the frame does */;
   await expect(p.locator("li.ok .lp-len")).toHaveText("30 mm");
   await expect(p.locator("li.ok .lp-text")).toHaveAttribute("placeholder", "Label");
 
@@ -73,7 +73,7 @@ test("click a compartment, then a divider face: holders are added and removed, a
   await expect(p.locator("li.ok")).toHaveCount(1);
 
   // The Remove button on the list does the same.
-  await p.locator("li.ok button", { hasText: "Remove" }).click();
+  await p.locator("li.ok button[data-remove]") /* L-14: an × */.click();
   await expect(code(page)).toHaveValue("");
   await expect(p.locator("li.none")).toBeVisible();
 
@@ -102,7 +102,7 @@ test("typing in Advanced updates the picker, and the picker keeps what it does n
   await p.locator('[data-cell="1,0"]').click();
   await p.locator('[data-face="1,0,left"]').click();
   await expect(code(page)).toHaveValue("0,1,right; 9,9,left");
-  await p.locator("li.bad button", { hasText: "Remove" }).click();
+  await p.locator("li.bad button[data-remove]") /* L-14: an × */.click();
   await expect(code(page)).toHaveValue("0,1,right");
 });
 

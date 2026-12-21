@@ -2,6 +2,7 @@
 // 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { icon } from "./icons.ts";
+import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
@@ -87,6 +88,7 @@ export function mountPlanner(host: HTMLElement) {
         <div class="side-cap" id="cap-hinge">Hinge side</div>
         <svg id="grid" xmlns="${SVGNS}" tabindex="0" aria-label="Case grid"></svg>
         <div class="side-cap" id="cap-handle" hidden>Handle side</div>
+        <div class="board-foot" id="board-foot"></div>
         <p id="grid-empty" class="grid-empty" hidden>Add a case to start.</p>
         <!-- K-04: the drag and keys hint lives in How it works -->
       </div>
@@ -216,11 +218,14 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       svg.style.display = "none";
       $<HTMLElement>("grid-empty").hidden = false;
       $("board-title").textContent = "";
+      $("board-foot").textContent = "";
+      el.querySelector(".board")!.classList.add("empty"); // L-16: no captions over the message, which sits centered
       drawnPpm = 0;
       return;
     }
     svg.style.display = "";
     $<HTMLElement>("grid-empty").hidden = true;
+    el.querySelector(".board")!.classList.remove("empty");
     const c = CASES[inst.kind];
     // One <svg> per case: viewBox in mm, origin at the outer top-left (spec "Units"). The width is fluid;
     // the cap keeps a tall 120 from filling the screen.
@@ -234,9 +239,14 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const filled = inst.placements.reduce((a, pl) => { const r = rectOf(p.library, pl); return a + (r ? r.w * r.h : 0); }, 0);
     const total = c.cellsX * c.cellsY, n = inst.placements.length;
     $<HTMLElement>("cap-handle").hidden = !c.handleEdge;
-    $("board-title").innerHTML = `<b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} cells · ${hClass} · <span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>` +
-      `${esc(outdatedNote(p, inst))}` +
-      `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones · ${n} bin${n === 1 ? "" : "s"}</div>`;
+    // L-16: name and size at the left, the fill count at the right; the legend and the export time go under the plan.
+    const outdated = outdatedNote(p, inst);
+    $("board-title").innerHTML = `<span class="bt-left"><b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} · ${hClass}${outdated ? `<span class="bt-note">${esc(outdated)}</span>` : ""}</span>` +
+      `<span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>`;
+    const distinct = [...new Map(inst.placements.map((pl) => [`${pl.binId}@${pl.version}`, pl])).values()];
+    const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
+    $("board-foot").innerHTML = `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones</div>` +
+      `<span class="bf-right" id="board-est">${n} bin${n === 1 ? "" : "s"}${n ? ` · export ${fmtApprox(ms)}` : ""}</span>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
     svg.innerHTML = caseLayersSvg(inst.kind, ppm) +
