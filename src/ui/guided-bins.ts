@@ -1,5 +1,5 @@
-// GU-05: guided step 3, Bins. Chips of the placed bins grouped by case (done = green check, current
-// = blue), a top view of the current bin and a mini plan of where it sits, the common controls
+// GU-05: guided step 3, Bins. Chips of the placed bins grouped by case (done = green check, the copy
+// being edited = blue), a top view of the current bin and a mini plan of where it sits, the common controls
 // (dividers, label edge and text, height), "More in the Workshop" for the rest, a notice when the
 // bin is used in more than one case, and "Save and next bin" with a save dialog: a new version
 // (copies updated) or a separate bin.
@@ -18,6 +18,7 @@ import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 let current: string | null = null; // library bin id
+let currentCase: string | null = null; // the case whose copy is being edited (K-14: one chip is lit, not every copy)
 const done = new Set<string>();
 let draft: BinSpec | null = null;
 let rendering = false; // replacing innerHTML blurs a focused field, whose change must not re-enter
@@ -56,16 +57,19 @@ function renderStep(el: HTMLElement) {
   if (!draft) draft = { ...base.spec };
   const spec = draft;
   const usedIn = gs.filter((g) => g.ids.includes(bin.id)).map((g) => g.c);
-  const chips = gs.filter((g) => g.ids.length).map((g) => `<div class="bin-group"><h3>${esc(caseLabel(p, g.c))}</h3><div class="chips">${g.ids.map((id) => {
+  const inst = usedIn.find((c) => c.id === currentCase) ?? usedIn[0]!;
+  currentCase = inst.id;
+  const chips = gs.filter((g) => g.ids.length).map((g) => `<div class="bin-group"><h3>${esc(caseLabel(p, g.c))} · ${g.ids.length}</h3><div class="chips">${g.ids.map((id) => {
     const b = p.library.find((x) => x.id === id)!;
-    const st = id === current ? "current" : done.has(id) ? "done" : "";
-    return `<button type="button" class="chip bin-chip ${st}" data-bin="${id}"${id === current ? ' aria-current="true"' : ""}>${done.has(id) ? "✓ " : ""}${esc(b.name)}</button>`;
+    const here = id === current && g.c.id === inst.id;
+    const st = here ? "current" : done.has(id) ? "done" : "";
+    return `<button type="button" class="chip bin-chip ${st}" data-bin="${id}" data-case="${g.c.id}"${here ? ' aria-current="true"' : ""}>${done.has(id) ? "✓ " : ""}${esc(b.name)}</button>`;
   }).join("")}</div></div>`).join("");
 
   // Top view of the bin, about 1.2 px per mm, and a mini plan of its first case.
   const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM, ppm = 1.2;
   const top = `<svg class="bin-top" viewBox="-4 -4 ${fx + 8} ${fy + 8}" role="img" aria-label="Top view of ${esc(bin.name)}">${binSvg(spec, { x: 0, y: 0, w: fx, h: fy }, 0, { name: spec.labelText || bin.name, pxPerMm: ppm, tint: binTint(bin), id: "gb" })}</svg>`;
-  const inst = usedIn[0]!, { W, H, gx, gy } = caseGeom(inst.kind), cy = CASES[inst.kind].cellsY;
+  const { W, H, gx, gy } = caseGeom(inst.kind), cy = CASES[inst.kind].cellsY;
   const rects = inst.placements.map((q) => {
     const r = rectOf(p.library, q);
     return r ? `<rect x="${gx + r.x * CELL_MM + 1}" y="${gy + (cy - r.y - r.h) * CELL_MM + 1}" width="${r.w * CELL_MM - 2}" height="${r.h * CELL_MM - 2}" rx="4" class="${q.binId === bin.id ? "here" : "other"}"/>` : "";
@@ -75,12 +79,16 @@ function renderStep(el: HTMLElement) {
   const zones = (z: string) => Math.max(1, z.split(",").filter(Boolean).length);
   const changes = specChanges(base.spec, spec);
   el.innerHTML = `<section class="step-bins">
-    <h2>Shape your bins</h2>
-    <div class="bin-groups">${chips}</div>
-    ${usedIn.length > 1 ? `<p class="notice" id="gb-multi">${esc(bin.name)} is used in ${usedIn.length} cases (${usedIn.map((c) => esc(caseLabel(p, c))).join(", ")}). A new version updates every copy.</p>` : ""}
+    <div class="gb-left">
+      <h2>Shape your bins</h2>
+      <div class="bin-groups">${chips}</div>
+    </div>
     <div class="bin-edit">
-      <figure>${top}<figcaption>${esc(bin.name)} · v${base.n} · ${spec.footprintX} × ${spec.footprintY} · ${heightMm(spec.height)} mm</figcaption></figure>
-      <figure>${plan}<figcaption>In ${esc(caseLabel(p, inst))}</figcaption></figure>
+      <div class="gb-view">
+        <figure class="gb-bin"><figcaption><b>${esc(bin.name)}</b> <span class="chip ver">v${base.n}</span> <span class="chip">${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}</span></figcaption><div class="gb-card">${top}</div></figure>
+        <figure class="gb-where"><figcaption>Where it sits · ${esc(caseLabel(p, inst))}</figcaption>${plan}</figure>
+      </div>
+      <div class="gb-side">
       <form id="gb-form" class="gb-form">
         <fieldset><legend>Dividers</legend>
           <label>Across <input name="zx" type="number" min="1" max="8" value="${zones(spec.zonesX)}"></label>
@@ -93,10 +101,12 @@ function renderStep(el: HTMLElement) {
           <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${(typeof spec.height === "number" ? "custom" : spec.height) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
           ${typeof spec.height === "number" ? `<label>Custom height (mm) <input name="hmm" type="number" min="15" max="150" step="0.5" value="${spec.height}"></label>` : ""}</fieldset>
       </form>
+        <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, card holders</span></p>
+        ${usedIn.length > 1 ? `<p class="notice" id="gb-multi">${esc(bin.name)} is used in ${usedIn.length} cases (${usedIn.map((c) => esc(caseLabel(p, c))).join(", ")}). A new version updates every copy.</p>` : ""}
+        <div class="gb-actions"><p class="gb-status muted" id="gb-status">${changes.length ? `Changed from v${base.n}: ${esc(changes.join(", "))}` : `No changes from v${base.n}.`}</p>
+        <button type="button" class="primary" id="gb-next">Save and next bin</button></div>
+      </div>
     </div>
-    <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, card holders</span></p>
-    <p class="gb-status muted" id="gb-status">${changes.length ? `Changed from v${base.n}: ${esc(changes.join(", "))}` : `No changes from v${base.n}.`}</p>
-    <p><button type="button" class="primary" id="gb-next">Save and next bin</button></p>
     <dialog id="gb-save" aria-labelledby="gb-save-t"><form method="dialog">
       <h3 id="gb-save-t">Save ${esc(bin.name)}</h3>
       <ul>${changes.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
@@ -122,13 +132,14 @@ function renderStep(el: HTMLElement) {
   });
   el.querySelector(".bin-groups")!.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLElement>("[data-bin]");
-    if (!b || b.dataset.bin === current) return;
-    current = b.dataset.bin!; draft = null; mountBinsStep(el);
+    if (!b || (b.dataset.bin === current && b.dataset.case === currentCase)) return;
+    if (b.dataset.bin !== current) draft = null; // another copy of the same bin keeps the edits
+    current = b.dataset.bin!; currentCase = b.dataset.case!; mountBinsStep(el);
   });
   $("#gb-more").onclick = () => { openInWorkshop(bin.id); location.hash = "#workshop"; };
   const next = () => {
     done.add(bin.id);
-    current = all.find((id) => !done.has(id)) ?? null; draft = null;
+    current = all.find((id) => !done.has(id)) ?? null; currentCase = null; draft = null;
     mountBinsStep(el);
   };
   const dlg = $<HTMLDialogElement>("#gb-save");
@@ -138,7 +149,7 @@ function renderStep(el: HTMLElement) {
     const mode = (dlg.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value ?? "version");
     const note = $<HTMLInputElement>("#gb-note").value.trim() || undefined;
     // Move on first: the store update may remount the step.
-    done.add(bin.id); current = all.find((id) => !done.has(id)) ?? null; draft = null;
+    done.add(bin.id); current = all.find((id) => !done.has(id)) ?? null; currentCase = null; draft = null;
     store.update((pr) => saveBin(pr, bin, spec, mode as "version" | "new", note, inst.id));
     if (el.isConnected) mountBinsStep(el);
   });

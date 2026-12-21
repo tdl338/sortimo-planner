@@ -366,20 +366,56 @@ li.lib-card[hidden] { display:none; }
 .step-export .files, .export .files { margin:0; }
 .step-export .files h3, .export .files h3 { margin:0 0 8px; }
 .step-export .file-row, .export .file-row { display:flex; flex-direction:column; gap:2px; margin-bottom:10px; align-items:flex-start; }
-/* GU-05 guided step 3, Bins */
-.step-bins .bin-groups { display:flex; flex-wrap:wrap; gap:8px 24px; }
-.step-bins .bin-group h3 { margin:6px 0 4px; font-size:13px; color:var(--muted); }
-.step-bins .bin-chip { cursor:pointer; padding:2px 10px; border:1px solid var(--line); border-radius:14px; background:var(--bg); margin:0 4px 4px 0; }
-.step-bins .bin-chip.done { border-color:var(--ok); color:var(--ok); }
-.step-bins .bin-chip.current { border-color:var(--accent); background:var(--accent); color:#fff; }
-.step-bins .notice { background:var(--warn-l); border:1px solid var(--warn); border-radius:6px; padding:6px 10px; font-size:13px; }
-.step-bins .bin-edit { display:grid; grid-template-columns:minmax(160px,240px) minmax(160px,260px) 1fr; gap:16px; align-items:start; margin-top:10px; }
-@media (max-width: 900px) { .step-bins .bin-edit { grid-template-columns:1fr 1fr; } .step-bins .gb-form { grid-column:1 / -1; } }
-.step-bins figure { margin:0; } .step-bins figure svg { width:100%; height:auto; }
-.step-bins figcaption { font-size:12px; color:var(--muted); }
+/* GU-05 / K-14 guided step 3, Bins: chips by case, the bin and where it sits, the controls. */
+.step-bins { display:grid; grid-template-columns:300px minmax(0,1fr); gap:24px; align-items:start; }
+.step-bins > h2, .step-bins > p { grid-column:1 / -1; }
+.step-bins .gb-left h2 { margin:0 0 12px; font-size:26px; line-height:1.2; }
+.step-bins .bin-group h3 { margin:10px 0 6px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+/* !important: the K-02 base button rule outranks two classes. */
+.step-bins .bin-chip { cursor:pointer; height:24px !important; padding:0 10px !important; border:0 !important; border-radius:12px !important; background:#fff !important; color:var(--ink) !important; font-size:12px !important; margin:0 4px 6px 0; }
+.step-bins .bin-chip.done { background:var(--ok-l) !important; color:var(--ok) !important; }
+.step-bins .bin-chip.current { background:var(--accent) !important; color:#fff !important; }
+.step-bins .bin-edit { display:grid; grid-template-columns:380px minmax(0,1fr); gap:24px; align-items:start; min-width:0; }
+.step-bins figure { margin:0; }
+.step-bins .gb-bin figcaption { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.step-bins .gb-bin figcaption b { font-size:18px; }
+.step-bins .gb-card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; }
+.step-bins .bin-top { display:block; width:100%; height:auto; max-height:300px; }
+.step-bins .gb-where { margin-top:12px; }
+.step-bins .gb-where figcaption { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+.step-bins .mini-plan { display:block; width:100%; max-width:180px; height:auto; margin:0 auto; }
 .step-bins .mini-plan rect.other { fill:var(--line); stroke:var(--line); } .step-bins .mini-plan rect.here { fill:#BFDBFE; stroke:var(--accent); stroke-width:3; }
-.step-bins .gb-form fieldset { border:1px solid var(--line); border-radius:6px; margin:0 0 8px; padding:6px 10px; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
-.step-bins .gb-form input[type=number] { width:4em; }
+.step-bins .gb-form fieldset { border:0; border-top:1px solid var(--line); margin:0; padding:8px 0 10px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-end; min-width:0; }
+.step-bins .gb-form fieldset:first-child { border-top:0; padding-top:0; }
+.step-bins .gb-form legend { float:left; width:100%; padding:0; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+.step-bins .gb-form label { display:flex; flex-direction:column; gap:4px; font-size:13px; flex:1 1 0; min-width:120px; }
+.step-bins .gb-form label.check { flex-direction:row; align-items:center; gap:6px; flex-basis:100%; }
+.step-bins .gb-form input:not([type=checkbox]):not([type=radio]) { width:100%; }
+.step-bins .gb-form .edge-picker { flex-basis:100%; }
+.step-bins .gb-form .ep-card { background:#fff; padding:6px; gap:4px; }
+.step-bins .gb-form .ep-card:has(input:checked) { padding:5px; }
+.step-bins .gb-form .ep-rotated { flex-basis:100%; margin:0; }
+.step-bins .gb-form .seg { display:flex; flex-basis:100%; overflow:hidden; }
+.step-bins .gb-form .seg label { flex:1; min-width:0; }
+.step-bins .gb-form .seg span { display:block; text-align:center; }
+.step-bins .gb-more { margin:4px 0 10px; font-size:12px; }
+.step-bins .notice { margin:0 0 10px; background:#FFF8E6; border:1px solid #F0D58A; border-radius:10px; padding:10px 12px; font-size:13px; }
+.step-bins .gb-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.step-bins .gb-status { margin:0; font-size:12px; }
+@media (max-width: 1199px) { .step-bins { grid-template-columns:220px minmax(0,1fr); gap:16px; } .step-bins .bin-edit { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:16px; } }
+@media (max-width: 900px) { .step-bins, .step-bins .bin-edit { grid-template-columns:minmax(0,1fr); } }
+.step-bins .gb-actions { position:sticky; bottom:0; background:var(--bg); padding:4px 0; }
+/* Short windows: tighter controls, so the notice and Save stay in view at 1280 x 720. */
+@media (max-height:800px) {
+  .step-bins .gb-left h2 { font-size:20px; } .step-bins .bin-top { max-height:210px; } .step-bins .mini-plan { max-width:150px; }
+  .step-bins .gb-form fieldset { padding:5px 0 6px; gap:4px 12px; }
+  .step-bins .gb-form label { gap:2px; }
+  .step-bins .gb-form input:not([type=checkbox]):not([type=radio]) { height:30px; }
+  .step-bins .gb-form .ep-mini { width:32px; height:24px; }
+  .step-bins .gb-more { margin:2px 0 6px; } .step-bins .gb-more button { height:30px !important; }
+  .step-bins .notice { margin-bottom:4px; padding:6px 10px; font-size:12px; }
+  .step-bins #gb-next { height:34px; }
+}
 
 /* Export rows grouped by case, with a bar per row, a download and a failed banner (EX-02, EX-03, EX-04) */
 .export-table tr.case-group th { background:var(--bg); font-size:13px; padding-top:10px; }
