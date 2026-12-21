@@ -13,7 +13,7 @@ import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChang
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
-import { binTint, tintFor } from "./bin-draw.ts";
+import { TINTS, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
@@ -76,8 +76,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <div id="sv-summary" class="sv-summary" aria-label="What changed"></div>
       <fieldset class="sv-mode" id="sv-modes">
         <legend>Save as</legend>
-        <label><input type="radio" name="svMode" value="version" checked> <span id="sv-ver-text"></span></label>
-        <label><input type="radio" name="svMode" value="new"> <span id="sv-new-text"></span></label>
+        <label class="sv-card"><input type="radio" name="svMode" value="version" checked> <span class="sv-card-text"><span id="sv-ver-text"></span><small class="muted" id="sv-ver-sub"></small></span></label>
+        <label class="sv-card"><input type="radio" name="svMode" value="new"> <span class="sv-card-text"><span id="sv-new-text"></span><small class="muted" id="sv-new-sub">A new library bin at v1. Nothing placed changes.</small></span></label>
       </fieldset>
       <label class="sv-note">Version note<input id="ver-note" placeholder="optional"></label>
       <ul id="sv-warn" class="issues sv-warn"></ul>
@@ -384,13 +384,17 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       if (copies.length) {
         const dlg = $<HTMLDialogElement>("upd-dialog"), list = $("upd-list");
         const boxes = () => [...list.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+        // L-10: a green ✓ and "Ferrules v4 saved" as the title; rows with the bin's swatch, name, place and v2 → v4.
+        $("upd-title").innerHTML = `<span class="upd-ok" aria-hidden="true">${icon("check")}</span>${escH(eb.name)} v${n} saved`;
+        const sw = TINTS[binTint(eb)];
         $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${eb.name}. Choose which to update to v${n}.`;
         list.innerHTML = [...new Set(copies.map((c) => c.caseId))].map((id) => {
           const c = store.project.cases.find((x) => x.id === id)!;
           return `<fieldset class="upd-case"><legend>${escH(caseLabel(store.project, c))} · ${CASES[c.kind].name}</legend>` +
             copies.filter((x) => x.caseId === id).map((x) =>
-              `<label class="upd-copy"><input type="checkbox" data-key="${escH(x.key)}" checked> <span class="upd-place">${x.place}</span> <span class="muted">now v${x.version}</span>` +
-              `<span class="chip ${x.fits ? "ok" : "bad"}">${x.fits ? `fits · max ${x.maxMm}` : "too tall here"}</span></label>`).join("") +
+              // L-10: a copy that is too tall here starts unticked.
+              `<label class="upd-copy"><input type="checkbox" data-key="${escH(x.key)}"${x.fits ? " checked" : ""}> <span class="swatch" style="background:${sw.bg};border-color:${sw.bd}"></span><span class="upd-name">${escH(eb.name)}</span> <span class="upd-place">${x.place}</span> <span class="muted upd-ver">v${x.version} → v${n}</span>` +
+              `<span class="chip ${x.fits ? "ok" : "warn"}">${x.fits ? `fits · max ${x.maxMm}` : "too tall here"}</span></label>`).join("") +
             `</fieldset>`;
         }).join("");
         const yes = $<HTMLButtonElement>("upd-yes");
@@ -435,6 +439,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     if (eb) {
       $("sv-ver-text").textContent = changes.length || !renamed ? `A new version, v${next} of ${eb.name}` : `Rename ${eb.name} (no new version)`;
       $("sv-new-text").textContent = `A separate bin, "${copyName(defaultName(), libNames())}"`;
+      $("sv-ver-sub").textContent = changes.length || !renamed ? `Numbered automatically. v${latest(eb).n} stays in the history.` : "The name changes; the shape stays the same."; // L-10
     }
     svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : changes.length ? `Save v${next}` : "Save name";
     $("sv-title").textContent = eb ? `Save ${eb.name}` : "Save to the library";
