@@ -7,6 +7,7 @@
 // floor, rim and scoops `bg`. Curved corners blend between the two by their normal.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { BinSpec } from "../model/bin.ts";
 import { TINTS, type TintName } from "./bin-draw.ts";
 import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
@@ -18,6 +19,13 @@ export interface BinPreview {
   update(spec: BinSpec, tint?: TintName): void;
   /** Show the bin in 3D, from the top, or cut along its middle. */
   setView(v: PreviewView): void;
+  /**
+   * T113: show the generator's real STL for `spec` in place of the sketch. It stays while update() gets the
+   * same spec (a tint change keeps it) and gives way to the sketch on the first real change.
+   */
+  showRender(stl: ArrayBuffer, spec: BinSpec): void;
+  /** What the view shows: the live sketch or the real render. */
+  source(): "sketch" | "render";
   dispose(): void;
 }
 
@@ -144,6 +152,18 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     host.dataset.tint = t;
   };
   let bin: THREE.Group | null = null;
+  // T113: the real render, lit so its shape reads (base grid, magnet recesses, wedge shelf), with the sketch's edges.
+  const renderMat = lit(TINTS.gray.fr);
+  let rendered: { key: string; group: THREE.Group } | null = null;
+  let lastTint: TintName = "gray";
+  const specKey = (sp: BinSpec) => JSON.stringify(sp);
+  const dropRender = () => {
+    if (!rendered) return;
+    scene.remove(rendered.group);
+    dispose1(rendered.group);
+    rendered = null;
+    host.dataset.source = "sketch";
+  };
   let framedSize = "";  // the w × d × height last framed; a new size frames again so the bin keeps its ~65%
   let shape: BinShape | null = null;
   let height = 0;  // total height, the lip included
@@ -210,10 +230,32 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   host.style.position = "relative";
   host.dataset.view = view;
   host.dataset.camera = "ortho";
+  host.dataset.source = "sketch";
   // Geometries belong to one drawing; the materials are shared and live as long as the preview.
   const dispose1 = (g: THREE.Group) => g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
 
   return {
+    source: () => (rendered ? "render" : "sketch"),
+    showRender(stl, spec) {
+      dropRender();
+      const geo = new STLLoader().parse(stl);
+      // The generator's bin is centered on the origin; the sketch's origin is its front-left corner.
+      const s = binShape(spec);
+      const g = new THREE.Group();
+      const mesh = new THREE.Mesh(geo, renderMat);
+      mesh.position.set(s.w / 2, s.d / 2, 0);
+      g.add(mesh);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), mats.edge);
+      e.position.copy(mesh.position);
+      g.add(e);
+      rendered = { key: specKey(spec), group: g };
+      if (bin) bin.visible = false;
+      scene.add(g);
+      host.dataset.source = "render";
+      renderMat.color.set(TINTS[lastTint].fr);
+      renderMat.emissive.set(TINTS[lastTint].fr).multiplyScalar(1 - LIT_UP);
+      draw();
+    },
     setView(v) {
       if (v === view) return;
       view = v;
@@ -222,6 +264,11 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       draw();
     },
     update(spec, tint = "gray") {
+      lastTint = tint;
+      // T113: the real render stays for the spec it was made from; any real change goes back to the sketch.
+      if (rendered && rendered.key !== specKey(spec)) dropRender();
+      renderMat.color.set(TINTS[tint].fr);
+      renderMat.emissive.set(TINTS[tint].fr).multiplyScalar(1 - LIT_UP);
       const s = binShape(spec);
       shape = s;
       cut.constant = -s.d / 2;
@@ -230,6 +277,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       const det = binDetails(spec);
       height = Math.max(s.h, det.total);
       bin = buildBin(s, det, mats);
+      bin.visible = !rendered;
       scene.add(bin);
       host.dataset.w = s.w.toFixed(2);
       host.dataset.d = s.d.toFixed(2);
@@ -250,6 +298,8 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       ro.disconnect();
       controls.dispose();
       if (bin) dispose1(bin);
+      dropRender();
+      renderMat.dispose();
       for (const m of [mats.wall, mats.inner, mats.divider, mats.white, mats.card, mats.edge]) m.dispose();
       renderer.dispose();
       renderer.domElement.remove();
