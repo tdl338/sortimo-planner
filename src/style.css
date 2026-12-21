@@ -678,3 +678,22 @@ body.is-onboarding .topbar > .top-row { height:56px; }
 .onb-recent { font-weight:500; }
 .onb-foot { margin:22px 0 0; font-size:12px; }
 .onboarding #onb-msg:empty { display:none; }
+
+/* K-11 guided shell: white step bar (60px), circles joined by lines, body without a card, 72px footer */
+#guided .stepper { margin:0; height:60px; padding:0 32px; background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:center; flex-wrap:nowrap; gap:0; }
+#guided .stepper li { display:flex; align-items:center; }
+#guided .stepper li + li::before { content:""; width:36px; height:2px; background:#e9ebef; margin:0 10px; }
+#guided .stepper li:has(button.done) + li::before { background:var(--accent); }
+#guided .stepper button { border:0; background:none; padding:0; border-radius:0; gap:8px; font-size:13px; color:var(--muted); }
+#guided .stepper button[aria-current="step"] { color:var(--ink); font-weight:600; border:0; }
+#guided .stepper .num { width:26px; height:26px; background:#e9ebef; color:var(--muted); font-size:12px; font-weight:700; }
+#guided .stepper button.done .num { background:var(--accent); color:#fff; font-size:0; }
+#guided .stepper button.done .num::before { content:"✓"; font-size:12px; }
+#guided .stepper button[aria-current="step"] .num { background:#fff; color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+#guided .stepline { margin:0; padding:26px 40px 0; }
+#guided .guided-body { padding:8px 40px 26px; }
+#guided .guided-body > section > h2:first-child { font-size:26px; font-weight:700; line-height:1.2; margin:0 0 4px; }
+#guided .guided-body > section > h2:first-child + p { font-size:14px; color:var(--muted); margin:0 0 16px; }
+#guided .guided-foot { height:72px; margin:0; padding:0 32px; background:#fff; border-top:1px solid var(--line); position:static; }
+#guided .guided-foot .muted { text-align:left; }
+#guided .guided-foot button.primary { height:40px; }
