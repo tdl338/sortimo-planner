@@ -444,7 +444,8 @@ test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next
   await expect(g.locator(".bin-group h3")).toHaveText([/330 #1/, /320 #1/]);
   await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
   await expect(g.locator(".bin-top")).toBeVisible();
-  await expect(g.locator(".mini-plan rect.here")).toHaveCount(1);
+  // L-15: the mini plan draws the bins as the plan does; this bin's copies carry the accent outline (.gb-here).
+  await expect(g.locator(".mini-plan .gb-here")).toHaveCount(1);
   await expect(g.locator("#gb-multi")).toHaveCount(0);
   // L-15: "Save and next bin" is the footer's main button (#guided-next), not a button in the page.
   // No change: Save and next just moves on.

@@ -5,12 +5,12 @@
 // (copies updated) or a separate bin.
 import { CASES, CELL_MM } from "../model/cases.ts";
 import { heightMm, type BinSpec, type Edge } from "../model/bin.ts";
-import { caseLabel, rectOf } from "../model/layout.ts";
+import { caseLabel, placedSpec, rectOf, specOf } from "../model/layout.ts";
 import { addBin, addVersion, copyName, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { LibraryBin, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { EDGE_LABEL } from "../model/bin.ts";
-import { binSvg, binTint, TINTS } from "./bin-draw.ts";
+import { binSvg, binTint } from "./bin-draw.ts";
 import { caseGeom, caseLayersSvg } from "./case-draw.ts";
 import { openInWorkshop } from "./workshop.ts";
 import { GUIDED_HASH, setStepTail } from "./guided.ts";
@@ -19,6 +19,8 @@ import { rotatedNote } from "./edge-picker.ts";
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 /** L-15: the label edge is one segment, Hinge · Handle · Left · Right. */
 const EDGES: Edge[] = ["back", "front", "left", "right"];
+/** The mini plan of the case, in px wide (its CSS max-width). */
+const MINI_PX = 180;
 
 let current: string | null = null; // library bin id
 let currentCase: string | null = null; // the case whose copy is being edited (K-14: one chip is lit, not every copy)
@@ -90,16 +92,19 @@ function renderStep(el: HTMLElement) {
   const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM, ppm = 1.2;
   const top = `<svg class="bin-top" viewBox="-4 -4 ${fx + 8} ${fy + 8}" role="img" aria-label="Top view of ${esc(bin.name)}">${binSvg(spec, { x: 0, y: 0, w: fx, h: fy }, 0, { name: spec.labelText || bin.name, pxPerMm: ppm, tint: binTint(bin), id: "gb" })}</svg>`;
   const { W, H, gx, gy } = caseGeom(inst.kind), cy = CASES[inst.kind].cellsY;
-  // L-15: the whole case in gray; this bin in its own tint.
-  const t = TINTS[binTint(bin)];
-  const rects = inst.placements.map((q) => {
-    const r = rectOf(p.library, q);
-    if (!r) return "";
+  // L-15: the case drawn like the plan (case layers and every bin with its lines, at this mini's scale).
+  // Every other bin is gray; this bin is in its own tint with a thin accent outline. The case is gray too.
+  const mini = MINI_PX / W;
+  const bins = inst.placements.map((q, i) => {
+    const r = rectOf(p.library, q), s = specOf(p.library, q);
+    if (!r || !s) return "";
     const here = q.binId === bin.id;
-    const paint = here ? ` fill="${t.bg}" stroke="${t.bd}"` : "";
-    return `<rect x="${gx + r.x * CELL_MM + 1}" y="${gy + (cy - r.y - r.h) * CELL_MM + 1}" width="${r.w * CELL_MM - 2}" height="${r.h * CELL_MM - 2}" rx="4" class="${here ? "here" : "other"}"${paint}/>`;
+    const rect = { x: r.x * CELL_MM, y: (cy - r.y - r.h) * CELL_MM, w: r.w * CELL_MM, h: r.h * CELL_MM };
+    const drawn = binSvg(placedSpec(inst.kind, s, q.rot), rect, q.rot, { name: "", pxPerMm: mini, tint: here ? binTint(bin) : "gray", id: `gw${i}`, lines: true });
+    const outline = here ? `<rect class="gb-here" x="${rect.x + 1}" y="${rect.y + 1}" width="${rect.w - 2}" height="${rect.h - 2}" rx="4"/>` : "";
+    return drawn + outline;
   }).join("");
-  const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(bin.name)} sits in ${esc(caseLabel(p, inst))}"><g class="gb-case-gray">${caseLayersSvg(inst.kind, 0.3)}</g>${rects}</svg>`;
+  const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(bin.name)} sits in ${esc(caseLabel(p, inst))}"><g class="gb-case-gray">${caseLayersSvg(inst.kind, mini)}</g><g class="bins" transform="translate(${gx} ${gy})">${bins}</g></svg>`;
 
   const zones = (z: string) => Math.max(1, z.split(",").filter(Boolean).length);
   const changes = specChanges(base.spec, spec);
