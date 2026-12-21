@@ -127,7 +127,7 @@ test.describe("I-15 control styles", () => {
     const rows = page.locator("tr[data-row]");
     await expect(rows.filter({ hasText: "Card “Bits” 30 mm" })).toHaveCount(1);
     await expect(rows.filter({ hasText: "Card “Label” 30 mm" })).toHaveCount(1);
-    await expect(rows.filter({ hasText: "Card “Label” 30 mm" }).locator("td").nth(4)).toHaveText("2"); // two holders share one card render
+    await expect(rows.filter({ hasText: "Card “Label” 30 mm" }).locator(".nm-line")).toHaveText("Card “Label” 30 mm × 2"); // two holders share one card render (L-09: the count sits in the name line)
     await expect(rows.filter({ hasText: "Bits v1" })).toHaveCount(1);
   });
 
