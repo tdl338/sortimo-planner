@@ -129,10 +129,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="place-bar" id="place-bar">
           <span id="place-text"><strong id="place-head"></strong><span class="pt-sep"> · </span><span id="place-sub" class="muted"></span></span>
           <button type="button" class="primary" id="place-btn" hidden></button>
+          <button type="button" class="ghost" id="render">Render STL</button>
           <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
         </div>
         <div class="actions">
-          <button class="primary" id="render">Render STL</button>
           <button class="ghost" id="cancel" hidden>Cancel</button>
           <span class="muted" id="status"></span>
           <progress id="progress" hidden></progress>
