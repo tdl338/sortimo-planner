@@ -69,19 +69,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const custom = typeof spec.height === "number";
   el.innerHTML = `
   <section class="panel workshop">
-    <div class="ws-head">
-    <h2>Workshop</h2>
-    <span class="chip ws-chip" id="ws-chip" data-testid="ws-chip"></span>
-    <div class="lib-bar">
-      <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
-        ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
-      <label>Name<input id="bin-name" value="${escH(eb?.name ?? "")}" placeholder="e.g. Screws M3"></label>
-      <div class="lib-actions">
-        <button class="primary" id="save-open" aria-haspopup="dialog">Save…</button>
-        <span class="muted" id="lib-state"></span>
-      </div>
-    </div>
-    </div>
     <dialog id="save-dialog" class="upd sv"><form method="dialog" id="sv-form">
       <h3 id="sv-title">Save to the library</h3>
       <div id="sv-summary" class="sv-summary" aria-label="What changed"></div>
@@ -112,9 +99,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <button class="ghost" id="ws-new">New bin</button>
       <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
     </aside><div class="ws-main">
-      <div class="ws-tabs">
+      <div class="ws-head">
+        <h2 class="sr-h2">Workshop</h2>
+        <input id="bin-name" class="ws-title" aria-label="Bin name" value="${escH(eb?.name ?? "")}" placeholder="Name this bin">
+        <span class="chip ws-chip" id="ws-chip" data-testid="ws-chip"></span>
+        <div class="ws-tabs">
         <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["holders", "Card holders"], ["3d", "3D"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
         <span class="muted ws-hint" id="ws-view-hint"></span>
+        </div>
       </div>
       <ul class="issues" id="issues"></ul>
       <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
@@ -194,6 +186,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <p class="wide muted cards-list" id="cards-list"></p>
       </fieldset>
     </form>
+    <div class="lib-bar ws-save">
+      <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
+        ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
+      <div class="lib-actions">
+        <button class="primary" id="save-open" aria-haspopup="dialog">Save…</button>
+        <span class="muted" id="lib-state"></span>
+      </div>
+    </div>
     </div></div>
   </section>`;
 
