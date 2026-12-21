@@ -645,3 +645,7 @@ dialog .row { gap:10px; justify-content:flex-end; }
   .ws-cols { grid-template-columns:320px minmax(0,1fr) 340px; }
   .preview3d { grid-template-columns:300px minmax(0,1fr) 380px; }
 }
+
+/* K-24 empty states: the empty-plan message is HTML text over the canvas; a blocked guided step 1 reads on its Next button */
+.grid-empty { margin:44px 0; text-align:center; color:var(--muted); font-size:14px; }
+#guided .guided-foot button.primary:disabled { color:#fff; background:#c9d2e6; }

@@ -53,7 +53,9 @@ export function mountGuided(el: HTMLElement, step: Step, host: (step: Step, body
     line.textContent = summary();
     const blocked = step === "cases" && store.project.cases.length === 0;
     next.disabled = blocked;
-    hint.textContent = blocked ? NEXT_HINT : "";
+    // K-24: a blocked step 1 says why on the button itself; the hint line stays empty.
+    next.textContent = blocked ? NEXT_HINT : NEXT_LABEL[step];
+    hint.textContent = "";
   };
   sync();
   const off = store.subscribe(() => { if (!line.isConnected) off(); else sync(); });
