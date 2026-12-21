@@ -1,6 +1,6 @@
 /* K-13, L-04, L-09: the export queue in both views, the Export tab (.export) and guided step 4 (.step-export):
    the queue on the left, a 380px right column (time left, Order, Files). Look only: no behaviour. */
-:is(.step-export, .export) .export-grid { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:24px; align-items:start; }
+:is(.step-export, .export) .export-grid { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:24px; }
 @media (min-width: 1000px) and (max-width: 1199px) { :is(.step-export, .export) .export-grid { grid-template-columns:minmax(0,1fr) 300px; gap:14px; } }
 @media (max-width: 999px) { :is(.step-export, .export) .export-grid { grid-template-columns:minmax(0,1fr); } }
 :is(.step-export, .export) .queue-col { min-width:0; }
