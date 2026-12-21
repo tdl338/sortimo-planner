@@ -978,3 +978,20 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 .upd-copy .swatch { width:14px; height:14px; border-radius:4px; border:1px solid; flex:none; }
 .upd-copy .upd-name { font-weight:600; }
 .upd-copy .chip.warn { background:var(--warn-l); color:#7A3A06; }
+/* ---- L-15: guided steps 2 and 3 (designer's check of 32f5aef; frames X-2, D-1-step3) ---- */
+/* Step 2: 26px title; the board title repeats it, so it goes; the Selected panel goes in guided. */
+#guided .step-layout #gl-title { font-size:26px; font-weight:700; line-height:1.2; }
+#guided #board-title, #guided #sel { display:none !important; }
+/* Step 3: saved bins in the success colors, with the check mark the chip already carries. */
+#guided .bin-chip.done { background:var(--ok-l); border-color:var(--ok); color:var(--ok); }
+/* Step 3: the whole case in gray, the bin's own tint on top of it. */
+#guided .gb-where .gb-case-gray { filter:grayscale(1); opacity:.7; }
+#guided .gb-where .mini-plan .gb-here { fill:none; stroke:var(--accent); stroke-width:1.5px; vector-effect:non-scaling-stroke; }
+/* Step 3: the label edge is one segment; the label shelf is a 36 × 20 switch. */
+#guided .gb-edge { margin-bottom:8px; }
+#guided .gb-form .check.switch { flex-direction:row; align-items:center; gap:8px; }
+#guided .gb-form .check.switch input { appearance:none; -webkit-appearance:none; width:36px; height:20px; margin:0; flex:none; border-radius:10px; background:var(--line); position:relative; cursor:pointer; }
+#guided .gb-form .check.switch input::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .15s; }
+#guided .gb-form .check.switch input:checked { background:var(--accent); }
+#guided .gb-form .check.switch input:checked::after { transform:translateX(16px); }
+#guided .gb-form .check.switch input:disabled { opacity:.5; }
