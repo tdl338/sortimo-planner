@@ -19,6 +19,14 @@ const FLOOR = 6;       // mm, drawn case floor
 const LID = 8;         // mm, drawn lid thickness
 const LIT_UP = 0.743;  // share of an up-facing face's color the scene lights give it (see makeMats)
 const GAP = 2;         // mm between neighboring bins, so edges read
+const ACCENT = 0x2b59c3; // --accent
+/** The frame's case edges: a box's outline in #AEB6C2, as a child of the box. */
+const edgesOf = (mesh: THREE.Mesh, m: THREE.LineBasicMaterial) => {
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), m);
+  e.name = "edges";
+  mesh.add(e);
+  return mesh;
+};
 
 let selectedCase: string | null = null;
 /** I-19: the bin picked in the right panel's mini plan (placement index in that case), kept across rebuilds. */
@@ -98,6 +106,7 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   const box = (w: number, d: number, h: number, x: number, y: number, z: number, m: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), m);
     mesh.position.set(x + w / 2, y + d / 2, z + h / 2);
+    if (m === mats.shell) edgesOf(mesh, mats.shellEdge);
     g.add(mesh);
     return mesh;
   };
@@ -156,22 +165,25 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   return g;
 }
 
-interface Mats { free: THREE.LineDashedMaterial; handle: THREE.Material; edge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(t: TintName): TintMats; dispose(): void }
+interface Mats { free: THREE.LineDashedMaterial; freeFill: THREE.Material; handle: THREE.Material; edge: THREE.LineBasicMaterial; shellEdge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; label: THREE.Material; bin(t: TintName): TintMats; dispose(): void }
 interface TintMats { name: TintName; body: THREE.Material; divider: THREE.Material; shelf: THREE.Material }
 function makeMats(): Mats {
-  const shell = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, transparent: true, opacity: 0.35, depthWrite: false });
-  const lid = new THREE.MeshStandardMaterial({ color: 0x80868c, transparent: true, opacity: 0.5, depthWrite: false });
+  // K-12: light glassy case and lid so the bins keep their tint, with the frame's #AEB6C2 edges on both.
+  const shell = new THREE.MeshStandardMaterial({ color: 0xd3d9e1, transparent: true, opacity: 0.25, depthWrite: false });
+  const lid = new THREE.MeshStandardMaterial({ color: 0xd6dce5, transparent: true, opacity: 0.35, depthWrite: false });
+  const shellEdge = new THREE.LineBasicMaterial({ color: 0xaeb6c2 });
   const label = new THREE.MeshStandardMaterial({ color: 0x222222 });
   const handle = new THREE.MeshStandardMaterial({ color: 0x4a4f54, roughness: 0.7 });
   const edge = new THREE.LineBasicMaterial({ color: 0x1b1b1b });
-  const free = new THREE.LineDashedMaterial({ color: 0x2563eb, dashSize: 8, gapSize: 6 });
+  const free = new THREE.LineDashedMaterial({ color: ACCENT, dashSize: 8, gapSize: 6 });
+  const freeFill = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide });
   // The plan's colors: body = bg, dividers = bd (its outline), label shelf = fr (its label band).
   // Under the scene's lights an up-facing face comes out at LIT_UP of its albedo (measured: a floor pixel is ~0.88 of the
   // plan's color in sRGB, ~0.74 in linear light). The emissive term tops up exactly that part, so floors and rims show the
   // plan's color and the walls still shade a little darker.
   const mk = (c: string) => { const col = new THREE.Color(c); return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7 }); };
   const bins = new Map(TINT_NAMES.map((t) => [t, { name: t, body: mk(TINTS[t].bg), divider: mk(TINTS[t].bd), shelf: mk(TINTS[t].fr) }] as const));
-  return { free, edge, shell, lid, label, handle, bin: (t) => bins.get(t)!, dispose() { [free, edge, shell, lid, label, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.dispose(); b.divider.dispose(); b.shelf.dispose(); } } };
+  return { free, freeFill, edge, shellEdge, shell, lid, label, handle, bin: (t) => bins.get(t)!, dispose() { [free, freeFill, edge, shellEdge, shell, lid, label, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.dispose(); b.divider.dispose(); b.shelf.dispose(); } } };
 }
 
 /** AS-02 view modes: lid and 120s lifted off ("exploded"), lid flush ("closed"), or every part on the floor in one row. */
@@ -213,6 +225,7 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats, mode: Vie
     const lid = new THREE.Mesh(new THREE.BoxGeometry(o.x, o.y, LID), mats.lid);
     lid.position.set(mx + dx, my, lidZ + LID / 2);
     lid.name = "lid";
+    edgesOf(lid, mats.shellEdge);
     root.add(lid);
     if (mode !== "closed") anchors.push({ text: `${inst.kind} lid`, kind: "lid", pos: new THREE.Vector3(mx + dx, my - o.y / 2, lidZ + LID / 2) });
     const spots = inst.lidSpots ?? [null, null];
@@ -234,6 +247,11 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats, mode: Vie
         line.computeLineDistances();
         line.name = `free-spot-${i}`;
         lid.add(line);
+        // K-12: the free spot is filled with the accent at 10%, just above the lid's top face.
+        const fill = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), mats.freeFill);
+        fill.position.set(cx, cy, z - 0.1);
+        fill.name = `free-fill-${i}`;
+        lid.add(fill);
         anchors.push({ text: `${side} spot · free`, kind: "free", pos: new THREE.Vector3(mx + dx + cx, my + cy, lidZ + LID + 1) });
         return;
       }
@@ -290,23 +308,30 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   const root = document.createElement("div");
   root.className = "preview3d";
   el.append(root);
+  // K-12: the left rail holds the stacks and, under View, the view modes; the 3D fills the center. The two status
+  // lines stay for screen readers only (the note shows when there is something wrong); the help text is in How it works.
   root.innerHTML = `
-    <aside class="p3-stacks" id="p3-stacks" aria-label="Stacks"></aside>
-    <section class="panel p3-main">
-      <h2>Assembly</h2>
-      <div class="row">
+    <aside class="p3-stacks" id="p3-rail" aria-label="Stacks and view">
+      <div class="p3-stack-list" id="p3-stacks"></div>
+      <div class="p3-viewctl">
+        <h3>View</h3>
         <div class="seg" id="p3-mode" role="group" aria-label="View mode">${VIEW_MODES.map((m) => `<button type="button" data-mode="${m.mode}">${m.label}</button>`).join("")}</div>
-        <button id="p3-fit">Fit to view</button></div>
-      <p class="muted hint" id="p3-note"></p>
-      <p class="muted hint" id="p3-summary"></p>
-      <div id="p3-view" class="viewer3d"><div class="p3-labels" id="p3-labels"></div></div>
-      <p class="muted hint">Drag to orbit, scroll to zoom, click a case to select it. The whole project is shown: each 320/330 with its lid and the 120s on it is one stack, and the stacks stand side by side. Exploded lifts the lid and the 120s; Closed puts the lid flush; Side by side puts the lid, with its 120s on it, beside the box. The 320/330 handle is on the near long edge. Boxes and lids are drawn at the real outer size (444 x 358 mm); the 120 is drawn to its grid. Bins are open trays at their real footprint and height, in the tint they have in the plan, with the dividers and the label shelf on the edge they really sit on. To see one bin's real shape, render it in the Bin workshop.</p>
+        <button id="p3-fit" type="button">Fit to view</button>
+        <p class="muted hint">A 120 hooks onto a 320/330 lid (hook under the 120). Each lid has two spots, one per half.</p>
+      </div>
+    </aside>
+    <section class="panel p3-main">
+      <h2 class="p3-cap">Live 3D · whole project</h2>
+      <p class="muted hint sr-only" id="p3-note" aria-live="polite"></p>
+      <p class="muted hint sr-only" id="p3-summary" aria-live="polite"></p>
+      <div id="p3-view" class="viewer3d" data-camera="ortho"><div class="p3-labels" id="p3-labels"></div></div>
     </section>
     <aside class="p3-plan" id="p3-plan" aria-label="Plan and print list"></aside>`;
   const note = root.querySelector<HTMLElement>("#p3-note")!;
   const summary = root.querySelector<HTMLElement>("#p3-summary")!;
   const host = root.querySelector<HTMLElement>("#p3-view")!;
   const labelBox = root.querySelector<HTMLElement>("#p3-labels")!;
+  const rail = root.querySelector<HTMLElement>("#p3-rail")!;
   const stackBox = root.querySelector<HTMLElement>("#p3-stacks")!;
   const planBox = root.querySelector<HTMLElement>("#p3-plan")!;
   const modeBtns = [...root.querySelectorAll<HTMLButtonElement>("#p3-mode button")];
@@ -314,11 +339,10 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
 
   if (!p.cases.length) {
     host.remove();
-    root.querySelector("#p3-fit")!.remove();
-    root.querySelector("#p3-mode")!.remove();
-    stackBox.remove();
+    rail.remove(); // the view modes and Fit to view go with it
     planBox.remove();
     summary.remove();
+    note.classList.remove("sr-only");
     note.textContent = "No cases yet. Add a case in the Planner first.";
     return;
   }
@@ -328,14 +352,15 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setClearColor(0xf4f5f3);
+  renderer.setClearColor(0xf4f5f7); // --bg, the canvas under the rails
   host.append(renderer.domElement);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
   const sun = new THREE.DirectionalLight(0xffffff, 1.8);
   sun.position.set(1, -1.5, 2);
   scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(35, 1, 1, 20000);
+  // K-12: orthographic, as the Workshop's bin (K-06), so neighboring stacks don't lean into each other.
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, renderer.domElement);
   const mats = makeMats();
@@ -376,52 +401,55 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   const draw = () => { renderer.render(scene, camera); placeLabels(); };
   controls.addEventListener("change", draw);
 
-  const fit = () => {
-    if (!current) return draw();
-    const box = new THREE.Box3().setFromObject(current);
+  const FILL = 0.88;  // share of the canvas the framed stacks take, the wider way
+  const ISO = new THREE.Vector3(1, -1, 1).normalize();
+  // The framed objects' size in camera axes (world mm), so a resize keeps the same fill.
+  let ext = { w: 1, h: 1 };
+  const fitFrustum = () => {
+    const w = host.clientWidth || 1, h = host.clientHeight || 1, aspect = w / h;
+    const half = Math.max(ext.h / 2 / FILL, ext.w / 2 / FILL / aspect);
+    camera.left = -half * aspect; camera.right = half * aspect;
+    camera.top = half; camera.bottom = -half;
+    camera.updateProjectionMatrix();
+  };
+  /** Look at `box` from `dir`: its corners in camera space set the frustum, their middle becomes the view's middle. */
+  const frameBox = (box: THREE.Box3, dir: THREE.Vector3) => {
     const sphere = box.getBoundingSphere(new THREE.Sphere());
-    const dir = new THREE.Vector3(0.6, -1.4, 1.1).normalize();
-    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
-    let dist = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05;
-    const place = () => {
-      camera.position.copy(sphere.center).addScaledVector(dir, dist);
-      camera.near = dist / 100; camera.far = dist * 10;
-      camera.lookAt(sphere.center);
-      camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
-    };
-    // The sphere is loose for a wide row of cases: pull the camera in until the box fills ~88% of the view.
-    for (let i = 0; i < 4; i++) {
-      place();
-      const ext = Math.max(...corners.flatMap((c) => { const v = c.clone().project(camera); return [Math.abs(v.x), Math.abs(v.y)]; }));
-      if (!isFinite(ext) || ext <= 0) break;
-      dist = Math.max(sphere.radius * 0.5, dist * (ext / 0.88));
+    const dist = sphere.radius * 3 + 10;
+    camera.zoom = 1;
+    camera.position.copy(sphere.center).addScaledVector(dir, dist);
+    camera.lookAt(sphere.center);
+    camera.updateMatrixWorld(true);
+    const lo = new THREE.Vector3(Infinity, Infinity, 0), hi = new THREE.Vector3(-Infinity, -Infinity, 0), q = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      q.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(camera.matrixWorldInverse);
+      lo.min(q); hi.max(q);
     }
-    place();
-    controls.target.copy(sphere.center);
+    ext = { w: hi.x - lo.x, h: hi.y - lo.y };
+    const mid = new THREE.Vector3((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, -dist).applyMatrix4(camera.matrixWorld);
+    camera.position.copy(mid).addScaledVector(dir, dist);
+    camera.near = 0.1; camera.far = dist + sphere.radius * 2 + 10;
+    camera.updateMatrixWorld(true);
+    fitFrustum();
+    controls.target.copy(mid);
     controls.update();
     draw();
+  };
+  const fit = () => {
+    if (!current) return draw();
+    frameBox(new THREE.Box3().setFromObject(current), ISO);
   };
   // Test hook: look straight down at the selected stack, so a test can read what a bin's floor really looks like.
   (root as HTMLElement & { p3?: { topDown(): void } }).p3 = { topDown() {
     const mine = stacks.find((s) => s.ids.includes(selectedCase!));
-    if (!mine) return;
-    const box = new THREE.Box3().setFromObject(mine.group), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const dist = Math.max(size.y / 2 / tan, size.x / 2 / (tan * camera.aspect)) * 1.1 + box.max.z;
-    camera.position.set(c.x, c.y - dist * 0.001, dist);
-    camera.near = dist / 100; camera.far = dist * 10;
-    camera.updateProjectionMatrix();
-    controls.target.set(c.x, c.y, 0);
-    controls.update();
-    draw();
+    if (mine) frameBox(new THREE.Box3().setFromObject(mine.group), new THREE.Vector3(0, -0.001, 1).normalize());
   } };
   const resize = () => {
     const w = host.clientWidth || 1, h = host.clientHeight || 1;
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    fitFrustum();
     draw();
   };
   const disposeGroup = (g: THREE.Object3D) => g.traverse((o) => {
@@ -441,7 +469,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     // The selected case (or the 120 on a lid) gets a blue outline, and its label says so.
     const selObj = mine.group.children.find((o) => o.userData.caseId === selectedCase);
     if (selObj) {
-      const helper = new THREE.Box3Helper(new THREE.Box3().setFromObject(selObj).expandByScalar(3), 0x2563eb);
+      const helper = new THREE.Box3Helper(new THREE.Box3().setFromObject(selObj).expandByScalar(3), ACCENT);
       helper.userData.ownMaterial = true;
       helper.name = "selection";
       current.add(helper);
@@ -461,6 +489,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     note.textContent = `${caseLabel(p, inst)}: ${bins} bin${bins === 1 ? "" : "s"}` +
       (CASES[inst.kind].lidSpots ? `, ${on} T-BOXX 120 on the lid` + (on ? "" : " (set lid spots in the Planner)") : "") + "." +
       (mine.issues.length ? " " + mine.issues.join(" ") : "");
+    note.classList.toggle("sr-only", !mine.issues.length); // a missing lid case is worth seeing
     const total = p.cases.length;
     summary.textContent = `${total} case${total === 1 ? "" : "s"} in ${stacks.length} stack${stacks.length === 1 ? "" : "s"}, ${VIEW_MODES.find((m) => m.mode === viewMode)!.label.toLowerCase()}.`;
     root.dataset.mode = viewMode;
@@ -514,7 +543,6 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     });
     h += `<button type="button" class="p3-addcase" id="p3-addcase" aria-expanded="${adding}">+ Add case</button>`;
     if (adding) h += `<div class="p3-kinds" role="group" aria-label="Case to add">${(["320", "330", "120"] as CaseKind[]).map((k) => `<button type="button" data-p3-add="${k}">${CASES[k].name}</button>`).join("")}</div>`;
-    h += `<p class="muted hint">A 120 hooks onto a 320/330 lid (hook under the 120). Each lid has two spots, one per half.</p>`;
     stackBox.innerHTML = h;
     const key = focus?.p3Card ? `[data-p3-card="${focus.p3Card}"]` : focus?.p3Spot ? `[data-p3-spot="${focus.p3Spot}"]` : focus?.p3Unhook ? `[data-p3-unhook="${focus.p3Unhook}"]` : focus?.p3Add ? `[data-p3-add="${focus.p3Add}"]` : (document.activeElement as HTMLElement | null)?.id === "p3-addcase" ? "#p3-addcase" : null;
     if (key) stackBox.querySelector<HTMLElement>(key)?.focus();
