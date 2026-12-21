@@ -2,6 +2,9 @@
 // field change. Drawn in the browser from the form; no OpenSCAD render is involved.
 // K-06: the bin's own tint (walls `fr`, inner floor and rim `bg`), white dividers and label parts,
 // dark edges, a transparent canvas over a light gradient and an orthographic camera.
+// L-11: the tinted faces are unlit (MeshBasicMaterial), so the tint shows as is: walls facing ±y (the left
+// face from the default view) `fr`, walls facing ±x (the right face) halfway between `fr` and `bg`,
+// floor, rim and scoops `bg`. Curved corners blend between the two by their normal.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { BinSpec } from "../model/bin.ts";
@@ -23,6 +26,11 @@ const FILL_H = 0.65, FILL_W = 0.85;
 /** Same lights as the Assembly view, so the same top-up: an up-facing face shows at LIT_UP of its albedo (preview3d.ts). */
 const LIT_UP = 0.743;
 const EDGE_COLOR = 0x18202e;
+/** The color halfway between two hex colors, taken in sRGB as written (orange: #E8B57C + #FFE4C7 → #F4CDA2, the frame shows #F3CFA6). */
+const sRgbMid = (a: string, b: string) => {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return "#" + [0, 1, 2].map((i) => Math.round((ch(a, i) + ch(b, i)) / 2).toString(16).padStart(2, "0")).join("");
+};
 export const PREVIEW_BACKGROUND = "radial-gradient(circle at 50% 45%, #FFFFFF, #E9ECF1)";
 
 const poly = (pts: [number, number][]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -44,8 +52,10 @@ function scoopMesh(c: Scoop, mat: THREE.Material): THREE.Mesh {
 }
 
 interface Mats {
-  wall: THREE.MeshStandardMaterial;    // tint fr: the outer and inner wall faces
-  inner: THREE.MeshStandardMaterial;   // tint bg: the inner floor, the rim and the scoops
+  wall: THREE.MeshBasicMaterial;       // wall faces, unlit, colored per vertex from wallY / wallX (L-11)
+  inner: THREE.MeshBasicMaterial;      // tint bg, unlit: the inner floor, the rim and the scoops
+  wallY: THREE.Color;                  // tint fr: walls facing ±y
+  wallX: THREE.Color;                  // halfway between fr and bg: walls facing ±x
   divider: THREE.Material;             // white, opacity 0.6
   white: THREE.Material;               // label shelf and card frame
   card: THREE.Material;
@@ -54,6 +64,17 @@ interface Mats {
 
 /** ExtrudeGeometry has two groups: 0 = the caps (top and bottom faces), 1 = the sides. */
 const capsAndSides = (caps: THREE.Material, sides: THREE.Material) => [caps, sides];
+
+/** L-11: a color per vertex from its normal: fr where the face looks along y, the x color where it looks along x. */
+function paintWalls(geo: THREE.BufferGeometry, mats: Mats): THREE.BufferGeometry {
+  const n = geo.getAttribute("normal"), col = new Float32Array(n.count * 3), c = new THREE.Color();
+  for (let i = 0; i < n.count; i++) {
+    const nx = n.getX(i), ny = n.getY(i), k = nx * nx + ny * ny;
+    c.lerpColors(mats.wallY, mats.wallX, k > 1e-6 ? (nx * nx) / k : 0).toArray(col, i * 3);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return geo;
+}
 
 function buildBin(s: BinShape, d: BinDetails, mats: Mats): THREE.Group {
   const g = new THREE.Group();
@@ -66,10 +87,10 @@ function buildBin(s: BinShape, d: BinDetails, mats: Mats): THREE.Group {
   // Walls: outline with the cavity cut out, from the floor to the rim (the lip stands above it). Sides fr, rim bg.
   const walls = poly(s.outer);
   walls.holes.push(new THREE.Path(s.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
-  add(new THREE.Mesh(new THREE.ExtrudeGeometry(walls, { depth: d.body, bevelEnabled: false }), capsAndSides(mats.inner, mats.wall)));
+  add(new THREE.Mesh(paintWalls(new THREE.ExtrudeGeometry(walls, { depth: d.body, bevelEnabled: false }), mats), capsAndSides(mats.inner, mats.wall)));
   // Floor, thicker than the wall so the cavity reads: its top is the inner floor (bg), its sides are wall (fr).
   // No edges: its outline lies on the outer wall face.
-  add(new THREE.Mesh(new THREE.ExtrudeGeometry(poly(s.outer), { depth: s.floor, bevelEnabled: false }), capsAndSides(mats.inner, mats.wall)), false);
+  add(new THREE.Mesh(paintWalls(new THREE.ExtrudeGeometry(poly(s.outer), { depth: s.floor, bevelEnabled: false }), mats), capsAndSides(mats.inner, mats.wall)), false);
   for (const b of d.dividers) add(box(b, mats.divider));
   if (d.shelf) add(box(d.shelf, mats.white));
   if (d.frame) add(box(d.frame, mats.white));
@@ -78,7 +99,7 @@ function buildBin(s: BinShape, d: BinDetails, mats: Mats): THREE.Group {
   if (d.lip) {
     const ring = poly(d.lip.outer);
     ring.holes.push(new THREE.Path(d.lip.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
-    const lm = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: d.lip.z1 - d.lip.z0, bevelEnabled: false }), capsAndSides(mats.inner, mats.wall));
+    const lm = new THREE.Mesh(paintWalls(new THREE.ExtrudeGeometry(ring, { depth: d.lip.z1 - d.lip.z0, bevelEnabled: false }), mats), capsAndSides(mats.inner, mats.wall));
     lm.position.z = d.lip.z0;
     add(lm);
   }
@@ -106,18 +127,20 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7, side: THREE.DoubleSide, ...extra });
   };
   const mats: Mats = {
-    wall: lit(TINTS.gray.fr),
-    inner: lit(TINTS.gray.bg),
+    wall: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    inner: new THREE.MeshBasicMaterial({ color: TINTS.gray.bg, side: THREE.DoubleSide }),
+    wallY: new THREE.Color(),
+    wallX: new THREE.Color(),
     divider: lit(0xffffff, { transparent: true, opacity: 0.6, depthWrite: false }),
     white: lit(0xffffff),
     card: lit(0xf2efe6),
     edge: new THREE.LineBasicMaterial({ color: EDGE_COLOR }),
   };
   const setTint = (t: TintName) => {
-    for (const [m, c] of [[mats.wall, TINTS[t].fr], [mats.inner, TINTS[t].bg]] as const) {
-      m.color.set(c);
-      m.emissive.set(c).multiplyScalar(1 - LIT_UP);
-    }
+    // Read by paintWalls when the bin is built, which update() does right after this.
+    mats.inner.color.set(TINTS[t].bg);
+    mats.wallY.set(TINTS[t].fr);
+    mats.wallX.set(sRgbMid(TINTS[t].fr, TINTS[t].bg));
     host.dataset.tint = t;
   };
   let bin: THREE.Group | null = null;
@@ -227,7 +250,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       ro.disconnect();
       controls.dispose();
       if (bin) dispose1(bin);
-      for (const m of Object.values(mats)) m.dispose();
+      for (const m of [mats.wall, mats.inner, mats.divider, mats.white, mats.card, mats.edge]) m.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       host.style.background = "";

@@ -501,7 +501,8 @@ li.lib-card[hidden] { display:none; }
 .preview3d { display:grid; grid-template-columns:280px minmax(0,1fr) 340px; gap:16px; align-items:start; }
 /* Assembly plan and print list (AS-04): the right column */
 .p3-plan { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
-.p3-plan h2 { margin:0; font-size:15px; }
+/* L-12: the plan title is a small label like "STACK 1", not a 15px heading. */
+.p3-plan h2 { margin:0; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
 .p3-plan h3 { margin:8px 0 0; padding-top:10px; border-top:1px solid var(--line); font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
 .p3-plan .hint { margin:0; }
 .p3-plan-svg { display:block; max-width:100%; height:auto; }
