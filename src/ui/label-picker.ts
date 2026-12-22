@@ -6,10 +6,10 @@
 // read() takes them like any other field. This file never rebuilds them.
 import { openLabelDialog, type Preset } from "./label-dialog.ts";
 import { placeName, shortReason } from "../model/label-draft.ts";
-import { checkBin, EDGE_LABEL, holderTextOf, LABEL_STYLE_NAME, type BinSpec, type Edge, type LabelStyle } from "../model/bin.ts";
+import { currentLimits, EDGE_LABEL, holderTextOf, LABEL_STYLE_NAME, type BinSpec, type Edge, type LabelStyle } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 import { FACES, faceKey, faceStatuses, planOf, removeEntry, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
-import { entryKeys, planIssues } from "../model/plan.ts";
+import { entryKeys, planIssues, refusalIssue, type Limits } from "../model/plan.ts";
 import { answers, onPlan } from "../render/plan-client.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,7 +19,6 @@ let uid = 0;
 
 /** Hinge (back) first: the radios' Tab and arrow order. */
 const SIDES: readonly Edge[] = ["back", "front", "left", "right"];
-const OPPOSITE: Record<Edge, Edge> = { back: "front", front: "back", left: "right", right: "left" };
 
 /** The screen says hinge and handle; the model keeps the generator's words (back, front). "in front of" stays. */
 export const uiWords = (t: string) => t.replace(/\bback\b/g, "hinge").replace(/\bfront\b(?! of\b)/g, "handle");
@@ -46,7 +45,6 @@ export function issueText(spec: BinSpec, message: string): string {
 }
 
 /** The label text faces the edge allows (the generator asserts on the two others). */
-export const facingFits = (facing: BinSpec["labelTextFacing"], edge: Edge) => facing === "auto" || facing === edge || facing === OPPOSITE[edge];
 
 export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): string {
   const id = `lp-hatch-${++uid}`;
@@ -87,7 +85,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
         <div data-needs="label"><span class="lbl">Label style</span><div class="seg lp-style" role="radiogroup" aria-label="Label style">${style}</div><p class="lp-reason lp-style-why" hidden></p></div>
         <label data-needs="label">Label text<input name="labelText" form="bin-form" maxlength="40"></label>
         ${num("textSize", "Text size", "label shelf", `min="3" max="15" step="0.5"`)}
-        <label data-needs="label shelf">Label text faces<select name="labelTextFacing" form="bin-form">${facingOptions(spec.labelTextFacing, spec.labelEdge)}</select></label>
+        <label data-needs="label shelf">Label text faces<select name="labelTextFacing" form="bin-form">${facingOptions(spec.labelTextFacing, spec.labelEdge, currentLimits())}</select></label>
         ${num("labelHeight", "Label height (mm)", "label", `min="7" max="15"`)}
         <div data-needs="depth" class="lp-card-dims">
           <label>Card depth (mm)<input name="cardDepth" form="bin-form" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
@@ -108,10 +106,17 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
 }
 
 /** auto, the label's side and the one across; a saved value that no longer fits stays listed, so it shows as chosen. */
-function facingOptions(value: BinSpec["labelTextFacing"], edge: Edge): string {
-  const list: BinSpec["labelTextFacing"][] = ["auto", edge, OPPOSITE[edge], ...(facingFits(value, edge) ? [] : [value])];
+/**
+ * T218 (Q64): the text facings the generator takes for this edge (its LIMITS): auto, the edge's own side, then the
+ * side across. Until LIMITS is known only auto and the current value; the list fills in when they land. A value the
+ * generator does not take stays listed (selected), and its refusal says why.
+ */
+function facingOptions(value: BinSpec["labelTextFacing"], edge: Edge, lim: Limits | null): string {
+  const takes = (lim?.textFacing.get(edge) ?? ["auto"]).slice().sort((a, b) => rank(a, edge) - rank(b, edge)) as BinSpec["labelTextFacing"][];
+  const list = takes.includes(value) ? takes : [...takes, value];
   return list.map((v) => `<option value="${v}"${v === value ? " selected" : ""}>${v === "auto" ? "auto" : EDGE_LABEL[v]}</option>`).join("");
 }
+const rank = (f: string, edge: Edge) => (f === "auto" ? 0 : f === edge ? 1 : 2);
 
 export interface LabelPicker { update(spec: BinSpec): void }
 
@@ -225,15 +230,18 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     sw.textContent = [...new Set(styleWhy)].map(uiWords).join(" ");
     sw.hidden = !styleWhy.length;
 
-    if (facingEdge !== `${s.labelEdge},${s.labelTextFacing}`) {
-      facingEdge = `${s.labelEdge},${s.labelTextFacing}`;
-      field<HTMLSelectElement>("labelTextFacing").innerHTML = facingOptions(s.labelTextFacing, s.labelEdge);
+    const lim = currentLimits();
+    if (facingEdge !== `${s.labelEdge},${s.labelTextFacing},${!!lim}`) {
+      facingEdge = `${s.labelEdge},${s.labelTextFacing},${!!lim}`;
+      field<HTMLSelectElement>("labelTextFacing").innerHTML = facingOptions(s.labelTextFacing, s.labelEdge, lim);
     }
-    host.toggleAttribute("data-edge-checking", asking);
-    // Card depth is a form check (the generator's assert stops its run), not a fit verdict.
-    const dw = q(".lp-depth-why"), depth = checkBin(s, {}, []).find((x) => x.code === "card-depth")?.message ?? "";
+    // Card depth: the generator's assert stops its run (no PLAN): its refusal, said here by the field.
+    const ans = answers.plan(s), refused = ans?.error !== undefined ? refusalIssue(s, ans.error) : null;
+    if (!ans) asking = true;
+    const dw = q(".lp-depth-why"), depth = refused?.code === "card-depth" ? refused.message : "";
     dw.textContent = depth;
     dw.hidden = !depth;
+    host.toggleAttribute("data-edge-checking", asking);
   }
 
   // --- the drawing ----------------------------------------------------------------
@@ -428,7 +436,13 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   });
 
   // T218: answers land from the rules worker; redraw while something is still checking (and the view is shown).
-  const off = onPlan(() => { if (!host.isConnected) { off(); return; } if (waiting && spec) render(); });
+  // LIMITS landing (the text facings) repaints too.
+  let limSeen = currentLimits();
+  const off = onPlan(() => {
+    if (!host.isConnected) { off(); return; }
+    const lim = currentLimits();
+    if ((waiting || lim !== limSeen) && spec) { limSeen = lim; render(); }
+  });
 
   return { update(s) { spec = s; render(); } };
 }

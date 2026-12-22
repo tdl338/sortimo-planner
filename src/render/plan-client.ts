@@ -8,7 +8,7 @@
 import { RenderClient, type Job } from "./client.ts";
 import { assetUrl } from "../assets.ts";
 import { toDefines, type BinSpec } from "../model/bin.ts";
-import { planFromLogs, probesFromLogs, type Answers, type PlanAnswer } from "../model/plan.ts";
+import { fitFromLogs, limitsFromLogs, planFromLogs, probesFromLogs, type Answers, type FitRow, type Limits, type PlanAnswer } from "../model/plan.ts";
 export type { PlanAnswer };
 
 export const RULES_ENTRY = "sortimo_rules.scad";
@@ -65,7 +65,7 @@ async function dbKey(gen: string, defines: string[]): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(defines.join("\n"))));
   return gen + "|" + [...h].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-type Stored = { line: string; probe?: string } | { error: string };
+type Stored = { line: string; probe?: string; fit?: string } | { error: string };
 let evicted = false;
 async function store(gen: string, defines: string[], s: Stored) {
   if (!evicted) {
@@ -82,6 +82,7 @@ const answerOf = (s: Stored): PlanAnswer | undefined => {
   try {
     const plan = planFromLogs([s.line]);
     if (!plan) return undefined;
+    if (s.fit !== undefined) { const fit = fitFromLogs([s.fit]); return fit ? { plan, fit } : undefined; }
     if (s.probe === undefined) return { plan };
     const probes = probesFromLogs([s.probe]);
     return probes ? { plan, probes } : undefined;
@@ -105,7 +106,13 @@ const errorOf = (logs: string[]) =>
 
 /** T218: the face probes are asked with this define added (the rules entry then echoes PROBE after PLAN). */
 const PROBE_DEFINES = ["-D", "probe_faces=true"];
-const definesOf = (spec: BinSpec, probe: boolean) => (probe ? [...toDefines(spec), ...PROBE_DEFINES] : toDefines(spec));
+/** T218 (Q64): the card-fit table for new bins is asked with this one (the rules entry then echoes FIT). */
+const FIT_DEFINES = ["-D", "fit_table=true"];
+type Kind = "plan" | "probe" | "fit";
+const definesOf = (spec: BinSpec, kind: Kind | boolean) => {
+  const k: Kind = kind === true ? "probe" : kind === false ? "plan" : kind;
+  return k === "probe" ? [...toDefines(spec), ...PROBE_DEFINES] : k === "fit" ? [...toDefines(spec), ...FIT_DEFINES] : toDefines(spec);
+};
 
 /** The answer if it is in memory now (no waiting); undefined while it is still being asked. */
 export function planNow(spec: BinSpec): PlanAnswer | undefined {
@@ -116,13 +123,46 @@ export function probeNow(spec: BinSpec): PlanAnswer | undefined {
   return generator ? memGet(memKey(generator, definesOf(spec, true))) : undefined;
 }
 
-/** T218: what the lead asked to see: the first answer after load (ms from navigation start) and each run's time. */
-export const planStats = { firstAnswerAt: 0, runs: [] as { probe: boolean; ms: number; setupMs: number; wall: number }[] };
+/** T218 (Q64): the FIT table for this spec if it is in memory now; undefined until a fit run has answered. */
+export function fitNow(spec: BinSpec): FitRow[] | undefined {
+  return generator ? memGet(memKey(generator, definesOf(spec, "fit")))?.fit : undefined;
+}
 
-const latestJob: Record<"plan" | "probe", Job | null> = { plan: null, probe: null };
+// ---- LIMITS: one per generator commit, from any rules run (the entry echoes it on every run), kept in IndexedDB ----
+let limits: Limits | null = null, limitsGen = "", limitsAsked = false;
+const LIMITS_KEY = (gen: string) => gen + "|limits";
+function takeLimits(gen: string, lines: readonly string[]) {
+  if (limits && limitsGen === gen) return;
+  const line = lines.find((l) => l.startsWith("ECHO: LIMITS = "));
+  const v = line ? limitsFromLogs([line]) : null;
+  if (!line || !v) return;
+  limits = v; limitsGen = gen;
+  void idb("readwrite", (st) => st.put(line, LIMITS_KEY(gen)));
+  landed();
+}
+/**
+ * T218 (Q64): the generator's form limits (wall and divider ranges, card depth margin, text facings), or null until
+ * they are known: from IndexedDB on a warm load, else from the first rules run (the preload). onPlan fires when they land.
+ */
+export function limitsNow(): Limits | null {
+  if (generator && limitsGen === generator) return limits;
+  if (!limitsAsked) {
+    limitsAsked = true;
+    void generatorCommit().then(async (gen) => {
+      const line = gen ? await idb<string>("readonly", (st) => st.get(LIMITS_KEY(gen)) as IDBRequest<string>) : undefined;
+      if (line && !(limits && limitsGen === gen)) { const v = limitsFromLogs([line]); if (v) { limits = v; limitsGen = gen; landed(); } }
+    });
+  }
+  return null;
+}
+
+/** T218: what the lead asked to see: the first answer after load (ms from navigation start) and each run's time. */
+export const planStats = { firstAnswerAt: 0, runs: [] as { kind: Kind; ms: number; setupMs: number; wall: number }[] };
+
+const latestJob: Record<Kind, Job | null> = { plan: null, probe: null, fit: null };
 let busy = 0; // our runs not finished yet
-function ask(spec: BinSpec, latest: boolean, probe: boolean): Promise<PlanAnswer | undefined> {
-  const defines = definesOf(spec, probe), kind = probe ? "probe" : "plan";
+function ask(spec: BinSpec, latest: boolean, kind: Kind): Promise<PlanAnswer | undefined> {
+  const defines = definesOf(spec, kind), probe = kind === "probe", fit = kind === "fit";
   return generatorCommit().then(async (gen) => {
     const mk = memKey(gen, defines);
     const hit = memGet(mk);
@@ -144,23 +184,27 @@ function ask(spec: BinSpec, latest: boolean, probe: boolean): Promise<PlanAnswer
       busy++;
       const r = await j.result.finally(() => busy--);
       if (r.exitCode === "cancelled") return undefined;
-      planStats.runs.push({ probe, ms: Math.round(r.ms), setupMs: Math.round(r.setupMs), wall: Math.round(performance.now() - t0) });
+      planStats.runs.push({ kind, ms: Math.round(r.ms), setupMs: Math.round(r.setupMs), wall: Math.round(performance.now() - t0) });
       const lines = (r.echo ?? "").split("\n");
+      takeLimits(gen, lines);
       // Not an answer: the engine did not load or the run broke without the generator saying why. Nothing is kept,
       // so the next ask runs again (the bin stays "checking", never blocked by a network failure).
       if (!r.ok && !/^ERROR:/m.test(r.logs.concat(lines).join("\n"))) return undefined; // no landed(): listeners would ask again at once and loop on a dead engine
       let a: PlanAnswer | undefined;
       try {
-        const plan = r.ok ? planFromLogs(lines) : null, probes = plan && probe ? probesFromLogs(lines) : null;
-        a = plan ? (probe ? (probes ? { plan, probes } : { error: "the generator did not echo PROBE" }) : { plan }) : { error: errorOf(r.logs.concat(lines)) };
+        const plan = r.ok ? planFromLogs(lines) : null, probes = plan && probe ? probesFromLogs(lines) : null, rows = plan && fit ? fitFromLogs(lines) : null;
+        a = !plan ? { error: errorOf(r.logs.concat(lines)) }
+          : probe ? (probes ? { plan, probes } : { error: "the generator did not echo PROBE" })
+          : fit ? (rows ? { plan, fit: rows } : { error: "the generator did not echo FIT" }) : { plan };
       } catch (e) { a = { error: String(e) }; }
       memPut(mk, a);
-      const line = lines.find((l) => l.startsWith("ECHO: PLAN = ")), pline = lines.find((l) => l.startsWith("ECHO: PROBE = "));
+      const line = lines.find((l) => l.startsWith("ECHO: PLAN = ")), pline = lines.find((l) => l.startsWith("ECHO: PROBE = ")),
+        fline = lines.find((l) => l.startsWith("ECHO: FIT = "));
       // Only the generator's own verdicts are kept; a worker that failed to load (no answer at all) is asked again.
-      if (line) void store(gen, defines, probe && pline ? { line, probe: pline } : { line });
+      if (line) void store(gen, defines, probe && pline ? { line, probe: pline } : fit && fline ? { line, fit: fline } : { line });
       else if (!r.ok) void store(gen, defines, { error: a.error! });
-      // A probe run's PLAN (or refusal) is also the plain answer for this spec: the Workshop never asks it again.
-      if (probe) {
+      // A probe or fit run's PLAN (or refusal) is also the plain answer for this spec: the Workshop never asks it again.
+      if (probe || fit) {
         const plain = definesOf(spec, false), pk = memKey(gen, plain);
         if (!mem.has(pk)) {
           if (a.plan) { memPut(pk, { plan: a.plan }); if (line) void store(gen, plain, { line }); }
@@ -182,9 +226,11 @@ const first = () => { if (!planStats.firstAnswerAt) planStats.firstAnswerAt = Ma
  * latest ask drops an older one that has not started (typing in the Workshop), so the queue never fills with
  * specs nobody looks at any more. Resolves undefined only when such an ask was dropped.
  */
-export const planFor = (spec: BinSpec, latest = false) => ask(spec, latest, false);
+export const planFor = (spec: BinSpec, latest = false) => ask(spec, latest, "plan");
 /** planFor with the face probes (T218: the label picker, the dialog and the Top drawing). */
-export const probeFor = (spec: BinSpec, latest = false) => ask(spec, latest, true);
+export const probeFor = (spec: BinSpec, latest = false) => ask(spec, latest, "probe");
+/** T218 (Q64): planFor with the FIT table (new bins: does the saved card style fit this length?). */
+export const fitFor = (spec: BinSpec) => ask(spec, false, "fit");
 
 /** planFor, but gives up waiting after `ms` (a dead engine never holds a Render or an Export start). */
 export const planSoon = (spec: BinSpec, ms = 15_000): Promise<PlanAnswer | undefined> =>
@@ -202,9 +248,10 @@ export const answers: Answers = {
 
 /**
  * T218 (lead): start the rules engine at load, so the first check does not pay for the worker, the WASM download and
- * compile. Asks the bin a new project starts with; its answer is cached like any other.
+ * compile. Q64: the run asks the FIT table of the saved defaults (`spec`: defaults.ts fitSpec()), which is also the PLAN
+ * of the bin a new project starts with, and its LIMITS. Cached like any other answer.
  */
-export function preloadRules(spec: BinSpec) { void planFor(spec); }
+export function preloadRules(spec: BinSpec) { void fitFor(spec).catch(() => undefined); }
 /** For tests: is the rules engine on the page thread (the WebKit fallback) rather than in its worker? */
 export const rulesOnPage = () => own?.onPage ?? false;
 

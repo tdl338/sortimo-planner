@@ -4,7 +4,7 @@
 import { icon } from "./icons.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
-import { newBinSpec } from "../model/defaults.ts";
+import { newBinSpec, whenFitKnown } from "../model/defaults.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
@@ -102,6 +102,17 @@ function trimmedLoose(p: Project, src: Placement | { binId: string }, fx: number
 }
 /** O-03: a new loose bin of a preset or typed size; its color is the size's, kept through later resizes. */
 export const looseOfSize = (x: number, y: number): { bin: Bin } => ({ bin: { spec: newBinSpec(x, y), name: "", tint: tintFor(`${x}x${y}`) } });
+/**
+ * T218 (Q64, C): a loose bin placed before the generator's FIT table was in keeps the saved card style; when the table
+ * says it has no room, the bin takes the shelf, if it is still as placed (no other edit since). Creation has no undo
+ * step of its own and its change already closed any undo bar, so this edit needs none either.
+ */
+function settleNew(caseId: string, id: string, made: BinSpec) {
+  whenFitKnown(made, (shelf) => store.update((p) => {
+    const q = p.cases.find((c) => c.id === caseId)?.placements.find((x) => x.id === id);
+    if (q?.bin && JSON.stringify(q.bin.spec) === JSON.stringify(made)) q.bin.spec = shelf;
+  }));
+}
 
 function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
   const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;
@@ -581,7 +592,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const tall = tooTallFor(c.kind, nb.bin.spec);
       if (tall) return setNote(`${x} × ${y} ${tall}`);
       const spot = freeSpotFor(p.library, c, nb.bin.spec);
-      if (spot) { c.placements.push({ id: newPlacementId(), ...nb, ...spot }); selected = c.placements.length - 1; return; }
+      if (spot) { const id = newPlacementId(); c.placements.push({ id, ...nb, ...spot }); selected = c.placements.length - 1; settleNew(c.id, id, nb.bin.spec); return; }
       setNote(`A ${x} × ${y} bin does not fit in the free space of this case.`);
     });
   }
@@ -696,7 +707,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       return;
     }
     withCase((c, p) => {
-      if (!src.bin) { c.placements.push({ id: newPlacementId(), ...looseOfSize(...(at.trim ?? src.size!)), rot: at.rot, x: at.x, y: at.y }); selected = c.placements.length - 1; return; }
+      if (!src.bin) {
+        const id = newPlacementId(), nb = looseOfSize(...(at.trim ?? src.size!));
+        c.placements.push({ id, ...nb, rot: at.rot, x: at.x, y: at.y });
+        selected = c.placements.length - 1;
+        settleNew(c.id, id, nb.bin.spec);
+        return;
+      }
       const b = p.library.find((x) => x.id === src.bin);
       if (!b) return;
       c.placements.push({ id: newPlacementId(), ref: { id: b.id, version: b.versions[b.versions.length - 1]!.n }, rot: at.rot, x: at.x, y: at.y });

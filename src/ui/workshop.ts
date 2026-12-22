@@ -1,12 +1,13 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
+import { followLimits, limitAttrs } from "./limit-inputs.ts";
 import { designBin, newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
 import { libCardsHtml } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
-import { DEFAULT_BIN, DIVIDER_RANGE, WALL_RANGE, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
-import { newBinSpec } from "../model/defaults.ts";
+import { DEFAULT_BIN, currentLimits, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
+import { newBinFits, newBinSpec, whenFitKnown } from "../model/defaults.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, specOf, tooTallFor, type Rot } from "../model/layout.ts";
@@ -33,7 +34,19 @@ let preview: BinPreview | null = null;
 // OpenSCAD WASM always prints this; it only means translations are not bundled.
 const HARMLESS = [/^Could not initialize localization/];
 const ENTRY = "sortimo_bin_v1.3.scad";
-let spec: BinSpec = newBinSpec(); // T202: the Settings defaults
+/** The new-bin draft as newBinSpec made it (null once another bin is open): "untouched" is spec equal to this. */
+let draftMade: BinSpec | null = null;
+const newDraft = () => (draftMade = newBinSpec());
+let spec: BinSpec = newDraft(); // T202: the Settings defaults
+/**
+ * T218 (Q64, C): a draft made before the generator's FIT table was in keeps the saved card style; once the table says
+ * that style has no room on this bin, the untouched draft takes the shelf (as newBinSpec would have). True if it did.
+ */
+function settleDraft(): boolean {
+  if (!draftMade || editing || loose || JSON.stringify(spec) !== JSON.stringify(draftMade) || newBinFits(spec) !== false) return false;
+  spec = draftMade = { ...spec, labelStyle: "shelf" };
+  return true;
+}
 /** T157 O-5 (lead R18): no Case select. The case is the open loose bin's; for a type, the shortest case it sits in,
  * else the shortest case in the project (320 if none), so "fits" is never wrong. */
 function wsCaseKind(): CaseKind {
@@ -75,7 +88,7 @@ export function newInWorkshop() {
   from = null;
   editing = null;
   loose = null;
-  spec = newBinSpec();
+  spec = newDraft();
   wsView = "3d";
   dv = null;
 }
@@ -85,7 +98,7 @@ export function refreshDraft(before: BinSpec) {
   if (editing || loose) return;
   const keys = Object.keys(before) as (keyof BinSpec)[];
   if (!keys.every((k) => JSON.stringify(spec[k]) === JSON.stringify(before[k]))) return;
-  spec = newBinSpec();
+  spec = newDraft();
   dv = null;
 }
 
@@ -140,6 +153,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   // O-07: a bin removed meanwhile: the Workshop keeps its settings as a new, unplaced bin.
   if (loose && !looseNow()) loose = null;
   if (editing && !lib.some((b) => b.id === editing!.binId)) editing = null;
+  settleDraft(); // the FIT table landed while the Workshop was closed
   const eb = editing ? lib.find((b) => b.id === editing!.binId)! : null;
   const custom = typeof spec.height === "number";
   el.innerHTML = `
@@ -226,7 +240,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="fp-pair">${stepper("footprintX", "Across (cells)", spec.footprintX)}${stepper("footprintY", "Front to back (cells)", spec.footprintY)}</div>
         <p class="size-line" id="size-line"><span id="size-mm"></span></p>
         <p class="muted ws-size-why" id="ws-size-why" hidden></p>
-        <label>Wall thickness (mm)<input name="wallThickness" type="number" min="${WALL_RANGE.min}" max="${WALL_RANGE.max}" step="0.1" value="${spec.wallThickness ?? DEFAULT_BIN.wallThickness}">
+        <label>Wall thickness (mm)<input name="wallThickness" type="number" ${limitAttrs("wall")} step="0.1" value="${spec.wallThickness ?? DEFAULT_BIN.wallThickness}">
           <small>The outside stays the same; thicker walls make the inside smaller.</small></label>
       </fieldset>
       <fieldset class="grp"><legend>Height</legend>
@@ -236,7 +250,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <fieldset class="grp grp-div"><legend>Dividers</legend>
         <div class="dv-blocks wide" id="dv-blocks">${dividerBlocksHtml(spec, (dv ??= openDivState(spec)))}</div>
         <label class="range-line" data-needs="dividers"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
-        <label data-needs="dividers">Divider thickness (mm)<input name="dividerThickness" type="number" min="${DIVIDER_RANGE.min}" max="${DIVIDER_RANGE.max}" step="0.1" value="${spec.dividerThickness ?? DEFAULT_BIN.dividerThickness}"></label>
+        <label data-needs="dividers">Divider thickness (mm)<input name="dividerThickness" type="number" ${limitAttrs("divider")} step="0.1" value="${spec.dividerThickness ?? DEFAULT_BIN.dividerThickness}"></label>
         <!-- T188: the ratios are storage only (spec and links); the divider control writes them here for read(). -->
         <input type="hidden" name="zonesX" value="${escH(spec.zonesX)}"><input type="hidden" name="zonesY" value="${escH(spec.zonesY)}">
       </fieldset>
@@ -261,6 +275,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     </div>
     </div></div>
   </section>`;
+  followLimits(el); // T218 (Q64): wall and divider ranges from the generator's LIMITS
 
   const form = el.querySelector<HTMLFormElement>("#bin-form")!;
   (form.elements.namedItem("labelText") as HTMLInputElement).value = spec.labelText;
@@ -283,6 +298,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
   const progress = $<HTMLProgressElement>("progress");
 
+  // T218 (Q64, C): the table lands while the draft shows: the style radios follow, then one read() as for any change.
+  if (draftMade && !editing && !loose) whenFitKnown(spec, () => {
+    if (!form.isConnected || !settleDraft()) return;
+    for (const r of form.elements.namedItem("labelStyle") as unknown as HTMLInputElement[]) r.checked = r.value === "shelf";
+    read();
+  });
   // Labels view (WS-07, A45). `spec` holds the holder code.
   const setLabels = (t: string) => { spec = { ...spec, dividerLabels: t.trim() }; };
   const picker: LabelPicker = mountLabelPicker($("label-picker"), {
@@ -435,8 +456,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       labelStyle: (s("labelStyle") in LABEL_STYLE_NAME ? s("labelStyle") : "shelf") as LabelStyle,
       cardDepth: clamp(n("cardDepth"), 6, 10, DEFAULT_BIN.cardDepth),
       cardThickness: clamp(n("cardThickness"), 0.3, 1, DEFAULT_BIN.cardThickness),
-      wallThickness: thicknessIn(n("wallThickness"), WALL_RANGE),
-      dividerThickness: thicknessIn(n("dividerThickness"), DIVIDER_RANGE),
+      wallThickness: thicknessIn(n("wallThickness"), currentLimits()?.wall),
+      dividerThickness: thicknessIn(n("dividerThickness"), currentLimits()?.divider),
       scoopFront: f.has("scoopFront"), scoopBack: f.has("scoopBack"), scoopLeft: f.has("scoopLeft"), scoopRight: f.has("scoopRight"),
       scoopRadius: clamp(n("scoopRadius"), 5, 30, DEFAULT_BIN.scoopRadius),
       stackingLip: f.has("stackingLip"),

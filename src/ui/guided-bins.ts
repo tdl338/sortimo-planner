@@ -3,8 +3,9 @@
 // mini plan of where it sits, the common controls (dividers, label edge and text, height) and "More in the Workshop".
 // A loose bin changes at once ("Next bin"; "Save to library…" opens O-08). A linked bin is a draft: "Save and next bin"
 // opens the three choices (three-choices.ts) when something changed.
+import { followLimits, limitAttrs } from "./limit-inputs.ts";
 import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
-import { DIVIDER_RANGE, WALL_RANGE, heightMm, thicknessIn, withDefaults, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
+import { currentLimits, heightMm, thicknessIn, withDefaults, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
 /** A38: divider thickness only shows when the bin has a divider. */
 const hasDividers = (s: BinSpec) => zoneRatios(s.zonesX).values.length > 1 || zoneRatios(s.zonesY).values.length > 1;
 import { caseLabel, halfStripSides, placed, placedSpec, rectOf, specOf, type Placed } from "../model/layout.ts";
@@ -155,8 +156,8 @@ function renderStep(el: HTMLElement) {
           <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${(typeof spec.height === "number" ? "custom" : spec.height) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
           ${typeof spec.height === "number" ? `<label>Custom height (mm) <input name="hmm" type="number" min="15" max="150" step="0.5" value="${spec.height}"></label>` : ""}</fieldset>
         <fieldset><legend>Walls</legend>
-          <label>Wall thickness (mm) <input name="wt" type="number" min="${WALL_RANGE.min}" max="${WALL_RANGE.max}" step="0.1" value="${withDefaults(spec).wallThickness}"></label>
-          <label${hasDividers(spec) ? "" : " hidden"}>Divider thickness (mm) <input name="dt" type="number" min="${DIVIDER_RANGE.min}" max="${DIVIDER_RANGE.max}" step="0.1" value="${withDefaults(spec).dividerThickness}"></label>
+          <label>Wall thickness (mm) <input name="wt" type="number" ${limitAttrs("wall")} step="0.1" value="${withDefaults(spec).wallThickness}"></label>
+          <label${hasDividers(spec) ? "" : " hidden"}>Divider thickness (mm) <input name="dt" type="number" ${limitAttrs("divider")} step="0.1" value="${withDefaults(spec).dividerThickness}"></label>
           <small class="muted">The outside stays the same; thicker walls make the inside smaller.</small></fieldset>
       </form>
         <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, label holders</span></p>
@@ -165,6 +166,7 @@ function renderStep(el: HTMLElement) {
       </div>
     </div>
   </section>`;
+  followLimits(el); // T218 (Q64): wall and divider ranges from the generator's LIMITS
 
   const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
   const form = $<HTMLFormElement>("#gb-form");
@@ -175,8 +177,8 @@ function renderStep(el: HTMLElement) {
       ...spec,
       label: f.has("label"), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
       height: heightOf(f.get("h"), f.get("hmm"), spec.height),
-      wallThickness: thicknessIn(Number(f.get("wt")), WALL_RANGE),
-      dividerThickness: thicknessIn(Number(f.get("dt")), DIVIDER_RANGE),
+      wallThickness: thicknessIn(Number(f.get("wt")), currentLimits()?.wall),
+      dividerThickness: thicknessIn(Number(f.get("dt")), currentLimits()?.divider),
     };
     commit(next);
   });

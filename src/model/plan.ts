@@ -237,7 +237,7 @@ export function probesFromLogs(logs: readonly string[]): Map<string, ProbeFace> 
  * The generator's answer for a bin: its plan (with the face probes when it was asked for them), or why it refused the
  * bin (an assert; the form checks say it first).
  */
-export type PlanAnswer = { plan: Plan; probes?: Map<string, ProbeFace>; error?: undefined } | { plan?: undefined; probes?: undefined; error: string };
+export type PlanAnswer = { plan: Plan; probes?: Map<string, ProbeFace>; fit?: FitRow[]; error?: undefined } | { plan?: undefined; probes?: undefined; fit?: undefined; error: string };
 
 /** What the screens with no render ask: the answer for a spec now, or undefined while it is being asked (checking). */
 export interface Answers {
@@ -255,6 +255,72 @@ export function issuesFrom(spec: BinSpec, ctx: CheckContext, a: PlanAnswer | und
   if (!a) return null;
   if (a.plan) return checkBin(spec, ctx, planIssues(spec, a.plan));
   const local = checkBin(spec, ctx, []);
-  return local.some((i) => i.level === "block") ? local
-    : local.concat({ level: "block", code: "generator", message: `The generator refused this bin: ${a.error}` });
+  return local.some((i) => i.level === "block") ? local : local.concat(refusalIssue(spec, a.error));
 }
+
+/**
+ * The generator's refusal (an assert) as an issue. The asserts a form field answers get their field's code (the form
+ * shows it there): card depth with the numbers the generator gave; the rest say what the generator said.
+ */
+export function refusalIssue(spec: BinSpec, error: string): Issue {
+  const m = /^card depth ([\d.]+) mm needs label_height >= ([\d.]+)/.exec(error);
+  if (m) return { level: "block", code: "card-depth", message: `A ${m[1]} mm deep card needs a label height of at least ${Math.round(Number(m[2]) * 10) / 10} mm (now ${withDefaults(spec).labelHeight} mm).` };
+  const code = /^wall_thickness /.test(error) ? "wall-thickness" : /^divider_thickness /.test(error) ? "divider-thickness"
+    : /^label_text_facing /.test(error) ? "text-facing" : "generator";
+  return { level: "block", code, message: `The generator refused this bin: ${error}` };
+}
+
+/**
+ * T218 (Q64): the generator's form limits, echoed by the rules entry on every run as `LIMITS = [[name, value], ...]`
+ * (lib/rules.scad sortimo_limits(); its asserts read the same constants). Read once per generator commit. The forms
+ * take their min/max and the text-facing choices from here; per-spec verdicts still come from PLAN.
+ */
+export interface Limits {
+  wall: { min: number; max: number };
+  divider: { min: number; max: number };
+  /** A card needs a label height of at least its depth plus this. */
+  cardDepthMargin: number;
+  labelEdges: Edge[];
+  /** Per label edge: the text facings the generator takes ("auto" first). */
+  textFacing: Map<Edge, string[]>;
+  dividerLabelStyles: string[];
+}
+
+export function limitsOf(v: ScadValue): Limits | null {
+  const m = new Map<string, ScadValue>();
+  for (const e of list(v)) { const p = list(e); if (typeof p[0] === "string") m.set(p[0], p[1] ?? null); }
+  const range = (k: string) => { const r = list(m.get(k) ?? null); return typeof r[0] === "number" && typeof r[1] === "number" ? { min: r[0], max: r[1] } : null; };
+  const strs = (x: ScadValue | undefined) => list(x ?? null).filter((s): s is string => typeof s === "string");
+  const wall = range("wall_thickness"), divider = range("divider_thickness"), margin = m.get("card_depth_margin");
+  if (!wall || !divider || typeof margin !== "number") return null;
+  const textFacing = new Map<Edge, string[]>();
+  for (const e of list(m.get("text_facing") ?? null)) { const p = list(e); if (typeof p[0] === "string") textFacing.set(p[0] as Edge, strs(p[1])); }
+  return { wall, divider, cardDepthMargin: margin, labelEdges: strs(m.get("label_edges")) as Edge[], textFacing, dividerLabelStyles: strs(m.get("divider_label_styles")) };
+}
+
+/** The LIMITS line's value, or null when the logs have none (a generator before befc3ed). */
+export function limitsFromLogs(logs: readonly string[]): Limits | null {
+  const line = logs.find((l) => l.startsWith("ECHO: LIMITS = "));
+  return line ? limitsOf(parseScad(line.slice("ECHO: LIMITS = ".length))) : null;
+}
+
+/** One row of FIT: whether the bin's label style fits a bin this long along its label edge (in cells). */
+export interface FitRow { length: number; fits: boolean; cardLength: number }
+
+/**
+ * T218 (Q64): the rules entry with fit_table=true echoes `FIT = [[length, fits, card length], ...]` for every length
+ * along the label edge (0.5 to 8 cells): the generator's verdict for the run's label style and edge, everything else
+ * as asked. New bins read it to start on the shelf when the saved card style has no room.
+ */
+export function fitOf(v: ScadValue): FitRow[] {
+  return list(v).map((r) => list(r)).filter((r) => typeof r[0] === "number" && typeof r[1] === "boolean")
+    .map((r) => ({ length: r[0] as number, fits: r[1] as boolean, cardLength: num(r[2]) }));
+}
+
+export function fitFromLogs(logs: readonly string[]): FitRow[] | null {
+  const line = logs.find((l) => l.startsWith("ECHO: FIT = "));
+  return line ? fitOf(parseScad(line.slice("ECHO: FIT = ".length))) : null;
+}
+
+/** The FIT row for a length, or undefined when the table has none (a length it was not asked for). */
+export const fitAt = (rows: readonly FitRow[], length: number): FitRow | undefined => rows.find((r) => Math.abs(r.length - length) < 1e-9);
