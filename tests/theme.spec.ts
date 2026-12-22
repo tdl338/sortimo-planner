@@ -180,7 +180,10 @@ for (const mode of ["light", "dark"] as const) {
     await goHash(page, "./#workshop");
     await page.getByText("Free canvas", { exact: true }).click();
     await page.getByRole("tab", { name: "Plan" }).click();
-    const [a, b] = [await page.locator("#grid g.bin").nth(0).boundingBox(), await page.locator("#grid g.bin").nth(1).boundingBox()];
+    await expect(page.locator("#grid g.bin")).toHaveCount(2);
+    for (const i of [0, 1]) await expect(page.locator("#grid g.bin").nth(i)).toBeVisible();
+    // Read from the DOM in one go: WebKit gives no boundingBox() for these SVG groups right after a re-render.
+    const [a, b] = await page.locator("#grid g.bin").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
     await page.mouse.move(a!.x + a!.width / 2, a!.y + a!.height / 2);
     await page.mouse.down();
     await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2, { steps: 5 });
