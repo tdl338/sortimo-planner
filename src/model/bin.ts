@@ -109,6 +109,11 @@ const EXTRA_DEFINES: [define: string, key: keyof BinSpec, quote?: true][] = [
  * The first 13 (14 with a custom height) are always emitted, as before T37. The newer ones only when they
  * differ from the generator's defaults, so an old spec gives the same arguments.
  */
+/** T228: a bin with no dividers hides the Divider height field, and the field then does nothing, except that the generator hangs
+ * an outer-wall holder from the divider top (div_top). So with no dividers the height counts as 100%, in the defines and in the rules. */
+export const dividerHeightOf = (s: BinSpec): number =>
+  zoneRatios(s.zonesX).values.length > 1 || zoneRatios(s.zonesY).values.length > 1 ? s.dividerHeight : 100;
+
 export function toDefines(spec: BinSpec): string[] {
   const s = withDefaults(spec);
   const h = s.height;
@@ -119,7 +124,7 @@ export function toDefines(spec: BinSpec): string[] {
     ...(typeof h === "number" ? [["custom_height", h] as [string, number]] : []),
     ["zone_ratios_x", q(s.zonesX)],
     ["zone_ratios_y", q(s.zonesY)],
-    ["divider_height", s.dividerHeight],
+    ["divider_height", dividerHeightOf(s)],
     ["label", s.label],
     ["label_edge", q(s.labelEdge)],
     ["label_text_facing", q(s.labelTextFacing)],
@@ -224,7 +229,7 @@ export function geometry(s: BinSpec): Geometry {
     labelRoom: s.label ? (vslot ? s.cardDepth + s.cardThickness + 3.4 : s.labelHeight + 1 + drop) : 0,
     shelfDepth: s.label ? s.labelHeight : 0,
     shelfTop: body - 1 - drop,
-    divTop: s.label ? Math.min((body * s.dividerHeight) / 100, body - 1) : (body * s.dividerHeight) / 100,
+    divTop: s.label ? Math.min((body * dividerHeightOf(s)) / 100, body - 1) : (body * dividerHeightOf(s)) / 100,
     cavityAt: (z) => [
       TOP * s.footprintX - TAPER - WALLS + (TAPER * (z - FLOOR)) / (body - FLOOR),
       TOP * s.footprintY - TAPER - WALLS + (TAPER * (z - FLOOR)) / (body - FLOOR),

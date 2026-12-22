@@ -44,7 +44,7 @@ test("footprint bounds", () => {
 });
 
 // ---- T37: scoops, stacking lip, label slot, card part, divider labels ----
-import { CARD_LENGTHS, cardDefines, checkDividerLabels, zoneRatios } from "../../src/model/bin.ts";
+import { CARD_LENGTHS, cardDefines, checkDividerLabels, dividerHeightOf, zoneRatios } from "../../src/model/bin.ts";
 
 const OLD_KEYS = ["footprintX", "footprintY", "height", "zonesX", "zonesY", "dividerHeight", "label", "labelEdge", "labelTextFacing", "labelHeight", "labelText", "textSize", "magnets"] as const;
 const codes = (s: Parameters<typeof checkBin>[0], c?: Parameters<typeof checkBin>[1]) => checkBin(s, c).map((i) => `${i.level}/${i.code}`);
@@ -208,4 +208,17 @@ test("geometry: the label shelf's depth and top face are the generator's (label_
   assert.ok(Math.abs(slot.shelfTop - (slot.body - 1 - (slot.drop))) < 1e-9 && slot.drop > 0);
   const none = geometry({ ...DEFAULT_BIN, label: false });
   assert.equal(none.shelfDepth, 0);
+});
+
+test("T228: with no dividers the Divider height counts as 100%, so a low value never blocks an outer-wall holder", () => {
+  const one = { ...DEFAULT_BIN, height: 45 as const, dividerHeight: 30, label: false, dividerLabels: "0,0,left;0,0,right;0,0,front;0,0,back" };
+  assert.equal(dividerHeightOf(one), 100);
+  assert.ok(toDefines(one).includes("divider_height=100"));
+  assert.deepEqual(checkDividerLabels(one).map((h) => h.ok), [true, true, true, true]);
+  assert.equal(geometry(one).divTop, geometry({ ...one, dividerHeight: 100 }).divTop);
+  // with a divider the field is shown and means what it says (the generator hangs the outer holders from it too)
+  const two = { ...one, zonesX: "1,1", footprintX: 2 };
+  assert.equal(dividerHeightOf(two), 30);
+  assert.ok(toDefines(two).includes("divider_height=30"));
+  assert.ok(checkDividerLabels(two).some((h) => !h.ok));
 });

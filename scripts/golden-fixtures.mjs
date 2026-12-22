@@ -21,6 +21,7 @@ const add = (group, name, spec, more = {}) => CASES.push({ group, name, spec, ..
 
 // The 17 cases of T199 (spikes/scad/t199_fixture.py)
 for (const [name, spec] of Object.entries({
+  "1x1 no dividers, divider height 30": { height: 45, dividerHeight: 30, dividerLabels: "0,0,left;0,0,right;0,0,front" },
   "1x1 all four faces, label back": { height: 45, dividerLabels: "0,0,left;0,0,right;0,0,front;0,0,back" },
   "2x1 lip, three outer walls + label wall": { height: 45, footprintX: 2, zonesX: "1,1", stackingLip: true, dividerLabels: "0,0,left;0,0,front;1,0,right;0,0,back" },
   "2x2 no label lip, every outer face": { height: 45, footprintX: 2, footprintY: 2, zonesX: "1,1", zonesY: "1,1", label: false, stackingLip: true, dividerLabels: "0,0,left;0,0,front;1,1,right;1,1,back;0,1,back;1,0,front;0,1,left;1,0,right" },
