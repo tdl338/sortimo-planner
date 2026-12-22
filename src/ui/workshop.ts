@@ -6,7 +6,7 @@ import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
-import { DEFAULT_BIN, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
+import { DEFAULT_BIN, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, freeSpotFor, tooTallFor } from "../model/layout.ts";
@@ -178,7 +178,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label data-needs="label">Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
         <label data-needs="label">Label text<input name="labelText" maxlength="40"></label>
         <label data-needs="label shelf">Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
-        <div class="wide" data-needs="label"><span class="lbl">Label style</span><div class="seg" role="radiogroup" aria-label="Label style">${([["shelf", "Text shelf"], ["slot", "Card slot"]] as const).map(([v, t]) => `<label><input type="radio" name="labelStyle" value="${v}"${spec.labelStyle === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
+        <div class="wide" data-needs="label"><span class="lbl">Label style</span><div class="seg" role="radiogroup" aria-label="Label style">${(Object.entries(LABEL_STYLE_NAME) as [LabelStyle, string][]).map(([v, t]) => `<label><input type="radio" name="labelStyle" value="${v}"${spec.labelStyle === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
         <label data-needs="label slot">Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
         <label data-needs="label slot">Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
       </fieldset>
@@ -302,7 +302,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       labelTextFacing: s("labelTextFacing") as BinSpec["labelTextFacing"],
       labelHeight: n("labelHeight"), labelText: s("labelText"), textSize: n("textSize"),
       magnets: f.has("magnets"),
-      labelStyle: s("labelStyle") === "slot" ? "slot" : "shelf",
+      labelStyle: (s("labelStyle") in LABEL_STYLE_NAME ? s("labelStyle") : "shelf") as LabelStyle,
       cardDepth: clamp(n("cardDepth"), 6, 10, DEFAULT_BIN.cardDepth),
       cardThickness: clamp(n("cardThickness"), 0.3, 1, DEFAULT_BIN.cardThickness),
       dividerLabels: s("dividerLabels").trim(),
@@ -319,11 +319,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     if (spec.holderTexts.some(([k]) => !keys.has(k))) spec.holderTexts = spec.holderTexts.filter(([k]) => keys.has(k));
     const cards = cardsOf(spec), nCards = cards.reduce((t, c) => t + c.count, 0);
     $("cards-n").textContent = `${nCards} ${nCards === 1 ? "card" : "cards"}`;
-    $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use the card slot style.";
+    $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use a slot label style.";
     form.querySelectorAll<HTMLElement>("[data-custom]").forEach((e) => (e.hidden = hs !== "custom"));
     $("divh-out").textContent = `${spec.dividerHeight}%`;
     // T146 (A38): show only what applies; hidden fields keep their values, so switching back restores them.
-    const slot = spec.labelStyle === "slot";
+    const slot = spec.labelStyle !== "shelf"; // horizontal or vertical: both hold a card
     const hasDiv = zoneRatios(spec.zonesX).values.length > 1 || zoneRatios(spec.zonesY).values.length > 1;
     const applies: Record<string, boolean> = {
       label: spec.label, shelf: !slot, slot,

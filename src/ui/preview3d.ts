@@ -69,7 +69,15 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
   }
   // Label shelf, from the generator's own numbers (geometry(): depth = label_height, top face 1 mm under the rim,
   // lowered by the card frame for a slot). It is the generator's wedge: full depth at its top face, a sliver at the bottom.
-  if (s.label) {
+  if (s.label && geo.vslot) {
+    // label_style "vslot": no shelf, only the card holder, upright on the label wall.
+    const along = s.labelEdge === "back" || s.labelEdge === "front";
+    const depth = s.cardThickness + 1.1, top = geo.body - 3, low = geo.body - 2 - s.cardDepth - 0.3;
+    const len = Math.max(...[30, 20].filter((l) => l <= geo.cardMax)) + 3;
+    const off = ((along ? d0 : w0) / 2 - T - depth / 2) * (s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1);
+    if (along) part("label-face", len, depth, top - low, 0, off, low, tint.shelf);
+    else part("label-face", depth, len, top - low, off, 0, low, tint.shelf);
+  } else if (s.label) {
     const along = s.labelEdge === "back" || s.labelEdge === "front";
     const depth = geo.shelfDepth, top = geo.shelfTop;
     const len = (along ? w0 : d0) - 2 * T;

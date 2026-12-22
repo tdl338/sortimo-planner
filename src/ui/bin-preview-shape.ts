@@ -50,8 +50,8 @@ export interface BinDetails {
   total: number; body: number;
   dividers: Box[];
   shelf: Box | null;
-  frame: Box | null;   // slot style: the block that holds the card
-  card: Box | null;    // slot style: the card pocket
+  frame: Box | null;   // slot styles: the block that holds the card
+  card: Box | null;    // slot styles: the card pocket
   scoops: Scoop[];
   lip: Lip | null;
 }
@@ -84,7 +84,13 @@ export function binDetails(input: Partial<BinSpec>): BinDetails {
     const p0 = Math.min(wallPos + sign * off, wallPos + sign * (off + depth)), p1 = Math.max(wallPos + sign * off, wallPos + sign * (off + depth));
     return alongX ? { min: [a0, p0, z0], max: [a1, p1, z1] } : { min: [p0, a0, z0], max: [p1, a1, z1] };
   };
-  if (s.label) {
+  if (s.label && g.vslot) {
+    // No shelf: the card stands on the label wall in its holder (drawn upright; the real one follows the wall's taper).
+    const len = Math.max(...CARD_LENGTHS.filter((l) => l <= g.cardMax));
+    const vzp = g.body - 1 - s.cardDepth - 0.3;
+    out.frame = edgeBox(s.labelEdge, s.cardThickness + 1.1, vzp - 1, g.body - 3, len + 3);
+    out.card = edgeBox(s.labelEdge, s.cardThickness, vzp, g.body - 1.3, len, 0.15);
+  } else if (s.label) {
     const top = g.shelfTop;
     out.shelf = edgeBox(s.labelEdge, g.shelfDepth, top - 1.2, top);
     if (g.slot) {
@@ -99,7 +105,7 @@ export function binDetails(input: Partial<BinSpec>): BinDetails {
   const sides: [Edge, boolean][] = [["front", s.scoopFront], ["back", s.scoopBack], ["left", s.scoopLeft], ["right", s.scoopRight]];
   for (const [edge, on] of sides) {
     if (!on) continue;
-    const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (s.label && edge === s.labelEdge ? s.labelHeight + 1 + g.drop : 0));
+    const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (edge === s.labelEdge ? g.labelRoom : 0));
     if (!(r >= 3)) continue;
     const alongX = edge === "back" || edge === "front";
     const len = (alongX ? c0[0] : c0[1]) - 2 * (CHAMFER_MM - WALL);

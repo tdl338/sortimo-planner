@@ -2,7 +2,7 @@
 // "Across" (zonesX) and "Front to back" (zonesY): an Equal · Custom switch and a stepper that counts spaces,
 // plus the flat Top drawing from planOf(). Nothing here keeps state of its own: the caller holds a DivState
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
-import { BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
+import { CARD_LENGTHS, BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { faceStatuses, innerFaces, planOf } from "../model/label-picker.ts";
 import { FINGER, T, fractions, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
@@ -136,7 +136,7 @@ const TEXT_PX = 13, CHAR_EM = 0.6;
 /** A scoop's radius after the generator's height cap (as checkBin works it out). */
 const scoopR = (s: BinSpec, edge: "front" | "back" | "left" | "right") => {
   const g = geometry(s);
-  return Math.max(0, Math.min(s.scoopRadius, g.body - FLOOR - 2 - (s.label && s.labelEdge === edge ? s.labelHeight + 1 + g.drop : 0)));
+  return Math.max(0, Math.min(s.scoopRadius, g.body - FLOOR - 2 - (s.labelEdge === edge ? g.labelRoom : 0)));
 };
 
 export interface TopOpts {
@@ -200,8 +200,15 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
       if (f.name === dr.tag) out.push(dr.a === "x" ? `<line class="dv-snap" x1="${n2(p)}" x2="${n2(p)}" y1="${n2(-oh / 2)}" y2="${n2(oh / 2)}" stroke-width="${n2(k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"/>` : `<line class="dv-snap" y1="${n2(Y(p))}" y2="${n2(Y(p))}" x1="${n2(-ow / 2)}" x2="${n2(ow / 2)}" stroke-width="${n2(k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"/>`);
     }
   }
-  // The label shelf, over the spaces at its real depth, fr at 75%.
-  if (s.label) {
+  // The label shelf, over the spaces at its real depth, fr at 75%. A vertical slot has no shelf: only its thin
+  // holder on the label wall, as long as its card + 3.
+  if (s.label && geometry(s).vslot) {
+    const e = s.labelEdge, sd = s.cardThickness + 1.1, len = Math.max(...CARD_LENGTHS.filter((l) => l <= geometry(s).cardMax)) + 3;
+    const along = e === "back" || e === "front", wall = (along ? plan.h : plan.w) / 2;
+    const near = e === "back" || e === "right" ? wall - sd : -wall;
+    const [x0, y0, x1, y1] = along ? [-len / 2, near, len / 2, near + sd] : [near, -len / 2, near + sd, len / 2];
+    out.push(`<rect class="dv-shelf" data-edge="${e}" ${rect(x0, y0, x1, y1)} style="fill:${c.fr}" fill-opacity=".75"/>`);
+  } else if (s.label) {
     const sd = s.labelHeight, hw = plan.w / 2, hh = plan.h / 2;
     const e = s.labelEdge;
     const [x0, y0, x1, y1] = e === "back" ? [-hw, hh - sd, hw, hh] : e === "front" ? [-hw, -hh, hw, -hh + sd] : e === "left" ? [-hw, -hh, -hw + sd, hh] : [hw - sd, -hh, hw, hh];
@@ -321,7 +328,7 @@ export function narrowWarnings(spec: BinSpec): { lines: string[]; cols: number[]
       if (a.length === 1) return null;
       const n = a.length, edge = k === 0 ? lo : k === n - 1 ? hi : null;
       if (edge && scoopOn[edge]) { const r = scoopR(s, edge); if (w < r) return { line: `${name(k, n)} is ${mm(w)} mm ${word}: the ${mm(r)} mm scoop fills it, with no flat floor.`, finger: false }; }
-      const atLabel = !!s.label && edge === s.labelEdge, op = atLabel ? w - (s.labelHeight - 1.25) : w;
+      const atLabel = !!s.label && edge === s.labelEdge && !geometry(s).vslot, op = atLabel ? w - (s.labelHeight - 1.25) : w; // no shelf on a vertical slot
       if (op < FINGER) return { line: atLabel ? `${name(k, n)} opens ${mm(op)} mm under the label shelf. A finger needs about 20 mm.` : `${name(k, n)} is ${mm(w)} mm ${word}. A finger needs about 20 mm.`, finger: true };
       return null;
     });

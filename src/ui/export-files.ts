@@ -54,7 +54,8 @@ export function labelCards(rows: QueueRow[]): { slots: number; dividers: number 
   for (const r of rows) {
     if (r.item.kind === "card") continue;
     const s = withDefaults(r.item.spec);
-    if (geometry(s).slot) slots += Math.max(1, r.item.placed);
+    const g = geometry(s);
+    if (g.slot || g.vslot) slots += Math.max(1, r.item.placed);
     dividers += checkDividerLabels(s).filter((d) => d.ok).length * Math.max(1, r.item.placed);
   }
   return { slots, dividers };

@@ -6,7 +6,9 @@ export type Edge = "back" | "front" | "left" | "right";
 /** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
 export const EDGE_LABEL: Record<Edge, string> = { back: "hinge", front: "handle", left: "left", right: "right" };
 export type Height = "H63" | "H95" | number; // number = custom mm
-export type LabelStyle = "shelf" | "slot";
+export type LabelStyle = "shelf" | "slot" | "vslot";
+/** What the person sees for a label style. "slot" lies flat on the shelf; "vslot" stands the card on the label wall. */
+export const LABEL_STYLE_NAME: Record<LabelStyle, string> = { shelf: "Shelf", slot: "Horizontal slot", vslot: "Vertical slot" };
 
 export interface BinSpec {
   footprintX: number;
@@ -61,16 +63,19 @@ export const heightMm = (h: Height): number => (typeof h === "number" ? h : PRES
 
 const SLOT_DROP_EXTRA_MM = 1.1; // sortimo_bin_v1.3.scad: card_thickness + 1.1 (0.3 pocket clearance + 0.8 top frame)
 
-type HeightFields = Pick<BinSpec, "label" | "labelHeight"> & Partial<Pick<BinSpec, "labelStyle" | "cardThickness" | "stackingLip" | "lipHeight">>;
+type HeightFields = Pick<BinSpec, "label" | "labelHeight"> & Partial<Pick<BinSpec, "labelStyle" | "cardDepth" | "cardThickness" | "stackingLip" | "lipHeight">>;
 
 /**
- * Mirrors the entry's sortimo_min_height(label, label_height, slot drop) + lip_height.
+ * Mirrors the entry's sortimo_min_height(label, label_height, slot drop) + lip_height; for "vslot" the label height
+ * it takes is at least the card holder's (card depth + thickness + 2.4).
  * This is the total height (the lip counts inside the chosen height, Q31).
  */
 export const minHeightMm = (s: HeightFields): number => {
   const d = DEFAULT_BIN;
-  const drop = (s.labelStyle ?? d.labelStyle) === "slot" ? (s.cardThickness ?? d.cardThickness) + SLOT_DROP_EXTRA_MM : 0;
-  return Math.max(15, s.label ? BIN_FLOOR_MM + 5 + s.labelHeight + 1 + drop : 0) + (s.stackingLip ? (s.lipHeight ?? d.lipHeight) : 0);
+  const style = s.labelStyle ?? d.labelStyle, thick = s.cardThickness ?? d.cardThickness;
+  const drop = style === "slot" ? thick + SLOT_DROP_EXTRA_MM : 0;
+  const lh = style === "vslot" ? Math.max(s.labelHeight, (s.cardDepth ?? d.cardDepth) + thick + 2.4) : s.labelHeight;
+  return Math.max(15, s.label ? BIN_FLOOR_MM + 5 + lh + 1 + drop : 0) + (s.stackingLip ? (s.lipHeight ?? d.lipHeight) : 0);
 };
 
 const q = (s: string) => JSON.stringify(s);
@@ -175,8 +180,10 @@ export interface Geometry {
   body: number;       // the generator's `height`: total minus the lip
   cavityAt: (z: number) => [number, number];
   slot: boolean;      // a card frame is actually built
+  vslot: boolean;     // the vertical card holder is built (label_style vslot and a card fits)
   cardMax: number;    // longest card the label edge could take
   drop: number;       // how far the shelf is lowered (0 unless the slot is built)
+  labelRoom: number;  // what the label takes off a scoop's height cap on its edge (0 without a label)
   shelfDepth: number; // label shelf: how far it reaches in from the label wall (generator label_height; 0 without a label)
   shelfTop: number;   // label shelf: z of its top face, 1 mm under the rim (and lowered by drop for a slot); the generator's height - 1 - drop
   divTop: number;
@@ -185,14 +192,21 @@ export interface Geometry {
 export function geometry(s: BinSpec): Geometry {
   const total = Math.max(heightMm(s.height), minHeightMm(s));
   const body = s.stackingLip ? total - s.lipHeight : total;
-  const alongX = s.labelEdge === "back" || s.labelEdge === "front";
-  const cardMax = Math.floor(TOP * (alongX ? s.footprintX : s.footprintY) - WALLS - 16);
-  const slot = s.label && s.labelStyle === "slot" && CARD_LENGTHS.some((l) => l <= cardMax);
+  const along = s.labelEdge === "back" || s.labelEdge === "front" ? s.footprintX : s.footprintY;
+  // vslot: the card must clear the corner chamfers at the pocket floor, 1 mm + card depth + 0.3 under the body top.
+  const vzp = body - 1 - s.cardDepth - 0.3;
+  const cardMax = s.labelStyle === "vslot"
+    ? Math.floor(TOP * along - TAPER - WALLS + (TAPER * (vzp - FLOOR)) / (body - FLOOR) - 14 - 0.6)
+    : Math.floor(TOP * along - WALLS - 16);
+  const fits = s.label && CARD_LENGTHS.some((l) => l <= cardMax);
+  const slot = fits && s.labelStyle === "slot", vslot = fits && s.labelStyle === "vslot";
+  const drop = slot ? s.cardThickness + 0.3 + 0.8 : 0;
   return {
-    total, body, cardMax, slot,
-    drop: slot ? s.cardThickness + 0.3 + 0.8 : 0,
+    total, body, cardMax, slot, vslot,
+    drop,
+    labelRoom: s.label ? (vslot ? s.cardDepth + s.cardThickness + 3.4 : s.labelHeight + 1 + drop) : 0,
     shelfDepth: s.label ? s.labelHeight : 0,
-    shelfTop: body - 1 - (slot ? s.cardThickness + 0.3 + 0.8 : 0),
+    shelfTop: body - 1 - drop,
     divTop: s.label ? Math.min((body * s.dividerHeight) / 100, body - 1) : (body * s.dividerHeight) / 100,
     cavityAt: (z) => [
       TOP * s.footprintX - TAPER - WALLS + (TAPER * (z - FLOOR)) / (body - FLOOR),
@@ -302,9 +316,9 @@ export function checkBin(spec: BinSpec, ctx: CheckContext = {}): Issue[] {
   if (Math.min(s.footprintX, s.footprintY) > MAX_SHORT_CELLS)
     out.push({ level: "block", code: "footprint-cap", message: `Footprint ${s.footprintX} x ${s.footprintY} is too big: one side must be ${MAX_SHORT_CELLS} cells or less; the largest bin is 8 x 6.` });
   const hmm = heightMm(s.height);
-  const min = minHeightMm(s);
+  const min = Math.round(minHeightMm(s) * 1e6) / 1e6; // 23.2, not 23.200000000000003: a typed height at the minimum passes
   if (hmm < min)
-    out.push({ level: "block", code: "min-height", message: `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.labelStyle === "slot" && s.label ? ", card slot" : ""}${s.stackingLip ? " and stacking lip" : ""}.` });
+    out.push({ level: "block", code: "min-height", message: `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.label && s.labelStyle !== "shelf" ? `, ${LABEL_STYLE_NAME[s.labelStyle].toLowerCase()}` : ""}${s.stackingLip ? " and stacking lip" : ""}.` });
   if (ctx.caseKind) {
     const c = CASES[ctx.caseKind];
     if (hmm > c.maxBinHeightMm)
@@ -329,18 +343,19 @@ function checkGenerator(s: BinSpec): Issue[] {
   if (s.labelTextFacing !== "auto" && s.labelTextFacing !== edgeName && s.labelTextFacing !== OPPOSITE[edgeName])
     block("text-facing", `Label text can't face the ${EDGE_LABEL[s.labelTextFacing]} side on a ${EDGE_LABEL[edgeName]} label: choose auto, ${EDGE_LABEL[edgeName]} or ${EDGE_LABEL[OPPOSITE[edgeName]]}.`);
 
-  // label_style slot: WARNING "no label card fits the edge" (the generator falls back to the shelf), assert on card depth
-  if (s.label && s.labelStyle === "slot") {
-    if (!g.slot)
+  // label_style slot and vslot: WARNING "no label card fits the edge" (the generator falls back to the shelf);
+  // slot only: assert on card depth
+  if (s.label && s.labelStyle !== "shelf") {
+    if (!g.slot && !g.vslot)
       block("slot-no-fit", `No label card fits the ${EDGE_LABEL[edgeName]} edge: it leaves ${g.cardMax} mm and the shortest card is ${Math.min(...CARD_LENGTHS)} mm. Put the label on a longer edge or use the shelf style.`);
-    else if (!(s.cardDepth + 0.3 + 1 <= s.labelHeight))
+    else if (g.slot && !(s.cardDepth + 0.3 + 1 <= s.labelHeight))
       block("card-depth", `A ${s.cardDepth} mm deep card needs a label height of at least ${r1(s.cardDepth + 1.3)} mm (now ${s.labelHeight} mm).`);
   }
 
   // scoops: WARNING "no room for a scoop" when the radius, capped by the height, falls under 3 mm
   for (const e of EDGES) {
     if (!({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]) continue;
-    const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (s.label && e === edgeName ? s.labelHeight + 1 + g.drop : 0));
+    const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (e === edgeName ? g.labelRoom : 0));
     if (!(r >= 3))
       block("scoop-room", `No room for a scoop on the ${EDGE_LABEL[e as Edge]} wall: at this height its radius would be ${r1(r)} mm (3 mm is the least). Make the bin taller${s.label && e === edgeName ? ", move the label" : ""} or drop that scoop.`);
   }
@@ -363,7 +378,9 @@ function checkGenerator(s: BinSpec): Issue[] {
     const c0 = g.cavityAt(FLOOR);
     const ds = dividerCenters(side === 1 ? s.zonesY : s.zonesX, c0[side]!);
     if (ds.some((d) => sgn * d + WALL / 2 > shelfY0 - s.labelHeight))
-      out.push({ level: "warn", code: "divider-under-label", message: `A divider sits under the ${edgeName} label shelf and leaves a sliver zone; use fewer or smaller zones on that side.` });
+      out.push({ level: "warn", code: "divider-under-label", message: g.vslot
+        ? `A divider stands in front of the ${edgeName} label card and can hide part of it; use fewer or smaller zones on that side.`
+        : `A divider sits under the ${edgeName} label shelf and leaves a sliver zone; use fewer or smaller zones on that side.` });
   }
   return out;
 }
@@ -393,7 +410,7 @@ export function cardsOf(spec: BinSpec): CardNeed[] {
     if (hit) hit.count++; else out.push({ text, length, size: s.cardTextSize, count: 1, source });
   };
   const g = geometry(s);
-  if (g.slot) add(s.labelText.trim() || s.cardText.trim() || "Label", ([...CARD_LENGTHS].sort((a, b) => b - a).find((l) => l <= g.cardMax) ?? 20) as CardLength, "slot");
+  if (g.slot || g.vslot) add(s.labelText.trim() || s.cardText.trim() || "Label", ([...CARD_LENGTHS].sort((a, b) => b - a).find((l) => l <= g.cardMax) ?? 20) as CardLength, "slot");
   for (const r of checkDividerLabels(s)) if (r.ok && r.cardLength) add(holderCardText(s, r.entry), r.cardLength as CardLength, "holder");
   return out;
 }
