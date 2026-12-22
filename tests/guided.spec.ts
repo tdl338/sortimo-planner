@@ -556,7 +556,7 @@ test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, on
   await g.locator('#size-palette [data-size="3x3"]').click();
   await expect(g.locator("#gl-fill")).toHaveText("9 of 17.5 filled");
   await expect(g.locator("#grid g.bin")).toHaveCount(1);
-  await expect(g.locator('#size-palette [data-size="4x3"]')).toBeHidden();
+  await expect(g.locator('#size-palette [data-size="4x3"]')).toHaveAttribute("aria-disabled", "true"); // T157 O-8: greyed, not hidden
   await expect(g.locator('#size-palette [data-size="1x1"]')).toBeVisible();
   // The 320 chip switches the case.
   await g.locator('.gl-case:has-text("320 #1")').click();
@@ -617,7 +617,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   await expect(e.locator(".ep-rotated")).toContainText("turned 180°");
   // Chips: sizes 1.5 wide that fit the column from this spot (the 1.5 x 5 only if nothing is above it), and library bins of that width.
   await expect(e.locator("#gl-fits-title")).toHaveText("Fits the 1.5 column");
-  await expect(e.locator("[data-swap-size]")).toHaveText(["1.5 × 1", "1.5 × 2", "1.5 × 3", "1.5 × 4", "1.5 × 5"]);
+  await expect(e.locator(".gl-fits [data-swap-size]")).toHaveText(["1.5 × 1", "1.5 × 2", "1.5 × 3", "1.5 × 4", "1.5 × 5"]);
   await expect(e.locator("[data-swap-bin]")).toHaveText(["From library: Half fuses"]); // the 2 x 2 "Wide" does not fit the column
   // O-11: on a linked bin a card asks the three choices; Cancel puts the edge back.
   await e.locator('.ep-card[data-edge="left"]').click();

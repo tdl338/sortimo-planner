@@ -35,9 +35,9 @@ test("O-4: a linked bin's size steppers say a new size makes it loose; a loose b
 
 test("O-8: step 2 shows the whole size grid; sizes with no free spot are greyed, not hidden", async ({ page }) => {
   await goHash(page, "#guided/cases");
-  await seed(page, [{ id: "c1", kind: "120", placements: [] }]);
+  await seed(page, [{ id: "c1", kind: "120", placements: [{ id: "a", spec: { footprintX: 3, footprintY: 3 }, x: 0, y: 0, rot: 0 }] }]);
   await goHash(page, "#guided/layout");
-  await page.reload();
+  await reloadFresh(page);
   const pal = page.locator("#size-palette");
   const all = pal.locator("button[data-size]");
   const grey = pal.locator("li.nospot button[data-size]");
@@ -87,7 +87,7 @@ test("O-8: the step 2 panel has Across / Front to back − / + that resize the b
   await goHash(page, "#guided/cases");
   await seed(page, [{ id: "c1", kind: "320", placements: [{ id: "a", spec: { footprintX: 1, footprintY: 1 }, name: "Spare parts", x: 0, y: 0, rot: 0 }] }]);
   await goHash(page, "#guided/layout");
-  await page.reload();
+  await reloadFresh(page);
   await page.locator("#grid g.bin").first().click();
   const panel = page.locator("#gl-edit");
   await expect(panel.locator("#gl-sz-x")).toHaveText("1");

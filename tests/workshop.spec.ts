@@ -64,7 +64,7 @@ test("phone: the workshop is one column and nothing scrolls sideways", async ({ 
   test.skip(!isMobile, "phone project only");
   await goHash(page, "#workshop");
   expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth)).toBe(true);
-  const a = await page.locator(".ws-main").boundingBox(), b = await page.locator(".ws-side").boundingBox();
+  const a = await page.locator(".ws-pane:not([hidden])").first().boundingBox(), b = await page.locator(".ws-side").boundingBox(); // T157: .ws-main is display:contents on a phone
   expect(b!.y).toBeGreaterThanOrEqual(a!.y + a!.height - 1);
   await page.locator("#ws-view label", { hasText: "Card holders" }).tap();
   await expect(page.locator("#label-picker svg.lp-plan")).toBeVisible();
