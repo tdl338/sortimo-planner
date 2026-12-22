@@ -70,6 +70,10 @@ test("resizing a linked bin unlinks it (loose copy of its settings, name and col
   await page.locator("#grid g.bin").nth(0).click();
   await grab(page, "back", 0, 1.1);
   await page.mouse.up();
+  // T181: a linked bin asks the Workshop's three choices; Only this bin makes it loose.
+  await expect(page.locator("#gl-save")).toBeVisible();
+  await expect(page.locator("#gl-ch-this")).toBeVisible();
+  await page.locator("#gl-ch-this").click();
   let q = (await placements(page))[0]!;
   expect([q.ref?.id, q.bin!.name, q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([undefined, "2x2", 2, 3]);
   const barEl = page.locator("#undo-bar");
@@ -98,6 +102,7 @@ test("O-05a: any other change, or ×, ends the Undo", async ({ page }) => {
   await page.locator("#grid g.bin").nth(0).click();
   await grab(page, "back", 0, 1.1);
   await page.mouse.up();
+  await page.locator("#gl-ch-this").click();
   await expect(page.locator("#undo-bar")).toHaveCount(1);
   await page.locator("#bar-x").click();
   await expect(page.locator("#undo-bar")).toHaveCount(0);
@@ -117,4 +122,62 @@ test("O-05b: removing a loose bin shows the bar with Undo", async ({ page }) => 
   await expect(page.locator("#undo-bar .bar-icon")).toHaveCount(0);
   await page.locator("#bar-undo").click();
   expect(await placements(page)).toEqual(before);
+});
+
+/** Press on the corner grip `corner` ("left-back" = hinge-left corner on the Plan), move by (dx, dy) cells as seen, mouse still down. */
+async function grabCorner(page: Page, corner: string, dx: number, dy: number) {
+  const [h, v] = corner.split("-"), grip = page.locator(`.rzc.rzc-dot[data-edge="${h}"][data-edge2="${v}"]`), b = (await grip.boundingBox())!;
+  const cell = await page.evaluate(() => (document.querySelector("#grid") as unknown as SVGSVGElement).getScreenCTM()!.a * 52);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + dx * cell, b.y + b.height / 2 - dy * cell, { steps: 6 });
+}
+
+test("T181: a corner grip resizes both edges at once; the opposite corner stays; Undo", async ({ page }) => {
+  await page.click('#size-palette [data-size="2x2"]');
+  await expect(page.locator(".rzc.rzc-dot")).toHaveCount(4);
+  const before = (await placements(page))[0]!;
+  await grabCorner(page, "right-back", 1.1, 1.1); // right edge out one cell, back (handle side) edge out one cell
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "3x3");
+  await page.mouse.up();
+  const q = (await placements(page))[0]!;
+  expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([3, 3]);
+  expect([q.x, q.y]).toEqual([before.x, before.y]);
+  expect(q.ref).toBeUndefined();
+  await expect(page.locator("#library")).toHaveCount(0);
+});
+
+test("T181: a corner stops at the case wall and at a neighbor", async ({ page }) => {
+  await page.click('#size-palette [data-size="2x2"]');
+  await grabCorner(page, "right-back", 20, 20); // far beyond the 320's 8 x 6 cells
+  const g = page.locator("#rz-ghost");
+  const size = (await g.getAttribute("data-size"))!.split("x").map(Number);
+  expect(size[0]).toBeLessThanOrEqual(8); expect(size[1]).toBeLessThanOrEqual(6);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  const q = (await placements(page))[0]!;
+  expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([2, 2]); // Esc cancelled
+});
+
+test("T181: a corner of a linked bin asks the Workshop's choices; Update changes the type; Cancel changes nothing", async ({ page }) => {
+  await addTypes(page, [[2, 2]]);
+  await placeType(page, "2x2");
+  await page.locator("#grid g.bin").nth(0).click();
+  await grabCorner(page, "right-back", 1.1, 1.1);
+  await page.mouse.up();
+  await expect(page.locator("#gl-save")).toBeVisible();
+  await page.locator("#gl-ch-cancel").click();
+  let q = (await placements(page))[0]!;
+  expect([q.ref?.id, q.ref?.version]).toEqual(["2x2", 1]);
+  await page.locator("#grid g.bin").nth(0).click();
+  await grabCorner(page, "right-back", 1.1, 1.1);
+  await page.mouse.up();
+  await page.locator("#gl-ch-update").click();
+  q = (await placements(page))[0]!;
+  expect([q.ref?.id, q.ref?.version, q.bin]).toEqual(["2x2", 1, undefined]);
+  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec);
+  expect([lib.footprintX, lib.footprintY]).toEqual([3, 3]);
+  await page.locator("#bar-undo").click();
+  const back = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec);
+  expect([back.footprintX, back.footprintY]).toEqual([2, 2]);
 });

@@ -11,6 +11,7 @@ import { designBin, newPlacementId, type Bin, type CaseInstance, type Placement,
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin, renameDesign, tintDesign, tintOfDesign } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
+import { askThree } from "./three-choices.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { placed, sizeName, tooTallFor } from "../model/layout.ts";
@@ -455,7 +456,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         return `<rect class="rz rz-hit" data-edge="${e}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" fill="transparent"/>`;
       }).join("");
     }
-    return `<g class="rz-handles" aria-hidden="true">${hit}${at.map(([e, x, y, w, h]) =>
+    // T181: a grip on each corner moves its two edges at once (the same fit rules as one edge).
+    const C = 5 / ppm, corners: [SeenEdge, SeenEdge, number, number][] = [["left", "back", o.x, o.y], ["right", "back", o.x + o.w, o.y], ["left", "front", o.x, o.y + o.h], ["right", "front", o.x + o.w, o.y + o.h]];
+    const cornerHit = matchMedia("(max-width: 900px), (pointer: coarse)").matches
+      ? corners.map(([h, v, cx, cy]) => { const P = Math.min(44 / ppm, Math.min(o.w, o.h) / 2.5); return `<rect class="rzc rzc-hit" data-edge="${h}" data-edge2="${v}" x="${cx - P / 2}" y="${cy - P / 2}" width="${P}" height="${P}" fill="transparent"/>`; }).join("") : "";
+    const cornerDots = corners.map(([h, v, cx, cy]) =>
+      `<circle class="rzc rzc-dot" data-edge="${h}" data-edge2="${v}" cx="${cx}" cy="${cy}" r="${C}" fill="#fff" stroke="#2F6FDB" stroke-width="${1.5 / ppm}" style="cursor:${(h === "left") === (v === "back") ? "nwse" : "nesw"}-resize"/>`).join("");
+    return `<g class="rz-handles" aria-hidden="true">${cornerDots}${cornerHit}${hit}${at.map(([e, x, y, w, h]) =>
       `<rect class="rz" data-edge="${e}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${T / 2}" fill="#fff" stroke="#2F6FDB" stroke-width="${1.5 / ppm}" style="cursor:${e === "left" || e === "right" ? "ew" : "ns"}-resize"/>`).join("")}</g>`;
   }
 
@@ -686,7 +693,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   // --- drag on the grid ------------------------------------------------------
   // O-04: an edge drag. Drawn on screen only; the project is written once, on release. Esc cancels.
-  let rz: { i: number; edge: SeenEdge; q0: Shaped; others: { x: number; y: number; w: number; h: number }[]; idx: number[]; res: Shaped } | null = null;
+  let rz: { i: number; edge: SeenEdge; edge2?: SeenEdge; q0: Shaped; others: { x: number; y: number; w: number; h: number }[]; idx: number[]; res: Shaped } | null = null;
   const rzRect = (q: Shaped) => ({ x: q.x, y: q.y, ...footprint(q.spec, q.rot) });
   const drawRz = (beyond: boolean) => {
     svg.querySelector("#rz-ghost")?.remove();
@@ -718,20 +725,29 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   /** O-04 / O-04b: write a new size and place, once. O-05: a linked bin with another size becomes loose: the version's
    *  settings, name and color go with it, with Undo. */
   const applyShape = (i: number, res: Shaped) => {
-    const inst0 = current(store.project), id = inst0?.placements[i]?.id;
-    if (!inst0 || !id) return;
+    const inst0 = current(store.project), q0 = inst0?.placements[i], id = q0?.id;
+    if (!inst0 || !q0 || !id) return;
     const sn = snapFor(store.project, inst0.id, id), keep = bar && bar.id === id && bar.sig === barSig(store.project, id) ? bar.text : "";
-    let from = "";
-    withCase((c, p) => {
+    const sizeChanged = !!q0.ref && JSON.stringify(res.spec) !== JSON.stringify(specOf(store.project.library, q0));
+    // T181: a linked bin with a new size asks what the Workshop asks: a new version, update this version for every bin on it, or only this bin.
+    if (sizeChanged) {
+      const before = structuredClone(store.project), name = placed(store.project, q0)?.name ?? "";
+      askThree(inst0.id, id, res.spec, "Resize", (ch) => {
+        if (!ch) { render(); return; }
+        withCase((c) => { const q = c.placements.find((x) => x.id === id); if (q) Object.assign(q, { x: res.x, y: res.y, rot: res.rot }); selected = c.placements.findIndex((x) => x.id === id); });
+        const how = ch === "this" ? `Unlinked from ${name} v${q0.ref!.version}. This bin is now loose; the library type did not change.` : ch === "new" ? `Resized ${name}: a new version, this bin moved to it.` : `Resized ${name}: v${q0.ref!.version} updated for every bin on it.`;
+        offerUndo(how, inst0.id, id, sn, before);
+      });
+      return;
+    }
+    withCase((c) => {
       const q = c.placements[i];
       if (!q) return;
-      const look = placed(p, q);
-      if (!q.bin?.spec) from = `${look?.name ?? ""} v${q.ref?.version}`;
-      { const tint = look?.tint ?? q.bin?.tint; c.placements[i] = { id: q.id, bin: { spec: res.spec, name: q.bin ? q.bin.name : (look?.name ?? ""), ...(tint !== undefined ? { tint } : {}) }, x: res.x, y: res.y, rot: res.rot }; }
+      if (q.bin) q.bin.spec = res.spec;
+      Object.assign(q, { x: res.x, y: res.y, rot: res.rot });
       selected = i;
     });
-    const text = from ? `Unlinked from ${from}. This bin is now loose; the library type did not change.` : keep;
-    if (text) { setBar(text, inst0.id, id, sn); render(); } else bar = null;
+    if (keep) { setBar(keep, inst0.id, id, sn); render(); } else bar = null;
   };
 
   let drag: { i: number; dx: number; dy: number; moved: boolean; from: { x: number; y: number; rot: Rot }; trim?: { x: number; y: number; rot: Rot; size: [number, number] } } | null = null;
@@ -746,13 +762,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     else if (t?.id === "bar-x") { bar = null; render(); }
   });
   svg.addEventListener("pointerdown", (ev) => {
-    const h = (ev.target as Element).closest<SVGElement>(".rz"), inst0 = current(store.project);
+    const h = (ev.target as Element).closest<SVGElement>(".rz, .rzc"), inst0 = current(store.project);
     if (h && inst0 && selected !== null) {
       const p = store.project, q = inst0.placements[selected], s = q && specOf(p.library, q);
       if (!q || !s) return;
       const idx: number[] = [], others = inst0.placements.flatMap((o, j) => { const r = j !== selected && rectOf(p.library, o); if (r) idx.push(j); return r ? [r] : []; });
       const q0: Shaped = { spec: s, x: q.x, y: q.y, rot: q.rot };
-      rz = { i: selected, edge: h.dataset.edge as SeenEdge, q0, others, idx, res: q0 };
+      rz = { i: selected, edge: h.dataset.edge as SeenEdge, edge2: h.dataset.edge2 as SeenEdge | undefined, q0, others, idx, res: q0 };
       ev.preventDefault(); ev.stopPropagation();
       svg.setPointerCapture(ev.pointerId);
       svg.focus({ preventScroll: true });
@@ -779,6 +795,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const inst = current(store.project), at = toCells(ev), v = rz.edge === "left" || rz.edge === "right" ? at.x : at.y;
       if (!inst) return;
       rz.res = resize(inst.kind, rz.q0, rz.edge, v, rz.others);
+      if (rz.edge2) rz.res = resize(inst.kind, rz.res, rz.edge2, rz.edge2 === "left" || rz.edge2 === "right" ? at.x : at.y, rz.others); // T181: a corner moves its second edge too
       const r = rzRect(rz.res), e = { left: r.x, right: r.x + r.w, front: r.y, back: r.y + r.h }[rz.edge];
       const out = rz.edge === "left" || rz.edge === "front" ? -1 : 1;
       drawRz((v - e) * out > 0.4);
