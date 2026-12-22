@@ -1,8 +1,8 @@
 // Library drawer cards (PL-04): a mini-plan thumbnail, a version chip, "size · height · in 320",
-// and a "fits here" / "no spot" chip for the open case. Reused by the workshop library (WS-04).
+// and a "fits here" / "no spot" / "too tall" chip for the open case. Reused by the workshop library (WS-04).
 import { heightMm } from "../model/bin.ts";
 import { CELL_MM } from "../model/cases.ts";
-import { caseLabel, freeSpotFor } from "../model/layout.ts";
+import { caseLabel, freeSpotFor, tooTallFor } from "../model/layout.ts";
 import { latest } from "../model/library.ts";
 import type { CaseInstance, LibraryBin, Project } from "../model/project.ts";
 import { binSvg, binTint } from "./bin-draw.ts";
@@ -39,8 +39,11 @@ export function libCardsHtml(p: Project, o: CardOpts): string {
   if (p.library.length === 0) return `<li class="muted">No bins yet.</li>`;
   return p.library.map((b) => {
     const v = latest(b), s = v.spec;
-    const fit = o.inst ? freeSpotFor(p.library, o.inst, s) : null;
-    const chip = o.inst ? (fit ? `<span class="chip fit">fits here</span>` : `<span class="chip nospot">no spot</span>`) : "";
+    // A too-tall bin is not placeable here, free spot or not.
+    const tall = o.inst ? tooTallFor(o.inst.kind, s) : null;
+    const fit = o.inst && !tall ? freeSpotFor(p.library, o.inst, s) : null;
+    const chip = !o.inst ? "" : tall ? `<span class="chip bad tall" title="${esc(`${b.name} ${tall}`)}">too tall</span>`
+      : fit ? `<span class="chip fit">fits here</span>` : `<span class="chip nospot">no spot</span>`;
     const acts = !o.actions ? "" : `<span class="row">
         <button class="ghost" data-place="${b.id}"${o.inst ? "" : " disabled"}>Place</button>
         <button class="ghost" data-edit="${b.id}">Edit</button>${o.removable?.(b) ? `<button class="x" title="Remove from library" data-del-bin="${b.id}">×</button>` : ""}</span>`;
