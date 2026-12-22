@@ -66,6 +66,15 @@ export function copyName(name: string, taken: readonly string[]): string {
   for (let i = 2; ; i++) if (!used.has(`${base} (${i})`)) return `${base} (${i})`;
 }
 
+/** A60 (Q72), "this project only": this project takes its own copy of a saved bin, every version under a new id, and
+ *  its placements use the copy; other projects keep the original. */
+export function ownCopy(p: Project, binId: string, id: string): LibraryBin {
+  const copy: LibraryBin = { id, versions: structuredClone(p.library.find((b) => b.id === binId)!.versions) };
+  p.library.push(copy);
+  for (const c of p.cases) for (const q of c.placements) if (q.ref?.id === binId) q.ref.id = id;
+  return copy;
+}
+
 export function addBin(p: Project, id: string, name: string, spec: BinSpec, note?: string, tint?: string): LibraryBin {
   const bin: LibraryBin = { id, versions: [{ n: 1, createdAt: new Date().toISOString(), ...(note ? { note } : {}), bin: { spec: { ...spec }, name: name.trim() || "Bin", ...(tint ? { tint } : {}) } }] };
   p.library.push(bin);
@@ -145,11 +154,13 @@ export function removeBin(p: Project, binId: string): boolean {
 }
 
 /** What an Undo keeps: the cases, and only the saved bins its action changes. The library is shared with other projects, so it is never put back whole (A60). */
-export interface Before { cases: CaseInstance[]; bins: LibraryBin[] }
+/** `added`: saved bins the action made (A60: this project's own copy of one), which Undo takes away again. */
+export interface Before { cases: CaseInstance[]; bins: LibraryBin[]; added?: string[] }
 export const keepBefore = (p: Project, binIds: readonly string[]): Before => structuredClone({ cases: p.cases, bins: p.library.filter((b) => binIds.includes(b.id)) });
 export function putBack(p: Project, before: Before) {
-  const { cases, bins } = structuredClone(before);
+  const { cases, bins, added } = structuredClone(before);
   p.cases = cases;
+  if (added) p.library = p.library.filter((b) => !added.includes(b.id));
   for (const bin of bins) {
     const i = p.library.findIndex((b) => b.id === bin.id);
     if (i < 0) p.library.push(bin);

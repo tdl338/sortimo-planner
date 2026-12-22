@@ -149,6 +149,15 @@ async function route() {
 }
 void route();
 addEventListener("hashchange", () => void route());
+// A60: another tab changed the open project or a saved bin. The Plan, Cases and Export redraw by themselves; the views
+// that work on a copy (the Workshop, step 3, Assembly) are drawn again, keeping a name typed there.
+store.onRemote((shown) => {
+  if (!shown || document.querySelector("dialog[open]") || !(location.hash === "#preview" || view.querySelector(".ws-cols, .step-bins"))) return;
+  const typed = view.querySelector<HTMLInputElement>("#bin-name[data-typed]")?.value;
+  void route();
+  const box = view.querySelector<HTMLInputElement>("#bin-name");
+  if (typed !== undefined && box) { box.value = typed; box.dispatchEvent(new Event("input")); }
+});
 
 const engine = document.getElementById("engine")!;
 // J-04: keeps watching after a failed load, since Retry restarts the engine; the line changes only when the state does.

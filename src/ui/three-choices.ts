@@ -4,13 +4,15 @@ import type { BinSpec } from "../model/bin.ts";
 import { placed, specOf } from "../model/layout.ts";
 import { addVersion, latest, specChanges } from "../model/library.ts";
 import { designBin } from "../model/project.ts";
-import { store } from "../state.ts";
+import { newId, store } from "../state.ts";
+import { askScope, binFor, nextCopyName } from "./ask-scope.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 export type Choice = "new" | "update" | "this";
 
-/** Asks what to do with `to` for placement `id` in `caseId`, applies it, then calls `after` (the choice, or null on Cancel). */
-export function askThree(caseId: string, id: string, to: BinSpec, what: string, after: (ch: Choice | null) => void) {
+/** Asks what to do with `to` for placement `id` in `caseId`, applies it, then calls `after` (the choice, or null on Cancel).
+ *  A60: "Update vN" asks a second time when another project places vN; `copy` is this project's own copy, if it took one. */
+export function askThree(caseId: string, id: string, to: BinSpec, what: string, after: (ch: Choice | null, copy?: { id: string; name: string }) => void) {
   const p = store.project, pl = p.cases.find((c) => c.id === caseId)?.placements.find((q) => q.id === id);
   const bin = pl?.ref ? p.library.find((b) => b.id === pl.ref!.id) : undefined;
   if (!pl?.ref || !bin) return after(null);
@@ -26,20 +28,32 @@ export function askThree(caseId: string, id: string, to: BinSpec, what: string, 
       <button type="button" data-ch="this" id="gl-ch-this"><b>Only this bin</b><span class="muted small">Only this bin changes; it is no longer linked to v${n}.</span></button>
     </div>
     <div class="gl-save-foot"><button type="button" data-ch="cancel" id="gl-ch-cancel">Cancel</button></div>`;
-  const d = dlg;
+  const d = dlg, project = store.id;
   let answered = false;
   d.onclick = (ev) => {
     const ch = (ev.target as Element).closest<HTMLElement>("[data-ch]")?.dataset.ch;
     if (!ch) return;
     answered = true;
     d.close();
-    if (ch === "cancel") return after(null);
+    if (ch === "cancel" || store.id !== project) return after(null);
+    if (ch === "update") {
+      const copy = newId("bin");
+      return askScope({ binId: bin.id, title: `Update v${n} of ${dname}`, here: `This project gets its own copy, "${nextCopyName(dname)}", with the change.`, others: store.otherUses(bin.id, n) }, (scope) => {
+        if (!scope) return after(null);
+        let name = "";
+        store.update((p) => {
+          const b = binFor(p, bin.id, scope, copy), v = b.versions.find((x) => x.n === n);
+          if (v) v.bin.spec = structuredClone(to);
+          name = designBin(b).name;
+        });
+        after("update", scope === "here" ? { id: copy, name } : undefined);
+      });
+    }
     store.update((p) => {
       const c = p.cases.find((x) => x.id === caseId), q = c?.placements.find((x) => x.id === id), b = p.library.find((x) => x.id === bin.id);
       const from = q && specOf(p.library, q);
       if (!c || !q || !b || !from) return;
       if (ch === "new") q.ref = { id: b.id, version: addVersion(p, b.id, to, specChanges(from, to).join(", ")) };
-      else if (ch === "update") b.versions.find((v) => v.n === n)!.bin.spec = structuredClone(to);
       else {
         const rp = placed(p, q)!;
         c.placements[c.placements.indexOf(q)] = { id, bin: { spec: structuredClone(to), name: rp.name, ...(rp.tint !== undefined ? { tint: rp.tint } : {}) }, x: q.x, y: q.y, rot: q.rot };

@@ -48,6 +48,20 @@ const names = (bins: LibraryBin[]) => bins.map((b) => designBin(b).name);
 const stored = (kv: shelf.KV) => shelf.listProjects(kv).map((s) => { assert.ok(!s.broken); return shelf.compose(kv.getItem(shelf.PROJECT_PREFIX + s.id), shelf.readBins(kv))!.project; });
 const openProject = (kv: shelf.KV) => shelf.compose(kv.getItem(shelf.PROJECT_PREFIX + shelf.pickProject(kv, [kv.getItem(shelf.LAST_KEY)])!), shelf.readBins(kv))!.project;
 
+test("who uses a saved bin, and which version of it, without the project asking", () => {
+  const kv = fakeKV(), lib = newProject();
+  const b = saved(lib, "b1", "Screws");
+  version(b, 2, spec({ height: "H95" }));
+  const one = project("One", b), two = project("Two", b);
+  two.cases[0]!.placements[0]!.ref!.version = 2;
+  shelf.writeProject(kv, "p-one", one);
+  shelf.writeProject(kv, "p-two", two);
+  assert.deepEqual(shelf.projectsUsing(kv, "b1").map((s) => s.name).sort(), ["One", "Two"]);
+  assert.deepEqual(shelf.projectsUsing(kv, "b1", "p-one").map((s) => s.name), ["Two"]);
+  assert.deepEqual(shelf.projectsUsing(kv, "b1", "p-one", 1), []);
+  assert.deepEqual(shelf.projectsUsing(kv, "b1", "p-one", 2).map((s) => s.name), ["Two"]);
+});
+
 // ---- the first run: today's autosave and the project it replaced ----
 
 for (const name of ["VAN", "WALL", "LINKED"]) {

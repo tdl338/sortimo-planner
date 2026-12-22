@@ -24,6 +24,9 @@ export const keysWith = (kv: KV, prefix: string) => Array.from({ length: kv.leng
 /** The ids of the saved bins a project places, in order of first placement. */
 export const placedIds = (p: Pick<Project, "cases">) => new Set(p.cases.flatMap((c) => c.placements.flatMap((q) => (q.ref ? [q.ref.id] : []))));
 
+/** The saved bin versions a project places, as "id@n". */
+export const placedVersions = (p: Pick<Project, "cases">) => new Set(p.cases.flatMap((c) => c.placements.flatMap((q) => (q.ref ? [`${q.ref.id}@${q.ref.version}`] : []))));
+
 /** The project with only the bins it places, in library order: what a stored project and a share link carry. */
 export function withPlacedBins(p: Project): Project {
   const ids = placedIds(p);
@@ -57,6 +60,14 @@ function asDesign(v: BinVersion, design: Bin): BinVersion {
   return { ...structuredClone(v), bin: { ...structuredClone(bin), name: design.name, ...(design.tint !== undefined ? { tint: design.tint } : {}) } };
 }
 
+/** Gives a saved bin the version `v` from another copy of it, when it lacks that number. True when it did. */
+export function keepVersion(bin: LibraryBin, v: BinVersion): boolean {
+  if (bin.versions.some((x) => x.n === v.n)) return false;
+  bin.versions.push(asDesign(v, designBin(bin)));
+  bin.versions.sort((a, b) => a.n - b.n);
+  return true;
+}
+
 /**
  * A stored project with the shared library. A saved bin's own key wins over the project's copy; a placed bin or
  * version that has no key comes back from the copy (`restored`: the ids to write back). Null: it can't be read.
@@ -72,11 +83,7 @@ export function compose(text: string | null, bins: LibraryBin[]): { project: Pro
         if (!copy || !version) continue; // no copy either: the check below refuses it
         const bin = library.find((b) => b.id === copy.id);
         if (!bin) { library.push(structuredClone(copy)); restored.add(copy.id); }
-        else if (!bin.versions.some((v) => v.n === version.n)) {
-          bin.versions.push(asDesign(version, designBin(bin)));
-          bin.versions.sort((a, b) => a.n - b.n);
-          restored.add(bin.id);
-        }
+        else if (keepVersion(bin, version)) restored.add(bin.id);
       }
     return { project: parseProject(JSON.stringify({ ...doc, library: sortBins(library) })), restored: [...restored] };
   } catch { return null; }
@@ -84,7 +91,7 @@ export function compose(text: string | null, bins: LibraryBin[]): { project: Pro
 
 /** What the project panel lists. `broken`: the key can't be read; it is only ever deleted. */
 export type Summary =
-  | { id: string; broken?: false; name: string; cases: number; edited: number; uses: Set<string> }
+  | { id: string; broken?: false; name: string; cases: number; edited: number; uses: Set<string>; versions: Set<string> }
   | { id: string; broken: true };
 
 const summaries = new Map<string, { text: string; summary: Summary }>();
@@ -97,7 +104,7 @@ export function listProjects(kv: KV): Summary[] {
     const hit = summaries.get(id);
     if (hit?.text === text) return hit.summary;
     const p = compose(text, (bins ??= readBins(kv)))?.project;
-    const summary: Summary = p ? { id, name: p.name, cases: p.cases.length, edited: p.edited ?? 0, uses: placedIds(p) } : { id, broken: true };
+    const summary: Summary = p ? { id, name: p.name, cases: p.cases.length, edited: p.edited ?? 0, uses: placedIds(p), versions: placedVersions(p) } : { id, broken: true };
     summaries.set(id, { text, summary });
     return summary;
   });
@@ -111,9 +118,10 @@ export function pickProject(kv: KV, wanted: (string | null)[] = []): string | nu
   return wanted.find((id) => readable.some((s) => s.id === id)) ?? readable[0]?.id ?? null;
 }
 
-/** The stored projects that place a saved bin, other than `except`. */
-export const projectsUsing = (kv: KV, binId: string, except?: string) =>
-  listProjects(kv).filter((s): s is Extract<Summary, { broken?: false }> => !s.broken && s.id !== except && s.uses.has(binId));
+/** The stored projects that place a saved bin (or that version of it), other than `except`. */
+export const projectsUsing = (kv: KV, binId: string, except?: string, version?: number) =>
+  listProjects(kv).filter((s): s is Extract<Summary, { broken?: false }> =>
+    !s.broken && s.id !== except && (version === undefined ? s.uses.has(binId) : s.versions.has(`${binId}@${version}`)));
 
 /** "Untitled", "Untitled 2", …: the first name not taken. */
 export function freeName(base: string, taken: readonly string[]): string {

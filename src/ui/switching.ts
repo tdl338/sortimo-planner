@@ -31,6 +31,7 @@ const mayStopExport = () => !exportQueue.flags().running || confirm(`An export o
 /** Asks about what leaving the open project would drop, then writes it. False: stay. */
 function canSwitch(): boolean {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // a typed name or field is committed
+  if (document.querySelector("dialog[open]")) return false; // e.g. that name asked where it goes: answer that first
   if (!mayStopExport()) return false;
   for (const name of new Set([workshopUnsaved(), guidedUnsaved()]))
     if (name !== null && !confirm(`Discard the unsaved changes to "${name}"?`)) return false;
@@ -60,6 +61,7 @@ export function deleteProject(id: string, ask: string) {
 
 /** A file or share link: its project is added at once, then opened. False: added, but the switch was refused. */
 export function addProject(incoming: Project, source: "file" | "link", fileName = ""): boolean {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); // before the import redraws the view
   const r = store.importProject(incoming, source);
   const here = r.id === store.id; // already open: nothing to ask about, nothing to drop
   const stayed = !here && !canSwitch();

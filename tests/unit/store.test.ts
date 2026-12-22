@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
-import { addBin } from "../../src/model/library.ts";
+import { addBin, addVersion } from "../../src/model/library.ts";
 import { designBin, newProject, type LibraryBin, type Project } from "../../src/model/project.ts";
 import * as shelf from "../../src/model/shelf.ts";
 import { OPEN_KEY, Store } from "../../src/model/store.ts";
@@ -150,6 +150,30 @@ test("a saved bin deleted elsewhere just as this tab placed it comes back", () =
   assert.deepEqual(bins(kv), ["Screws", "Spare"]);
   b.flush();
   assert.deepEqual(stored(kv, b.id).library.map((x) => x.id), ["screws", "spare"]);
+});
+
+test("a version this project places stays when the other tab takes it away again (its Undo)", () => {
+  const kv = fakeKV(), a = vanTab(kv), b = tab(kv), placed = () => a.project.cases[0]!.placements[0]!;
+  then(kv, a, () => { b.start(); b.update((p) => { p.name = "Wall"; }); b.flush(); });
+  then(kv, a, () => { b.update((p) => { addVersion(p, "screws", spec({ footprintX: 3 })); }); b.flush(); });
+  then(kv, b, () => { a.update(() => { placed().ref!.version = 2; }); a.flush(); });
+  then(kv, a, () => { b.update((p) => { p.library[0]!.versions.pop(); p.library[0]!.versions[0]!.bin.name = "Bolts"; }); b.flush(); });
+  b.external(shelf.BIN_PREFIX + "screws"); // what this tab wrote back
+  const numbers = (x: LibraryBin) => x.versions.map((v) => [v.n, v.bin.name]);
+  for (const library of [a.project.library, b.project.library, shelf.readBins(kv)]) assert.deepEqual(numbers(library[0]!), [[1, "Bolts"], [2, "Bolts"]]);
+  a.update(() => { placed().x = 2; });
+  a.flush();
+  assert.equal(stored(kv, a.id).cases[0]!.placements[0]!.x, 2);
+});
+
+test("the same project saved elsewhere with nothing new doesn't tell the views; another project's save does", () => {
+  const kv = fakeKV(), a = vanTab(kv), b = tab(kv);
+  let told = 0;
+  b.subscribe(() => told++);
+  b.external(shelf.PROJECT_PREFIX + b.id);
+  assert.equal(told, 0);
+  then(kv, b, () => { a.start(); a.update((p) => { p.name = "Wall"; }); a.flush(); });
+  assert.equal(told > 0, true);
 });
 
 test("an unplaced bin deleted in one tab goes in the other", () => {

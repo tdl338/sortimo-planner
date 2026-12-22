@@ -133,7 +133,8 @@ export class Store {
   /** The stored projects, newest edit first. */
   projects() { return shelf.listProjects(this.kv); }
   /** The other stored projects that place a saved bin. */
-  otherUses(binId: string) { return shelf.projectsUsing(this.kv, binId, this.id); }
+  /** The other stored projects that place a saved bin, or that version of it. */
+  otherUses(binId: string, version?: number) { return shelf.projectsUsing(this.kv, binId, this.id, version); }
 
   /** Switch to a stored project. False: it can't be read. */
   open(id: string): boolean {
@@ -223,7 +224,9 @@ export class Store {
       : key.startsWith(shelf.BIN_PREFIX) ? [key.slice(shelf.BIN_PREFIX.length)] : [];
     for (const id of ids) bins = this.takeBin(id) || bins;
     const shown = reloaded || bins;
-    if (!shown && key !== null && !key.startsWith(shelf.PROJECT_PREFIX)) return;
+    // Another project's save shows in the lists. This one's with nothing new taken changes nothing here: telling the
+    // views would draw them again, over a name being typed.
+    if (!shown && key !== null && (!key.startsWith(shelf.PROJECT_PREFIX) || key === shelf.PROJECT_PREFIX + this.id)) return;
     if (shown) this.pruning.emit(reloaded);
     this.changed.emit(this.project);
     this.remote.emit(shown);
@@ -264,6 +267,11 @@ export class Store {
     }
     const theirs = shelf.parseBin(id, text);
     if (!theirs || (mine && shelf.binText(theirs) === shelf.binText(mine))) return false;
+    // A version placed here that was taken away there (its Undo) stays, as on opening a project.
+    const placed = shelf.placedVersions(this.project);
+    let kept = false;
+    for (const v of mine?.versions ?? []) if (placed.has(`${id}@${v.n}`)) kept = shelf.keepVersion(theirs, v) || kept;
+    if (kept) try { this.kv.setItem(shelf.BIN_PREFIX + id, shelf.binText(theirs)); } catch { this.setFailed(true); }
     this.takeBins([theirs]);
     return true;
   }

@@ -8,11 +8,12 @@ import { newBinSpec } from "../model/defaults.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
-import { designBin, newPlacementId, type Bin, type CaseInstance, type Placement, type Project } from "../model/project.ts";
+import { designBin, newPlacementId, type Bin, type CaseInstance, type LibraryBin, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { keepBefore, latest, placementCount, putBack, renameDesign, tintDesign, tintOfDesign, type Before } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { askThree } from "./three-choices.ts";
+import { askScope, binFor, nextCopyName } from "./ask-scope.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, usedFilter, usedFilterHtml, wireLibSearch, wireUsedFilter } from "./lib-cards.ts";
 import { placed, sizeName, tooTallFor } from "../model/layout.ts";
@@ -89,7 +90,12 @@ function setBar(text: string, caseId: string, id: string, s: { at: number; snap:
 export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }, before?: Before) { setBar(text, caseId, id, sn); if (before) bar!.before = before; rerender?.(); }
 function undoBar() {
   const b = bar; bar = null;
-  if (b?.before) { const before = b.before; store.update((p) => putBack(p, before)); return; } // a change to many bins at once
+  if (b?.before) { // a change to many bins at once
+    const before = b.before;
+    store.update((p) => putBack(p, before));
+    for (const id of before.added ?? []) store.deleteBin(id); // A60: the copy this project had taken
+    return;
+  }
   if (!b?.snap) return;
   store.update((p) => {
     const c = p.cases.find((x) => x.id === b.caseId);
@@ -281,28 +287,42 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         ${pl.bin?.spec ? `<button class="ghost" id="edit-loose">Edit in Workshop</button>` : `<button class="ghost" id="edit" aria-label="Open v${pl.ref?.version} in Workshop" title="Open v${pl.ref?.version} in Workshop">Edit v${pl.ref?.version}</button>`}<button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
       $("sel-close").addEventListener("click", () => { selected = null; render(); });
       $("rot").addEventListener("click", () => rotate());
-      // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
+      // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it. A60 (Q72): a saved
+      // bin that other projects use asks first where the change goes; Cancel draws the panel again, as it was.
+      const shared = (title: string, here: string, renamed: boolean, change: (lb: LibraryBin) => void) => {
+        const binId = pl.ref!.id, copy = newId("bin");
+        askScope({ binId, title, here, others: store.otherUses(binId) }, (scope) => {
+          if (!scope) return render();
+          store.update((pr) => change(binFor(pr, binId, scope, copy, renamed)));
+        });
+      };
       el.querySelector<HTMLInputElement>("#sel-name")?.addEventListener("change", (ev) => {
         const v = (ev.target as HTMLInputElement).value.trim();
-        if (v) store.update((pr) => {
+        if (!v || v === look?.name) return;
+        if (b) return shared(`Rename ${look!.name}`, "This project gets its own copy of the bin, with the new name.", true, (lb) => { tintDesign(lb, binTint(designBin(lb))); renameDesign(lb, v); });
+        store.update((pr) => {
           const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
-          if (q?.bin) { q.bin.tint = binTint({ name: placed(pr, q)!.name, tint: q.bin.tint }); q.bin.name = v; return; }
-          const lb = pr.library.find((x) => x.id === pl.ref?.id); if (lb) { tintDesign(lb, binTint(designBin(lb))); renameDesign(lb, v); }
+          if (q?.bin) { q.bin.tint = binTint({ name: placed(pr, q)!.name, tint: q.bin.tint }); q.bin.name = v; }
         });
       });
+      const recolor = (tint: string) => shared(`New color for ${look!.name}`, `This project gets its own copy, "${nextCopyName(look!.name)}", in the new color.`, false, (lb) => tintDesign(lb, tint));
       for (const t of el.querySelectorAll<HTMLElement>("#sel [data-tint]"))
-        t.addEventListener("click", () => store.update((pr) => {
-          const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
-          if (q?.bin) { q.bin.tint = t.dataset.tint; return; }
-          const lb = pr.library.find((x) => x.id === pl.ref?.id); if (lb) tintDesign(lb, t.dataset.tint);
-        }));
+        t.addEventListener("click", () => {
+          if (b) return binTint(look!) === t.dataset.tint ? undefined : recolor(t.dataset.tint!);
+          store.update((pr) => {
+            const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
+            if (q?.bin) q.bin.tint = t.dataset.tint;
+          });
+        });
       const pick = el.querySelector<HTMLInputElement>("#tint-custom");
       // T182: a loose bin keeps its color on the placement (q.tint), a linked one on its type (lb.tint).
-      const picked = () => {
+      const picked = (ev: Event) => {
         if (!pick) return;
         const all = store.project.cases.flatMap((c) => c.placements), q = all.find((x) => x === pl) ?? all.find((x) => x.id === pl.id);
         const lb = q?.bin ? undefined : store.project.library.find((x) => x.id === pl.ref?.id);
         if (!(q?.bin || lb) || (q?.bin ? q.bin.tint : tintOfDesign(lb!)) === pick.value) return;
+        // Other projects use the bin: nothing changes while the color is being picked, then it asks.
+        if (lb && store.otherUses(lb.id).length) { if (ev.type === "change") recolor(pick.value); return; }
         keepSel = true;
         try { store.update(() => { if (q?.bin) q.bin.tint = pick.value; else tintDesign(lb!, pick.value); }); } finally { keepSel = false; }
         for (const s of el.querySelectorAll<HTMLElement>("#sel .tint")) {
@@ -746,11 +766,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const sizeChanged = !!q0.ref && JSON.stringify(res.spec) !== JSON.stringify(specOf(store.project.library, q0));
     // T181: a linked bin with a new size asks what the Workshop asks: a new version, update this version for every bin on it, or only this bin.
     if (sizeChanged) {
-      const before = keepBefore(store.project, [q0.ref!.id]), name = placed(store.project, q0)?.name ?? "";
-      askThree(inst0.id, id, res.spec, "Resize", (ch) => {
+      const before = keepBefore(store.project, [q0.ref!.id]), name = placed(store.project, q0)?.name ?? "", n = q0.ref!.version;
+      askThree(inst0.id, id, res.spec, "Resize", (ch, copy) => {
         if (!ch) { render(); return; }
+        if (copy) before.added = [copy.id];
         withCase((c) => { const q = c.placements.find((x) => x.id === id); if (q) Object.assign(q, { x: res.x, y: res.y, rot: res.rot }); selected = c.placements.findIndex((x) => x.id === id); });
-        const how = ch === "this" ? `Unlinked from ${name} v${q0.ref!.version}. Only this bin changed; the saved bin did not.` : ch === "new" ? `Resized ${name}: a new version, this bin moved to it.` : `Resized ${name}: v${q0.ref!.version} updated for every bin on it.`;
+        const how = ch === "this" ? `Unlinked from ${name} v${n}. Only this bin changed; the saved bin did not.` : ch === "new" ? `Resized ${name}: a new version, this bin moved to it.`
+          : copy ? `Resized ${name}: this project now uses its own copy, "${copy.name}".` : `Resized ${name}: v${n} updated for every bin on it.`;
         offerUndo(how, inst0.id, id, sn, before);
       });
       return;
