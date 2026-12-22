@@ -63,3 +63,12 @@ test("vslot survives a save file and a share link, and is named in version chang
   assert.equal(fromShareBytes(toShareBytes(p)).library[0]!.versions[0]!.spec.labelStyle, "vslot");
   assert.ok(specChanges(DEFAULT_BIN, vslot).includes("label style shelf → vertical slot"));
 });
+
+test("T151: the label-edge scoop cap is per style: vslot card depth + thickness + 3.4, shelf and slot label height + 1 + drop", () => {
+  for (const labelStyle of ["shelf", "slot"] as const) {
+    const g = geometry({ ...vslot, labelStyle });
+    assert.equal(g.labelRoom, vslot.labelHeight + 1 + g.drop);
+  }
+  assert.equal(geometry({ ...vslot, cardDepth: 10, cardThickness: 0.8 }).labelRoom, 10 + 0.8 + 3.4);
+  assert.equal(geometry({ ...vslot, label: false }).labelRoom, 0);
+});
