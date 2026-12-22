@@ -9,8 +9,8 @@ import { icon } from "./icons.ts";
 import { DEFAULT_BIN, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
-import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, tooTallFor, type Rot } from "../model/layout.ts";
-import { fitFor, flipInside } from "../model/resize.ts";
+import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, specOf, tooTallFor, type Rot } from "../model/layout.ts";
+import { fitFor, fitLinked, flipInside, type Shaped } from "../model/resize.ts";
 import { offerUndo } from "./planner.ts";
 import { planPlace } from "../model/cases.ts";
 import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChanges, updatePlacements } from "../model/library.ts";
@@ -38,6 +38,8 @@ let editing: { binId: string; version: number } | null = null;
 /** O-07: the loose placed bin open in the form. Every change applies to it at once; there is no Save.
  *  start: the bin as it was opened, for Undo changes. */
 let loose: { caseId: string; id: string; start: { spec: BinSpec; x: number; y: number; rot: Rot; name?: string } } | null = null;
+/** O-09: the placed linked bin the type was opened from (the Plan's Edit), for "Only this bin". */
+let from: { caseId: string; id: string } | null = null;
 /** I-13: what the centre column shows. Picked by the person; a bin that already has card holders opens on them. */
 type WsView = "holders" | PreviewView;
 let wsView: WsView = "3d";
@@ -45,7 +47,8 @@ let wsView: WsView = "3d";
 let dv: DivState | null = null;
 
 /** Load a library bin version into the workshop (used by the planner). */
-export function openInWorkshop(binId: string, version?: number) {
+export function openInWorkshop(binId: string, version?: number, placement?: { caseId: string; id: string }) {
+  from = placement ?? null;
   const b = store.project.library.find((x) => x.id === binId);
   if (!b) return;
   const v = b.versions.find((x) => x.n === version) ?? latest(b);
@@ -58,6 +61,7 @@ export function openInWorkshop(binId: string, version?: number) {
 
 /** Start a new, unsaved bin from the defaults (WS-04 "New bin", planner "New bin in Workshop"). */
 export function newInWorkshop() {
+  from = null;
   editing = null;
   loose = null;
   spec = { ...DEFAULT_BIN };
@@ -70,6 +74,7 @@ export function openLooseInWorkshop(caseId: string, id: string) {
   const c = store.project.cases.find((x) => x.id === caseId), q = c?.placements.find((x) => x.id === id);
   if (!c || !q?.spec) return;
   editing = null;
+  from = null;
   spec = withDefaults(q.spec);
   caseKind = c.kind;
   loose = { caseId, id, start: { spec: structuredClone(spec), x: q.x, y: q.y, rot: q.rot, name: q.name } };
@@ -132,7 +137,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <fieldset class="sv-mode" id="sv-modes">
         <legend>Save as</legend>
         <label class="sv-card"><input type="radio" name="svMode" value="version" checked> <span class="sv-card-text"><span id="sv-ver-text"></span><small class="muted" id="sv-ver-sub"></small></span></label>
-        <label class="sv-card"><input type="radio" name="svMode" value="new"> <span class="sv-card-text"><span id="sv-new-text"></span><small class="muted" id="sv-new-sub">A new library bin at v1. Nothing placed changes.</small></span></label>
+        <label class="sv-card" id="sv-upd-card"><input type="radio" name="svMode" value="update"> <span class="sv-card-text"><span id="sv-upd-text"></span><small class="muted" id="sv-upd-sub"></small></span></label>
+        <label class="sv-card" id="sv-this-card"><input type="radio" name="svMode" value="this"> <span class="sv-card-text"><span>Only this bin</span><small class="muted" id="sv-this-sub"></small></span></label>
+        <label class="sv-card" id="sv-new-card"><input type="radio" name="svMode" value="new"> <span class="sv-card-text"><span id="sv-new-text"></span><small class="muted" id="sv-new-sub">A new library bin at v1. Nothing placed changes.</small></span></label>
       </fieldset>
       <div id="sv-type" class="sv-type" hidden>
         <label>Name<input id="sv-name" autocomplete="off"></label>
@@ -577,10 +584,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     if (!eb) return;
     read();
     let n = 0;
+    // O-10: the bin it was opened from moves to the new version (where its size needs it); the others stay.
+    const fp = fromNow(), at = fp && refit(fp.c.id, fp.q.id, spec);
     store.update((p) => {
       const b = p.library.find((x) => x.id === eb.id)!;
       b.name = defaultName();
       if (!sameSpec(spec, latest(b).spec)) n = addVersion(p, b.id, spec, note || undefined);
+      const q = n && fp && at ? p.cases.find((c) => c.id === fp.c.id)?.placements.find((x) => x.id === fp.q.id) : undefined;
+      if (q && at) Object.assign(q, { version: n, x: at.x, y: at.y, rot: at.rot });
     });
     if (n) {
       editing = { binId: eb.id, version: n };
@@ -621,9 +632,66 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     remount();
   };
 
+  // O-10 "Update vN for all n bins": vN is overwritten in place, same number; its bins move where the size needs it.
+  const overwriteVersion = () => {
+    if (!eb || !editing) return;
+    read();
+    const n = editing.version, plan = planUpdate(n);
+    if (plan.blocked) return;
+    store.update((p) => {
+      const b = p.library.find((x) => x.id === eb.id)!, v = b.versions.find((x) => x.n === n)!;
+      v.spec = structuredClone(spec);
+      b.name = defaultName();
+      for (const m of plan.moves) Object.assign(p.cases.find((c) => c.id === m.caseId)!.placements[m.i]!, m.at);
+    });
+    remount();
+  };
+  // O-10 "Only this bin": it becomes loose with the changes; the type and its other bins stay.
+  const onlyThisBin = () => {
+    const fp = fromNow();
+    if (!eb || !fp) return;
+    read();
+    const res = refit(fp.c.id, fp.q.id, spec);
+    if (!res) return;
+    const name = defaultName(), tint = binTint(eb);
+    store.update((p) => {
+      const c = p.cases.find((x) => x.id === fp.c.id)!, i = c.placements.findIndex((x) => x.id === fp.q.id);
+      c.placements[i] = { id: fp.q.id, spec: structuredClone(res.spec), name, tint, x: res.x, y: res.y, rot: res.rot };
+    });
+    openLooseInWorkshop(fp.c.id, fp.q.id);
+    remount();
+  };
+
   // VR-01: one Save… button; the dialog shows what changed and what to save it as.
   const svDlg = $<HTMLDialogElement>("save-dialog"), svGo = $<HTMLButtonElement>("sv-go");
-  const svMode = () => (svDlg.querySelector<HTMLInputElement>('input[name="svMode"]:checked')?.value ?? "new") as "version" | "new";
+  const svMode = () => (svDlg.querySelector<HTMLInputElement>('input[name="svMode"]:checked')?.value ?? "new") as "version" | "new" | "update" | "this";
+  // O-09: the placed bin it was opened from, while it is still linked to this type.
+  const fromNow = () => {
+    if (!from || !eb) return null;
+    const c = store.project.cases.find((x) => x.id === from!.caseId), q = c?.placements.find((x) => x.id === from!.id);
+    return c && q && q.binId === eb.id ? { c, q } : null;
+  };
+  const shaped = (p: typeof store.project, q: (typeof store.project.cases)[number]["placements"][number]): Shaped => ({ spec: specOf(p.library, q)!, x: q.x, y: q.y, rot: q.rot });
+  /** O-10: where a placed bin goes with the new settings (one corner kept), or null when there is no room. */
+  const refit = (caseId: string, id: string, next: BinSpec) => {
+    const p = store.project, c = p.cases.find((x) => x.id === caseId)!, q = c.placements.find((x) => x.id === id)!, cur = shaped(p, q);
+    const others = c.placements.flatMap((o) => { const r = o.id !== id && rectOf(p.library, o); return r ? [r] : []; });
+    const turned = q.rot % 180 !== 0, w = turned ? next.footprintY : next.footprintX, h = turned ? next.footprintX : next.footprintY;
+    return fitFor(c.kind, { ...cur, spec: { ...next, footprintX: cur.spec.footprintX, footprintY: cur.spec.footprintY } }, w, h, others);
+  };
+  /** O-10 "Update vN": every bin on vN, the opened one first, each checked against the ones already moved (fitLinked). */
+  const planUpdate = (n: number) => {
+    const p = store.project, moves: { caseId: string; i: number; at: { x: number; y: number; rot: Rot } }[] = [];
+    let blocked = "";
+    for (const c of p.cases) {
+      const list = c.placements.map((q, i) => ({ q, i })).filter(({ q }) => q.binId === eb!.id && q.version === n);
+      if (!list.length) continue;
+      list.sort((a, b) => (a.q.id === from?.id ? -1 : b.q.id === from?.id ? 1 : a.i - b.i));
+      const res = fitLinked(c.kind, c.placements.map((q) => shaped(p, q)), list.map(({ i }) => ({ i, spec })));
+      for (const [i, at] of res) { if (at) moves.push({ caseId: c.id, i, at }); else if (!blocked) blocked = `No room for ${spec.footprintX} × ${spec.footprintY} in ${caseLabel(p, c)}.`; }
+    }
+    return { moves, blocked };
+  };
   const libNames = () => store.project.library.map((b) => b.name);
   const svSync = () => {
     if (looseNow()) return; // O-08: Save as type has its own text (typeSync)
@@ -638,6 +706,24 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       sum.innerHTML = `<p>Changes from v${opened!.n}${opened!.n === latest(eb).n ? "" : ` (the latest is v${latest(eb).n})`}:</p><ul>${changes.map((c) => `<li>${escH(c)}</li>`).join("")}${renamed ? `<li>name "${escH(eb.name)}" → "${escH(defaultName())}"</li>` : ""}</ul>`;
     else sum.innerHTML = `<p>No changes from v${opened!.n}.</p>`;
     $("sv-modes").hidden = !eb;
+    // O-09 / O-10: with changes, three choices: a new version, update vN in place, and only this bin (opened from the
+    // Plan) or a separate type (opened from a library card). Only the name changed: rename, as before.
+    const fp = fromNow(), real = changes.length > 0;
+    $("sv-upd-card").hidden = !eb || !real;
+    $("sv-this-card").hidden = !eb || !real || !fp;
+    $("sv-new-card").hidden = !!eb && real && !!fp;
+    const updRadio = svDlg.querySelector<HTMLInputElement>('input[value="update"]')!, thisRadio = svDlg.querySelector<HTMLInputElement>('input[value="this"]')!;
+    if (eb && opened && real) {
+      const k = store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.binId === eb.id && q.version === opened.n).length, 0);
+      const plan = planUpdate(opened.n);
+      $("sv-upd-text").textContent = `Update v${opened.n} for all ${k} bin${k === 1 ? "" : "s"}`;
+      $("sv-upd-sub").textContent = plan.blocked || `Every bin on v${opened.n} changes. The old v${opened.n} is gone; bins on other versions stay.`;
+      updRadio.disabled = !!plan.blocked;
+      const room = fp ? refit(fp.c.id, fp.q.id, spec) : null;
+      thisRadio.disabled = !!fp && !room;
+      $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : "It becomes loose with the changes. The type and its other bins stay.";
+    }
+    for (const r of [updRadio, thisRadio]) if (r.checked && (r.disabled || r.closest<HTMLElement>(".sv-card")!.hidden)) svDlg.querySelector<HTMLInputElement>('input[value="version"]')!.checked = true;
     const verRadio = svDlg.querySelector<HTMLInputElement>('input[value="version"]')!;
     verRadio.disabled = !changes.length && !renamed;
     if (verRadio.disabled && svMode() === "version") svDlg.querySelector<HTMLInputElement>('input[value="new"]')!.checked = true;
@@ -646,7 +732,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       $("sv-new-text").textContent = `A separate bin, "${copyName(defaultName(), libNames())}"`;
       $("sv-ver-sub").textContent = changes.length || !renamed ? `Numbered automatically. v${latest(eb).n} stays in the history.` : "The name changes; the shape stays the same."; // L-10
     }
-    svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : changes.length ? `Save v${next}` : "Save name";
+    svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : svMode() === "update" ? `Update v${opened!.n}` : svMode() === "this" ? "Save this bin" : changes.length ? `Save v${next}` : "Save name";
     $("sv-title").textContent = eb ? `Save ${eb.name}` : "Save to the library";
     const warn: string[] = checkBin(spec, { caseKind }).filter((i) => i.code === "too-tall").map((i) => i.message);
     if (eb && mode === "version") {
@@ -741,6 +827,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const mode = eb ? svMode() : "new";
     svDlg.close();
     if (mode === "new") saveNewBin(eb ? copyName(defaultName(), libNames()) : defaultName(), note);
+    else if (mode === "update") overwriteVersion();
+    else if (mode === "this") onlyThisBin();
     else void saveNewVersion(note);
   };
   form.oninput = read;

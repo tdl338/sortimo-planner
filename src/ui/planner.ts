@@ -293,7 +293,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       pick?.addEventListener("input", picked);
       pick?.addEventListener("change", picked);
       el.querySelector("#edit-loose")?.addEventListener("click", () => { openLooseInWorkshop(inst.id, pl.id); location.hash = "#workshop"; });
-      el.querySelector("#edit")?.addEventListener("click", () => { if (pl.binId) openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
+      el.querySelector("#edit")?.addEventListener("click", () => { if (pl.binId) openInWorkshop(pl.binId, pl.version, { caseId: inst.id, id: pl.id }); location.hash = "#workshop"; });
       el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
         const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
         if (q && lb) q.version = latest(lb).n;
