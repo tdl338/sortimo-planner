@@ -10,7 +10,7 @@ import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside
 import { newPlacementId, type CaseInstance, type LooseBin, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { latest, placementCount, removeBin } from "../model/library.ts";
-import { newInWorkshop, openInWorkshop } from "./workshop.ts";
+import { newInWorkshop, openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { placed, tooTallFor } from "../model/layout.ts";
@@ -258,7 +258,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
           <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(look) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(look) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(look))}</span>${b ? `<p class="muted sel-type-note" id="sel-type-note">Changes the type and its ${placementCount(p, b.id)} linked bin${placementCount(p, b.id) === 1 ? "" : "s"}.</p>` : ""}</div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>Versions · ${b.versions.length}</summary><ul class="hist">${hist}</ul></details>` : ""}
         <div class="row sel-actions">${behind ? `<button class="${tooTall ? "ghost" : "primary"}" id="upd">Update to v${last!.n}</button>` : ""}
-        ${pl.spec ? "" : `<button class="ghost" id="edit" aria-label="Open v${pl.version} in Workshop" title="Open v${pl.version} in Workshop">Edit v${pl.version}</button>`}<button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
+        ${pl.spec ? `<button class="ghost" id="edit-loose">Edit in Workshop</button>` : `<button class="ghost" id="edit" aria-label="Open v${pl.version} in Workshop" title="Open v${pl.version} in Workshop">Edit v${pl.version}</button>`}<button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
       $("sel-close").addEventListener("click", () => { selected = null; render(); });
       $("rot").addEventListener("click", () => rotate());
       // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
@@ -292,6 +292,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       };
       pick?.addEventListener("input", picked);
       pick?.addEventListener("change", picked);
+      el.querySelector("#edit-loose")?.addEventListener("click", () => { openLooseInWorkshop(inst.id, pl.id); location.hash = "#workshop"; });
       el.querySelector("#edit")?.addEventListener("click", () => { if (pl.binId) openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
       el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
         const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
