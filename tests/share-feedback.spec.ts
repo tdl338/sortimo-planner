@@ -24,7 +24,9 @@ async function open(page: Page, clipboard: "ok" | "fail") {
 }
 // Random text barely compresses, so the link passes the 2000-character warning.
 const makeLong = (page: Page) => page.evaluate(() => (window as unknown as W).sortimo.store.update((p) => {
-  p.padding = Array.from({ length: 4000 }, () => Math.random().toString(36)[3]).join("");
+  // O-02: the link drops unknown top-level fields, so the random text rides on a saved type's note.
+  const d = (window as unknown as { sortimo: { DEFAULT_BIN: unknown } }).sortimo.DEFAULT_BIN;
+  (p.library as unknown[]).push({ id: "pad", name: "Pad", versions: [{ n: 1, spec: { ...(d as object) }, createdAt: "2026-12-21T00:00:00.000Z", note: Array.from({ length: 4000 }, () => Math.random().toString(36)[3]).join("") }] });
 }));
 
 /** The element is inside the window and nothing covers or clips it: its corners (inset) hit itself. */

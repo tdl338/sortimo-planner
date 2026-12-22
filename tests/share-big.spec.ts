@@ -9,6 +9,17 @@ type W = { sortimo: { store: { project: Proj; update: (f: (p: Proj) => void) => 
 const project = (page: Page) => page.evaluate(() => (window as unknown as W).sortimo.store.project);
 // The project without its "edited" time, which a reload or open moves on.
 const body = (p: Proj) => JSON.stringify({ ...p, edited: undefined });
+// O-02: what a share link keeps. Type and case ids come back as 0, 1, 2 …, placement ids are made on load and
+// createdAt is cut to the day, so compare by position and day.
+type Q = { id?: string; binId?: string };
+type C = { id: string; kind: string; placements: Q[]; lidSpots?: (string | null)[] };
+const linkBody = (p: Proj) => {
+  const lib = p.library as unknown as { id: string; versions: { createdAt: string }[] }[], cs = p.cases as unknown as C[];
+  const ti = (id?: string) => lib.findIndex((b) => b.id === id), ci = (id: string | null) => (id === null ? null : cs.findIndex((c) => c.id === id));
+  return JSON.stringify({ ...p, edited: undefined,
+    library: lib.map((b, i) => ({ ...b, id: i, versions: b.versions.map((v) => ({ ...v, createdAt: v.createdAt.slice(0, 10) })) })),
+    cases: cs.map((c, i) => ({ ...c, id: i, lidSpots: c.lidSpots?.map(ci), placements: c.placements.map(({ id: _id, ...q }) => ({ ...q, binId: q.binId === undefined ? undefined : ti(q.binId) })) })) });
+};
 
 test("a 3-case, ~60-bin project survives reload and a share link in a fresh browser (S-01)", async ({ page, browser }, info) => {
   test.setTimeout(120_000);
@@ -66,7 +77,7 @@ test("a 3-case, ~60-bin project survives reload and a share link in a fresh brow
   await other.goto(link);
   await expect(other.locator("#project-name")).toHaveValue("Van, full fit-out");
   const after = await project(other);
-  expect(body(after)).toBe(body(before));
+  expect(linkBody(after)).toBe(linkBody(before));
   await expect(other.locator("#grid g.bin").first()).toBeVisible();
   // ...and its own autosave keeps it across a reload there too.
   await reloadFresh(other);

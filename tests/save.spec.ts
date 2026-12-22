@@ -86,7 +86,9 @@ test("name box keeps typing across other edits; long share link offers a file (T
 
   // Make the project too big for a comfortable link (random text barely compresses).
   await page.evaluate(() => (window as unknown as W).sortimo.store.update((p) => {
-    p.padding = Array.from({ length: 4000 }, () => Math.random().toString(36)[3]).join("");
+    // O-02: the link drops unknown top-level fields, so the random text rides on a saved type's note.
+  const d = (window as unknown as { sortimo: { DEFAULT_BIN: unknown } }).sortimo.DEFAULT_BIN;
+  (p.library as unknown[]).push({ id: "pad", name: "Pad", versions: [{ n: 1, spec: { ...(d as object) }, createdAt: "2026-12-21T00:00:00.000Z", note: Array.from({ length: 4000 }, () => Math.random().toString(36)[3]).join("") }] });
   }));
   const dialogs: string[] = [];
   page.on("dialog", (d) => { dialogs.push(d.message()); void d.accept(); });
