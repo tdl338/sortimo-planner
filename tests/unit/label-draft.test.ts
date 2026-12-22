@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULT_BIN } from "../../src/model/bin.ts";
+import { applyDraft, breaksOf, edgeFit, holderFit, placeName, shortReason, verdict, type Draft } from "../../src/model/label-draft.ts";
+
+const bin = (o: object = {}) => ({ ...DEFAULT_BIN, ...o });
+const half = bin({ footprintX: 0.5, footprintY: 1, height: "H63" });
+
+test("A62: edge styles fit by checkBin; a half-wide bin refuses slots on the narrow sides with a short reason", () => {
+  assert.deepEqual(edgeFit(bin(), "slot", "back"), { ok: true, reason: "" });
+  assert.equal(edgeFit(half, "shelf", "back").ok, true);
+  const slot = edgeFit(half, "slot", "back"), vslot = edgeFit(half, "vslot", "front");
+  assert.equal(slot.ok, false);
+  assert.match(slot.reason, /^Too short for a card: \d+ mm, needs 20$/);
+  assert.equal(vslot.ok, false);
+  assert.equal(edgeFit(half, "slot", "left").ok, true);
+});
+
+test("A62: holder fit on a one-compartment bin: no divider place, outer walls fit, the label wall gives its reason", () => {
+  const one = bin({ height: 45, label: true, labelEdge: "back", labelStyle: "shelf" });
+  assert.equal(holderFit(one, { i: 0, j: 0, f: "left" }).ok, true);
+  const back = holderFit(one, { i: 0, j: 0, f: "back" });
+  assert.equal(back.ok, false);
+  assert.equal(back.reason, "The label shelf is on this wall");
+});
+
+test("A62: a low Divider height blocks a wall holder on a divider-less bin only while dividers exist (T228), reason says so", () => {
+  const two = bin({ height: 45, footprintX: 2, zonesX: "1,1", dividerHeight: 20, label: false });
+  const r = holderFit(two, { i: 0, j: 0, f: "left" });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /^Too low for a 8 mm card: needs [\d.]+ mm$/);
+});
+
+test("A62: editing a holder takes its own entry out first: front to left in a corner is offered", () => {
+  const s = bin({ height: 45, zonesY: "2,1", footprintX: 1, footprintY: 1, label: false, dividerLabels: "0,0,front" });
+  // added next to the front holder, the left face loses its corner room; moved from it (editing), it fits
+  assert.equal(holderFit(s, { i: 0, j: 0, f: "left" }).ok, false);
+  assert.match(holderFit(s, { i: 0, j: 0, f: "left" }).reason, /^The handle holder takes this corner/);
+  assert.equal(holderFit(s, { i: 0, j: 0, f: "left" }, { entry: "0,0,front" }).ok, true);
+  assert.equal(holderFit(s, { i: 0, j: 0, f: "front" }, { entry: "0,0,front" }).ok, true);
+});
+
+test("A62: applyDraft replaces a holder in place and moves its text; an edge draft turns the label on", () => {
+  const s = bin({ height: 45, zonesX: "1,1", footprintX: 2, label: false, dividerLabels: "0,0,right; 0,0,back", holderTexts: [["0,0,right", "Nuts"]] as [string, string][] });
+  const d: Draft = { kind: "divider", at: { i: 1, j: 0, f: "left" }, text: "Nuts" };
+  const next = applyDraft(s, d, { entry: "0,0,right" });
+  assert.equal(next.dividerLabels, "1,0,left; 0,0,back");
+  assert.deepEqual(next.holderTexts, [["1,0,left", "Nuts"]]);
+  const edge = applyDraft(bin({ label: false }), { kind: "vslot", side: "left", text: "Bolts" });
+  assert.equal(edge.label, true); assert.equal(edge.labelStyle, "vslot"); assert.equal(edge.labelEdge, "left"); assert.equal(edge.labelText, "Bolts");
+});
+
+test("A62: the corner rule shows before Add: a front holder stops a left one fitting; moving the edge label says it moves", () => {
+  const s = bin({ height: 45, zonesY: "2,1", footprintX: 1, footprintY: 1, label: false, dividerLabels: "0,0,left" });
+  const v = verdict(s, { kind: "wall", at: { i: 0, j: 0, f: "front" }, text: "" });
+  assert.equal(v.ok, true);
+  assert.equal(v.breaks.length, 1);
+  assert.match(v.notes.join(" "), /^This stops 1 holder fitting: .*left wall/);
+  const moved = verdict(bin(), { kind: "shelf", side: "left", text: "" });
+  assert.match(moved.notes[0]!, /^This bin has one edge label\. This moves it from the hinge side to the left side\.$/);
+});
+
+test("A62: place names read as words and never show [col, row]", () => {
+  const s = bin({ footprintX: 3, zonesX: "1,1,1", zonesY: "1,1" });
+  assert.equal(placeName(s, { i: 0, j: 1, f: "right" }), "Left column, back row · right divider");
+  assert.equal(placeName(bin(), { i: 0, j: 0, f: "back" }), "Hinge wall");
+  assert.equal(shortReason("compartment [0, 1] left side has 8.5 mm clear; the shortest card (20 mm) needs 23 mm"), "Too narrow: 8.5 mm clear, needs 23");
+  assert.equal(shortReason("compartment [0, 0] left side has 22.7 mm clear (22.7 mm left for the front holder in the same corner); the shortest card (20 mm) needs 23 mm").startsWith("The handle holder takes this corner"), true);
+  assert.doesNotMatch(shortReason("compartment [1, 2] odd"), /\[/);
+});
