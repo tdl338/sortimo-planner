@@ -4,7 +4,7 @@ import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash, showLibrary } from "./reload";
 
 type Pl = { ref?: { id: string; version: number }; bin?: { spec: { footprintX: number; footprintY: number }; name: string }; x: number; y: number; rot: number };
-type P = { library: { id: string; name: string; versions: { bin: { spec: { footprintX: number; footprintY: number } } }[] }[]; cases: { kind: string; placements: Pl[] }[] };
+type P = { library: { id: string; versions: { bin: { spec: { footprintX: number; footprintY: number } } }[] }[]; cases: { kind: string; placements: Pl[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: P } } }).sortimo.store.project);
 const sizeOf = (p: P, q: Pl) => { const s = q.bin?.spec ?? p.library.find((b) => b.id === q.ref?.id)!.versions.at(-1)!.bin.spec; return `${s.footprintX}x${s.footprintY}`; };
 
@@ -55,7 +55,7 @@ test("a 1 x 1 dropped on the 120's half column lands as 0.5 x 1 at x 0; the ghos
   await drop(page);
   await expect(page.locator("#place-note")).toContainText("Trimmed to 0.5 × 1 to fill the half space: this WAGO is now loose; the library type did not change.");
   let p2 = await project(page);
-  expect(p2.library.map((b) => `${b.name} ${b.versions.at(-1)!.bin.spec.footprintX}x${b.versions.at(-1)!.bin.spec.footprintY}`)).toEqual(["WAGO 1x1"]);
+  expect(p2.library.map((b) => `${b.versions.at(-1)!.bin.name} ${b.versions.at(-1)!.bin.spec.footprintX}x${b.versions.at(-1)!.bin.spec.footprintY}`)).toEqual(["WAGO 1x1"]);
   expect(p2.cases[0]!.placements.map((q) => [q.ref?.id, q.bin?.name, q.x])).toEqual([[undefined, "WAGO", 0]]);
   await page.locator("#trim-undo").click();
   await expect(page.locator("#place-note")).toHaveText("Trim undone.");

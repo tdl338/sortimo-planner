@@ -648,7 +648,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       renameDesign(b, defaultName());
       if (!sameSpec(spec, latest(b).bin.spec)) n = addVersion(p, b.id, spec, note || undefined);
       const q = n && fp && at ? p.cases.find((c) => c.id === fp.c.id)?.placements.find((x) => x.id === fp.q.id) : undefined;
-      if (q && at) Object.assign(q, { version: n, x: at.x, y: at.y, rot: at.rot });
+      if (q && at) { if (q.ref) q.ref.version = n; Object.assign(q, { x: at.x, y: at.y, rot: at.rot }); }
     });
     if (n) {
       editing = { binId: eb.id, version: n };

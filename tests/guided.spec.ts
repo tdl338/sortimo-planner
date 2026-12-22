@@ -633,7 +633,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   // New version: this bin moves to v2 with that edge.
   await e.locator('.ep-card[data-edge="left"]').click();
   await dlg.locator("#gl-ch-new").click();
-  let st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { edges: p.library[0].versions.map((v: any) => v.spec.labelEdge), ver: p.cases[0].placements[0].ref?.version }; });
+  let st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { edges: p.library[0].versions.map((v: any) => v.bin.spec.labelEdge), ver: p.cases[0].placements[0].ref?.version }; });
   expect(st).toEqual({ edges: ["back", "left"], ver: 2 });
   await expect(e.locator('.ep-card[data-edge="left"] input')).toBeChecked();
   await expect(e.locator(".ep-rotated")).toContainText("turned 180°");

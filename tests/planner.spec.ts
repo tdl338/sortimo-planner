@@ -284,7 +284,7 @@ test("PL-02 a 1.5 bin dropped in the 120's half column turns its half strip to t
   await expect(page.locator("#sel-rotated")).toHaveText("rotated to fit");
   await expect(page.locator("#layout-issues")).toContainText("No problems");
   // The label edge in the library is what the user set.
-  expect((p.cases[0]!.placements[0] as unknown as { spec: { labelEdge: string } }).spec.labelEdge).toBe("back");
+  expect((p.cases[0]!.placements[0] as unknown as { bin: { spec: { labelEdge: string } } }).bin.spec.labelEdge).toBe("back");
 });
 
 test("I-01 releasing a drag on a blocked spot puts the bin back; a drag never leaves an overlap", async ({ page }) => {

@@ -28,7 +28,7 @@ test("Edit in Workshop: changes apply at once, chips say loose and the place, Un
   await expect(page.locator("#ws-undo")).toBeHidden();
 
   await page.locator('input[name="magnets"]').setChecked(false);
-  expect((await q0(page)).spec.magnets).toBe(false); // at once, no Save
+  expect((await q0(page)).bin.spec.magnets).toBe(false); // at once, no Save
   await expect(page.locator("#ws-undo")).toBeVisible();
 
   // O-07a: X + grows while it fits (hinge-left corner stays, so it grows right, then left past Ferrules is blocked).
