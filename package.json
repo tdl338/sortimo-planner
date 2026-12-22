@@ -11,6 +11,7 @@
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "test:unit": "node --experimental-strip-types --test tests/unit/*.test.ts",
+    "golden": "npm run prepare-assets && node --experimental-strip-types scripts/golden-fixtures.mjs",
     "test:smoke": "playwright test"
   },
   "devDependencies": {
