@@ -3,7 +3,7 @@
 // they can be picked too. Versions with identical specs render once.
 import { DEFAULT_BIN, cardDefines, cardsOf, checkBin, toDefines, type BinSpec } from "../model/bin.ts";
 import type { Placement, Project } from "../model/project.ts";
-import { placedSpec, turnedToFit } from "../model/layout.ts";
+import { placed as resolve, placedSpec, turnedToFit } from "../model/layout.ts";
 import type { CaseKind } from "../model/cases.ts";
 import { safeName } from "./zip.ts";
 
@@ -12,8 +12,9 @@ export const sameBin = (a: BinSpec, b: BinSpec) => JSON.stringify(toDefines(a)) 
 
 /** J-05: the row key a placed copy renders under. A bin turned to fit the 120's half column is its own STL (its label
  * edge turns back so the label stays on the set edge as placed), keyed binId@version@turn<rot>. */
-export function placementKey(kind: CaseKind, spec: BinSpec | undefined, q: Pick<Placement, "binId" | "version" | "rot">): string {
-  return `${q.binId}@${q.version}${spec && turnedToFit(kind, spec, q.rot) ? `@turn${q.rot}` : ""}`;
+export function placementKey(kind: CaseKind, spec: BinSpec | undefined, q: Pick<Placement, "binId" | "version" | "rot" | "id">): string {
+  // O-01: a loose bin has no type; it keys by its placement id (~id), and identical loose bins share a row (sameBin).
+  return `${q.binId ? `${q.binId}@${q.version}` : `~${q.id}`}${spec && turnedToFit(kind, spec, q.rot) ? `@turn${q.rot}` : ""}`;
 }
 
 export interface ExportItem {
@@ -56,7 +57,8 @@ export function exportItems(p: Project): ExportItem[] {
       // I-05: a row names every bin it covers ("2x3 v1, 2x3 (2) v1"; "Screws v1, v2"), not just the first.
       const vs = covers.get(same)!, list = vs.get(binName) ?? [];
       if (!list.includes(n)) vs.set(binName, [...list, n]);
-      same.name = [...vs].map(([b, ns]) => `${b} ${ns.map((x) => `v${x}`).join(", ")}`).join(", ");
+      // A loose bin (n 0) has no version: "Screws v1, v2", "Holder".
+      same.name = [...vs].map(([b, ns]) => { const v = ns.filter((x) => x > 0).map((x) => `v${x}`).join(", "); return v ? `${b} ${v}` : b; }).join(", ");
       same.placed += count;
       same.cases = p.cases.map((c) => c.id).filter((id) => same.cases.includes(id) || ids.includes(id));
       return;
@@ -64,7 +66,8 @@ export function exportItems(p: Project): ExportItem[] {
     const issues = checkBin(spec, p.settings);
     const block = issues.find((i) => i.level === "block");
     const bed = issues.find((i) => i.code === "bed");
-    const row: ExportItem = { key: k, name: `${binName} v${n}${turned ? " (turned to fit)" : ""}`, file: `${safeName(binName)}_v${n}${turned ? "_turned" : ""}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null };
+    const ver = n > 0 ? ` v${n}` : "";
+    const row: ExportItem = { key: k, name: `${binName}${ver}${turned ? " (turned to fit)" : ""}`, file: `${safeName(binName)}${n > 0 ? `_v${n}` : ""}${turned ? "_turned" : ""}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null };
     rows.push(row);
     covers.set(row, new Map([[binName, [n]]]));
   };
@@ -74,6 +77,13 @@ export function exportItems(p: Project): ExportItem[] {
     // J-05: copies turned to fit render from the spec with the label edge turned back (any 120 does: same rule).
     for (const rot of [90, 180, 270] as const)
       if (placed.has(`${k}@turn${rot}`)) add(b.name, `${k}@turn${rot}`, v.n, placedSpec("120", v.spec, rot), placed.get(`${k}@turn${rot}`)!, true);
+  }
+  // O-01: loose bins, in case order; each is its own spec (n 0 = no version).
+  for (const c of p.cases) for (const q of c.placements) {
+    if (!q.spec) continue;
+    const k = placementKey(c.kind, q.spec, q), r = resolve(p, q)!;
+    const turned = k.includes("@turn");
+    add(r.name, k, 0, turned ? placedSpec("120", q.spec, q.rot) : q.spec, placed.get(k)!, turned);
   }
   for (const b of p.library) {
     const v = b.versions[b.versions.length - 1];

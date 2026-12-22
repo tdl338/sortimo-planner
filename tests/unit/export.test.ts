@@ -137,3 +137,21 @@ test("cacheKey changes with generator and defines", () => {
   assert.notEqual(a, cacheKey("g2", "e.scad", ["-D", "x=1"]));
   assert.notEqual(a, cacheKey("g1", "e.scad", ["-D", "x=2"]));
 });
+
+test("O-01: loose bins are export rows with no version; identical loose bins share one row", () => {
+  const p = newProject();
+  const c = { id: "c1", kind: "320" as const, placements: [] as import("../../src/model/project.ts").Placement[] };
+  p.cases.push(c);
+  const a = { ...DEFAULT_BIN, footprintX: 1, footprintY: 1, label: false };
+  c.placements.push({ id: "qa", spec: a, x: 0, y: 0, rot: 0 }, { id: "qb", spec: { ...a }, x: 1, y: 0, rot: 0 },
+    { id: "qc", spec: { ...a, footprintX: 2 }, name: "Holder", x: 0, y: 1, rot: 0 });
+  const rows = exportItems(p).filter((r) => r.kind !== "card");
+  const one = rows.find((r) => r.key === "~qa")!;
+  assert.equal(one.placed, 2);
+  assert.equal(one.name, "1 × 1");
+  assert.doesNotMatch(one.file, /_v/);
+  const h = rows.find((r) => r.key === "~qc")!;
+  assert.equal(h.name, "Holder");
+  assert.equal(h.file, "Holder");
+  assert.equal(h.placed, 1);
+});

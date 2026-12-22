@@ -13,7 +13,7 @@ import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, 
 import { binTint, tintColors } from "./bin-draw.ts";
 import { heightTag } from "./assembly-plan.ts";
 import { CASES } from "../model/cases.ts";
-import { caseLabel, placedSpec, specOf } from "../model/layout.ts";
+import { caseLabel, placed, placedSpec, specOf } from "../model/layout.ts";
 import { cacheKey, exportItems, placementKey, sameBin, type ExportItem } from "../export/items.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
@@ -234,7 +234,11 @@ async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: stri
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** PL-06: the bin's tint as a small swatch before its name. key = binId@version, or binId@version@turn<rot> (M-05). */
 const swatch = (key: string) => {
-  const b = store.project.library.find((x) => x.id === key.split("@")[0]);
+  // O-01: a loose bin's key is ~<placement id>; its tint is its own (or from its name).
+  const id = key.split("@")[0];
+  const q = id.startsWith("~") ? store.project.cases.flatMap((c) => c.placements).find((x) => x.id === id.slice(1)) : undefined;
+  const lp = q && placed(store.project, q);
+  const b = lp ? { name: lp.name, tint: lp.tint } : store.project.library.find((x) => x.id === id);
   const t = b && tintColors(binTint(b));
   return t ? `<span class="swatch" style="background:${t.bg};border-color:${t.bd}"></span>` : "";
 };
