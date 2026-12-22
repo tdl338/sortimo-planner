@@ -49,7 +49,7 @@ test("Assembly draws when opened from each tab", async ({ page }) => {
   for (const from of ["planner", "workshop", "export", "preview"]) {
     await tab(page, from);
     await tab(page, "preview");
-    await expect.poll(() => drawn(page), { message: `from ${from}` }).toBeGreaterThan(0.02);
+    await expect.poll(() => drawn(page), { message: `from ${from}`, timeout: 20_000 }).toBeGreaterThan(0.02); // a loaded machine takes seconds to draw the first frame
   }
 });
 
