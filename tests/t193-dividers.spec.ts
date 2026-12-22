@@ -122,3 +122,51 @@ test("touch: press and slide shows the bubble, release adds; pointercancel adds 
   await expect(page.getByTestId("dv-top").locator("svg.dv-top-svg")).toHaveAttribute("data-nx", "2");
   await expect(form.locator('input[name="dv-mode-x"][value="custom"]')).toBeChecked();
 });
+
+for (const dsf of [1, 2]) {
+  test.describe(`T200 at ${dsf}x`, () => {
+    test.use({ deviceScaleFactor: dsf });
+
+    // The lines' middles against the circle's center, in the drawing's own units.
+    const offCenter = (g: ReturnType<Page["locator"]>) => g.evaluate((e) => {
+      const n = (el: Element, a: string) => Number(el.getAttribute(a));
+      const c = [...e.querySelectorAll("circle")].pop()!, ls = [...e.querySelectorAll("line")];
+      return { lines: ls.length, text: e.querySelectorAll("text").length, off: Math.max(...ls.flatMap((l) => [Math.abs((n(l, "x1") + n(l, "x2")) / 2 - n(c, "cx")), Math.abs((n(l, "y1") + n(l, "y2")) / 2 - n(c, "cy"))])) };
+    });
+
+    test("four strips match the four hit zones, and both + are centered", async ({ page }, info) => {
+      const { svg } = await openTop(page, "2", "3");
+      await expect(svg.locator(".dv-addband")).toHaveCount(4);
+      for (const a of ["x", "y"]) {
+        const m = await offCenter(svg.locator(`[data-plus-a="${a}"]`).first());
+        expect([m.lines, m.text]).toEqual([2, 0]);
+        expect(m.off).toBeLessThan(0.02);
+      }
+      await svg.screenshot({ path: info.outputPath(`rest-${dsf}x.png`) });
+      for (const e of ["back", "front", "left", "right"]) {
+        await page.mouse.move(0, 0);
+        await expect(svg.locator(".dv-addline")).toHaveCount(0);
+        const band = svg.locator(`.dv-addband[data-edge="${e}"]`);
+        await band.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        // Same outer edge and same extent along the wall (the zone also reaches into the bin). getBBox: no stroke.
+        const bbox = (el: Element) => { const r = (el as SVGGraphicsElement).getBBox(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+        const g = await band.evaluate(bbox), z = await svg.locator(`.dv-add[data-edge="${e}"]`).evaluate(bbox);
+        const near = (p: number, q: number) => expect(Math.abs(p - q), e).toBeLessThan(0.05);
+        if (e === "back" || e === "front") {
+          near(g.x, z.x); near(g.width, z.width);
+          near(e === "back" ? g.y : g.y + g.height, e === "back" ? z.y : z.y + z.height);
+        } else {
+          near(g.y, z.y); near(g.height, z.height);
+          near(e === "left" ? g.x : g.x + g.width, e === "left" ? z.x : z.x + z.width);
+        }
+        const b = (await band.boundingBox())!;
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await expect(svg.locator(".dv-addline"), e).toHaveCount(1);
+        const m = await offCenter(svg.locator(".dv-plus"));
+        expect([m.lines, m.text]).toEqual([2, 0]);
+        expect(m.off).toBeLessThan(0.02);
+        await svg.screenshot({ path: info.outputPath(`hover-${e}-${dsf}x.png`) });
+      }
+    });
+  });
+}

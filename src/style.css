@@ -1194,13 +1194,12 @@ dialog .row > button { height:40px; }
 .dv-top-svg .dv-plus-btn { cursor:copy; outline:none; }
 .dv-top-svg .dv-plus-hit { fill:transparent; }
 .dv-top-svg .dv-plus-c { fill:#fff; stroke:var(--accent); }
-.dv-top-svg .dv-plus-btn text { fill:var(--accent); font-weight:700; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+.dv-top-svg .dv-cross { stroke:var(--accent); stroke-linecap:round; pointer-events:none; }
 .dv-top-svg .dv-plus-btn:focus-visible .dv-plus-c { stroke-width:3px; stroke:var(--ink); }
 .dv-hint { margin:0; font-size:13px; line-height:32px; min-height:32px; color:var(--muted); text-align:center; }
 .dv-top-svg .dv-add.full { cursor:not-allowed; }
 .dv-top-svg .dv-addline { stroke:var(--accent); }
 .dv-top-svg .dv-plus circle { fill:#fff; stroke:var(--accent); }
-.dv-top-svg .dv-plus text { fill:var(--accent); font-weight:700; text-anchor:middle; dominant-baseline:central; }
 .dv-dbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:13px; }
 .dv-dbar[hidden] { display:none; }
 .dv-bar-name { font-weight:600; }
