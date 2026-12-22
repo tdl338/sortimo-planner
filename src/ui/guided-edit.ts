@@ -7,7 +7,7 @@ import { footprint, halfStripSides, hasXStrip, inside, landsOk, overlaps, placed
 import { latest } from "../model/library.ts";
 import { askThree } from "./three-choices.ts";
 import type { BinSpec, Edge } from "../model/bin.ts";
-import type { Project } from "../model/project.ts";
+import { designBin, type Project } from "../model/project.ts";
 import { store } from "../state.ts";
 import { binSvg, binTint, type Tint } from "./bin-draw.ts";
 import { offerUndo, onPlannerRender, selection, SIZES, snapFor } from "./planner.ts";
@@ -40,17 +40,17 @@ export function mountStepEditor(box: HTMLElement) {
   const render = () => {
     const sel = selection(), p = store.project;
     const inst = sel && p.cases.find((c) => c.id === sel.caseId), pl = inst?.placements[sel!.index];
-    const spec = pl && specOf(p.library, pl), bin = pl && p.library.find((b) => b.id === pl.binId), rp = pl && placed(p, pl);
+    const spec = pl && specOf(p.library, pl), bin = pl && p.library.find((b) => b.id === pl.ref?.id), rp = pl && placed(p, pl);
     if (!inst || !pl || !spec || !rp) { box.innerHTML = ""; box.hidden = true; return; }
     // O-11: a loose bin has its own name and color; its label edge changes only this bin.
     const name = rp.name, tint = binTint({ name: rp.name, tint: rp.tint });
-    const rotated = pl.spec ? (inst.kind === "120" && halfStripSides(spec, pl.rot).includes("left") ? `The 120's half column is on the left, so this bin is turned ${pl.rot}°.` : "") : rotatedNote(p, bin!.id, spec);
-    const copies = bin ? p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === bin.id).length, 0) : 1;
+    const rotated = pl.bin ? (inst.kind === "120" && halfStripSides(spec, pl.rot).includes("left") ? `The 120's half column is on the left, so this bin is turned ${pl.rot}°.` : "") : rotatedNote(p, bin!.id, spec);
+    const copies = bin ? p.cases.reduce((n, c) => n + c.placements.filter((q) => q.ref?.id === bin.id).length, 0) : 1;
     box.hidden = false;
     const f = footprint(spec, pl.rot), halfCol = inst.kind === "120" && hasXStrip(spec, pl.rot) && pl.x === 0;
     const sizes = (halfCol ? Array.from({ length: CASES[inst.kind].cellsY }, (_, i) => [f.w, i + 1] as const) : SIZES)
       .filter(([x, y]) => fitAt(p, inst.id, sel!.index, { footprintX: x, footprintY: y }) !== null);
-    const lib = p.library.filter((b) => b.id !== pl.binId && !tooTallFor(inst.kind, latest(b).spec) && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
+    const lib = p.library.filter((b) => b.id !== pl.ref?.id && !tooTallFor(inst.kind, latest(b).bin.spec) && fitAt(p, inst.id, sel!.index, latest(b).bin.spec) !== null);
     const title = halfCol ? `Fits the ${f.w} column` : "Fits this spot";
     // T157 O-8: Across / Front to back − / +, the same resize as a size chip; off when that size has no room here.
     const turned = pl.rot % 180 !== 0, others = inst.placements.flatMap((q, i) => { const r = i !== sel!.index && rectOf(p.library, q); return r ? [r] : []; });
@@ -65,12 +65,12 @@ export function mountStepEditor(box: HTMLElement) {
       const btn = (t: [number, number] | null, sign: string, what: string) => `<button type="button" class="ghost"${t ? ` data-swap-size="${t[0]}x${t[1]}"` : " disabled"} aria-label="${name}: ${what}">${sign}</button>`;
       return `<div class="sz-axis"><span class="lbl" id="gl-sz-name-${a}">${name}</span><div class="step-row">${btn(m, "−", "smaller")}<output id="gl-sz-${a}" aria-labelledby="gl-sz-name-${a}">${a === "x" ? f.w : f.h}</output>${btn(pz, "+", "bigger")}</div></div>`; }).join("");
     box.innerHTML = `<h3 id="gl-edit-title">${esc(name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
-      <div class="sel-size gl-size" id="gl-size">${stepRow}</div>${pl.binId ? '<p class="muted small" id="gl-sz-loose">A new size makes this bin loose.</p>' : ""}
+      <div class="sel-size gl-size" id="gl-size">${stepRow}</div>${pl.ref ? '<p class="muted small" id="gl-sz-loose">A new size makes this bin loose.</p>' : ""}
       <h4>Label edge</h4>
       ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated })}
       <p class="muted small">${spec.label ? `Any edge works on any bin. ${bin ? `Applies to ${esc(name)}${copies > 1 ? " and its copies" : ""}.` : "Changes this bin only."}` : "The label shelf is off: turn it on in step 3."}</p>
       <h4 id="gl-fits-title">${esc(title)}</h4>
-      <div class="gl-fits" role="group" aria-labelledby="gl-fits-title">${sizes.map(([x, y]) => `<button type="button" class="chip fit" data-swap-size="${x}x${y}" title="Make this bin ${x} × ${y}">${x} × ${y}</button>`).join("")}${lib.map((b) => `<button type="button" class="chip fit lib" data-swap-bin="${b.id}" title="Swap in ${esc(b.name)}">From library: ${esc(b.name)}</button>`).join("")}${sizes.length || lib.length ? "" : `<span class="muted small">Nothing else fits here.</span>`}</div>${sizes.length ? `<p class="muted small" id="gl-fits-note">A size keeps this bin's settings.</p>` : ""}`;
+      <div class="gl-fits" role="group" aria-labelledby="gl-fits-title">${sizes.map(([x, y]) => `<button type="button" class="chip fit" data-swap-size="${x}x${y}" title="Make this bin ${x} × ${y}">${x} × ${y}</button>`).join("")}${lib.map((b) => `<button type="button" class="chip fit lib" data-swap-bin="${b.id}" title="Swap in ${esc(designBin(b).name)}">From library: ${esc(designBin(b).name)}</button>`).join("")}${sizes.length || lib.length ? "" : `<span class="muted small">Nothing else fits here.</span>`}</div>${sizes.length ? `<p class="muted small" id="gl-fits-note">A size keeps this bin's settings.</p>` : ""}`;
     box.querySelector(".edge-picker")!.before(box.querySelector("h4")!); // the rotated note comes first, then "Label edge"
     for (const card of box.querySelectorAll<HTMLElement>(".ep-card"))
       card.querySelector("svg.ep-mini")!.outerHTML = edgePicture(inst.kind, spec, pl.rot, card.dataset.edge as Edge, tint);
@@ -82,11 +82,11 @@ export function mountStepEditor(box: HTMLElement) {
     store.update((p) => {
       const pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index], from = pl && specOf(p.library, pl);
       if (!pl || !from || from.labelEdge === e.value) return;
-      if (pl.spec) { pl.spec = { ...pl.spec, labelEdge: e.value as Edge }; return; } // O-11: loose: this bin only
+      if (pl.bin) { pl.bin.spec = { ...pl.bin.spec, labelEdge: e.value as Edge }; return; } // O-11: loose: this bin only
     });
     // O-11: a linked bin asks first (the three choices, as in the Workshop); Cancel puts the edge back.
     const p = store.project, pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index];
-    if (pl?.binId && pl.version !== undefined && specOf(p.library, pl)?.labelEdge !== e.value) askEdge(sel.caseId, pl.id, e.value as Edge);
+    if (pl?.ref && specOf(p.library, pl)?.labelEdge !== e.value) askEdge(sel.caseId, pl.id, e.value as Edge);
   });
   const askEdge = (caseId: string, id: string, edge: Edge) => {
     const p = store.project, pl = p.cases.find((c) => c.id === caseId)?.placements.find((q) => q.id === id), from = pl && specOf(p.library, pl);
@@ -98,9 +98,9 @@ export function mountStepEditor(box: HTMLElement) {
     const pl0 = store.project.cases.find((c) => c.id === sel.caseId)?.placements[sel.index];
     if (!pl0) return;
     // O-05b: a loose bin is in no library; swapping it out offers Undo.
-    const sn = pl0.spec ? snapFor(store.project, sel.caseId, pl0.id) : null, f0 = pl0.spec && footprint(pl0.spec, pl0.rot);
+    const sn = pl0.bin ? snapFor(store.project, sel.caseId, pl0.id) : null, f0 = pl0.bin && footprint(pl0.bin.spec, pl0.rot);
     let done = false, unlinked = "";
-    const snapLinked = pl0.spec ? null : snapFor(store.project, sel.caseId, pl0.id);
+    const snapLinked = pl0.bin ? null : snapFor(store.project, sel.caseId, pl0.id);
     store.update((p) => {
       const inst = p.cases.find((c) => c.id === sel.caseId), pl = inst?.placements[sel.index];
       if (!inst || !pl) return;
@@ -113,13 +113,13 @@ export function mountStepEditor(box: HTMLElement) {
         let res = shape(inst.kind, cur, pl.rot, { x: pl.x, y: pl.y, w: turned ? y! : x!, h: turned ? x! : y! }, others, true);
         if (!res) { const rot = fitAt(p, inst.id, sel.index, { footprintX: x!, footprintY: y! }); if (rot !== null) res = { spec: { ...cur, footprintX: x!, footprintY: y! }, x: pl.x, y: pl.y, rot }; }
         if (!res) return;
-        if (!pl.spec) unlinked = `${rp.name} v${pl.version}`;
-        inst.placements[sel.index] = { id: pl.id, spec: structuredClone(res.spec), name: pl.spec ? pl.name : rp.name, tint: rp.tint ?? pl.tint, x: res.x, y: res.y, rot: res.rot };
+        if (pl.ref) unlinked = `${rp.name} v${pl.ref.version}`;
+        { const tint = rp.tint ?? pl.bin?.tint; inst.placements[sel.index] = { id: pl.id, bin: { spec: structuredClone(res.spec), name: pl.bin ? pl.bin.name : rp.name, ...(tint !== undefined ? { tint } : {}) }, x: res.x, y: res.y, rot: res.rot }; }
         return;
       }
-      const rot = fitAt(p, inst.id, sel.index, latest(nb).spec);
+      const rot = fitAt(p, inst.id, sel.index, latest(nb).bin.spec);
       if (rot === null || rot === undefined) return;
-      inst.placements[sel.index] = { id: pl.id, x: pl.x, y: pl.y, rot, binId: nb.id, version: latest(nb).n };
+      inst.placements[sel.index] = { id: pl.id, x: pl.x, y: pl.y, rot, ref: { id: nb.id, version: latest(nb).n } };
       done = true;
     });
     if (unlinked) offerUndo(`Unlinked from ${unlinked}. This bin is now loose; the library type did not change.`, sel.caseId, pl0.id, snapLinked!);
