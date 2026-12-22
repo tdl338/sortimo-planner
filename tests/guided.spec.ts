@@ -590,13 +590,14 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   expect(st).toEqual({ edges: ["back", "left"], ver: 2 });
   await expect(e.locator('.ep-card[data-edge="left"] input')).toBeChecked();
   await expect(e.locator(".ep-rotated")).toContainText("turned 180°");
-  // A chip swaps the bin for that size in the same spot (still turned 180° into the half column).
+  // O-11: a chip resizes this bin in the same spot and keeps its settings (still turned 180° into the half column);
+  // a linked bin unlinks, with the bar.
   const libBefore = await page.evaluate(() => (window as any).sortimo.store.project.library.length);
   await e.locator('[data-swap-size="1.5x5"]').click();
-  // O-03: a size swaps in a loose bin; the library does not grow.
-  const sw = await page.evaluate(() => { const p = (window as any).sortimo.store.project, q = p.cases[0].placements[0]; return { binId: q.binId, fx: q.spec.footprintX, fy: q.spec.footprintY, x: q.x, rot: q.rot, lib: p.library.length }; });
-  expect(sw).toEqual({ binId: undefined, fx: 1.5, fy: 5, x: 0, rot: 180, lib: libBefore });
-  await expect(e.locator("#gl-edit-title")).toHaveText("1.5 × 5 · 1.5 × 5 half bin"); // O-03: a loose bin is named by its size
+  const sw = await page.evaluate(() => { const p = (window as any).sortimo.store.project, q = p.cases[0].placements[0]; return { binId: q.binId, fx: q.spec.footprintX, fy: q.spec.footprintY, edge: q.spec.labelEdge, x: q.x, rot: q.rot, lib: p.library.length }; });
+  expect(sw).toEqual({ binId: undefined, fx: 1.5, fy: 5, edge: "left", x: 0, rot: 180, lib: libBefore });
+  await expect(e.locator("#gl-edit-title")).toHaveText("Spare parts · 1.5 × 5 half bin");
+  await expect(g.locator("#undo-bar")).toContainText("Unlinked from Spare parts v2.");
   await expect(g.locator("#grid .rotated-tag")).toHaveCount(1);
 });
 
