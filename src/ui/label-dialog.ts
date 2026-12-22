@@ -74,8 +74,8 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
     el.querySelector("#ld-title")!.textContent = editing ? "Edit label" : "Add label";
     go.textContent = editing ? "Save" : "Add label"; rm.hidden = !editing;
     part("tiles").innerHTML = KINDS.map(({ kind, name, pic }) => {
-      const t = tileOk(kind), locked = !!editing && (isEdgeKind(kind) !== isEdgeKind(d.kind));
-      const off = locked || (!t.ok && d.kind !== kind);
+      const t = tileOk(kind), locked = false; // Q78: Edit may change the type
+      const off = !t.ok && d.kind !== kind;
       return `<button type="button" class="ld-tile${d.kind === kind ? " on" : ""}" role="radio" aria-checked="${d.kind === kind}" data-kind="${kind}"${off ? " disabled" : ""}>
         <img src="${import.meta.env.BASE_URL}label-types/${pic}.svg" alt="" width="64" height="40"><span><b>${name}</b>${locked ? "<small>Remove it and add the other kind</small>" : t.ok ? "" : `<small>${esc(t.why)}</small>`}</span></button>`;
     }).join("");
@@ -120,7 +120,7 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
 
   el.onclick = (ev) => {
     const t = ev.target as Element, tile = t.closest<HTMLElement>("[data-kind]"), spot = t.closest<SVGElement>(".ld-spot");
-    if (tile && !(tile as HTMLButtonElement).disabled) { const kind = tile.dataset.kind as LabelKind; d = { ...d, kind, side: isEdgeKind(kind) ? d.side ?? (chosen ? spec.labelEdge : undefined) : undefined, at: isEdgeKind(kind) ? undefined : d.at && faceKind(spec, d.at) === kind ? d.at : undefined }; if (!placeable()) chosen = false; repaint(); }
+    if (tile && !(tile as HTMLButtonElement).disabled) { const kind = tile.dataset.kind as LabelKind; d = { ...d, kind, side: isEdgeKind(kind) ? d.side : undefined, at: isEdgeKind(kind) ? undefined : d.at && faceKind(spec, d.at) === kind ? d.at : undefined }; if (!placeable()) chosen = false; repaint(); }
     else if (spot) {
       if (spot.dataset.side) { d = { ...d, side: spot.dataset.side as Edge }; chosen = true; }
       else if (spot.dataset.face) {

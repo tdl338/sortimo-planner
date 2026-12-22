@@ -68,3 +68,21 @@ test("A62: place names read as words and never show [col, row]", () => {
   assert.equal(shortReason("compartment [0, 0] left side has 22.7 mm clear (22.7 mm left for the front holder in the same corner); the shortest card (20 mm) needs 23 mm").startsWith("The handle holder takes this corner"), true);
   assert.doesNotMatch(shortReason("compartment [1, 2] odd"), /\[/);
 });
+
+test("A62 Q78: Edit may change the type: a holder becomes the edge label, and the edge label becomes a holder", () => {
+  const withHolder = bin({ height: 45, label: false, dividerLabels: "0,0,left", holderTexts: [["0,0,left", "Own"]] });
+  const toEdge = applyDraft(withHolder, { kind: "slot", side: "right", text: "Edge", fields: {} }, { entry: "0,0,left" });
+  assert.equal(toEdge.dividerLabels, "");
+  assert.deepEqual(toEdge.holderTexts, []);
+  assert.equal(toEdge.label, true);
+  assert.equal(toEdge.labelStyle, "slot");
+  assert.equal(toEdge.labelEdge, "right");
+  const withEdge = bin({ height: 45, label: true, labelEdge: "back", labelStyle: "shelf", labelText: "Keep" });
+  const toHolder = applyDraft(withEdge, { kind: "wall", at: { i: 0, j: 0, f: "back" }, text: "Card", fields: {} }, { edge: true });
+  assert.equal(toHolder.label, false);
+  assert.equal(toHolder.labelText, "Keep");
+  assert.equal(toHolder.dividerLabels, "0,0,back");
+  // the wall the label gave up is free for the holder
+  assert.equal(holderFit(withEdge, { i: 0, j: 0, f: "back" }).ok, false);
+  assert.equal(holderFit(withEdge, { i: 0, j: 0, f: "back" }, { edge: true }).ok, true);
+});

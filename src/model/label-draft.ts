@@ -53,16 +53,20 @@ export function placeName(spec: BinSpec, a: { i: number; j: number; f: Face }): 
 
 /** The bin with the draft applied. Editing a holder replaces its entry in place (so the list order stays) and moves its text. */
 export function applyDraft(spec: BinSpec, d: Draft, editing: Editing = null): BinSpec {
-  const s = withDefaults(spec);
-  if (isEdgeKind(d.kind)) return { ...s, ...d.fields, label: true, labelStyle: d.kind, labelEdge: d.side ?? s.labelEdge, labelText: d.text };
+  const s = withDefaults(spec), old = editing && "entry" in editing ? editing.entry : null;
+  if (isEdgeKind(d.kind)) {
+    // Q78: Edit may turn a holder into the edge label: its entry and its text go.
+    const kept = old === null ? s : { ...s, dividerLabels: entriesOf(s.dividerLabels).filter((e) => e.replace(/\s+/g, "") !== old).join("; "), holderTexts: s.holderTexts.filter(([k]) => k !== old) };
+    return { ...kept, ...d.fields, label: true, labelStyle: d.kind, labelEdge: d.side ?? s.labelEdge, labelText: d.text };
+  }
   if (!d.at) return s;
-  const key = keyOf(d.at), old = editing && "entry" in editing ? editing.entry : null;
+  const key = keyOf(d.at);
   const list = entriesOf(s.dividerLabels);
   const at = old === null ? -1 : list.findIndex((e) => e.replace(/\s+/g, "") === old);
   if (at >= 0) list[at] = key; else if (!list.includes(key)) list.push(key);
   const texts = s.holderTexts.filter(([k]) => k !== key && k !== old);
   if (d.text.trim()) texts.push([key, d.text]);
-  return { ...s, ...d.fields, dividerLabels: list.join("; "), holderTexts: sorted(texts) };
+  return { ...s, ...d.fields, ...(editing && "edge" in editing ? { label: false } : {}), dividerLabels: list.join("; "), holderTexts: sorted(texts) };
 }
 
 /** An edge style on a side: fits unless checkBin blocks it as "no card fits". */
@@ -90,7 +94,8 @@ export function shortReason(reason: string, dividerHeightLow = false): string {
 
 /** Does a holder fit at this place? In Edit, `editing` takes the holder's own entry out first (it must not count against itself). */
 export function holderFit(spec: BinSpec, a: { i: number; j: number; f: Face }, editing: Editing = null): Fit & { cardLength?: number } {
-  const s = withDefaults(spec), key = keyOf(a), old = editing && "entry" in editing ? editing.entry : null;
+  // An edge label being turned into a holder no longer takes its wall.
+  const s = { ...withDefaults(spec), ...(editing && "edge" in editing ? { label: false } : {}) }, key = keyOf(a), old = editing && "entry" in editing ? editing.entry : null;
   const without = { ...s, dividerLabels: entriesOf(s.dividerLabels).filter((e) => e.replace(/\s+/g, "") !== old && e.replace(/\s+/g, "") !== key).join("; ") };
   const probe = { ...without, dividerLabels: [...entriesOf(without.dividerLabels), key].join("; ") };
   const r = checkDividerLabels(probe).find((x) => x.entry === key);
@@ -127,6 +132,7 @@ export function verdict(spec: BinSpec, d: Draft, editing: Editing = null): Verdi
     for (const i of checkBin(applyDraft(s, d, editing))) if (i.level === "block" && i.code !== "slot-no-fit" && !before.has(i.code + i.message)) notes.push(i.message);
   } else {
     fit = d.at ? holderFit(s, d.at, editing) : { ok: false, reason: "Choose a place" };
+    if (editing && "edge" in editing && s.label) notes.push("This turns the edge label off; its text is kept.");
     if (fit.ok && d.at && faceKind(s, d.at) === "wall" && s.stackingLip) notes.push("The lip is cut over the card so it drops in.");
   }
   const breaks = fit.ok ? breaksOf(s, d, editing) : [];
