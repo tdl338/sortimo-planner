@@ -288,6 +288,24 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     getText: () => spec.dividerLabels,
     setText: (t) => { setLabels(t); read(); },
     read: () => read(),
+    // T229: the Add label dialog's result. The holder code and texts go into `spec` first (read() keeps only texts whose entry
+    // is still in the code), then the hidden label fields the form reads, then one read().
+    apply: (next) => {
+      spec = { ...spec, dividerLabels: next.dividerLabels, holderTexts: next.holderTexts };
+      const put = (name: string, v: string | number | boolean) => {
+        const el = form.elements.namedItem(name);
+        if (el instanceof RadioNodeList) { for (const r of el as unknown as HTMLInputElement[]) r.checked = r.value === String(v); return; }
+        const i = el as HTMLInputElement | HTMLSelectElement | null;
+        if (!i) return;
+        if (i instanceof HTMLInputElement && i.type === "checkbox") i.checked = !!v; else i.value = String(v);
+      };
+      const facing = form.elements.namedItem("labelTextFacing") as HTMLSelectElement;
+      if (![...facing.options].some((o) => o.value === next.labelTextFacing)) facing.add(new Option(next.labelTextFacing, next.labelTextFacing));
+      put("label", next.label); put("labelEdge", next.labelEdge); put("labelStyle", next.labelStyle); put("labelText", next.labelText);
+      put("textSize", next.textSize); put("labelTextFacing", next.labelTextFacing); put("labelHeight", next.labelHeight);
+      put("cardDepth", next.cardDepth); put("cardThickness", next.cardThickness);
+      read();
+    },
     // K-20: the picker is filled with the bin's tint (the same one the preview uses).
     getTint: () => { const L = looseNow(); return eb ? binTint(designBin(eb)) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.bin?.tint }) : tintFor($<HTMLInputElement>("bin-name").value.trim() || `${spec.footprintX}x${spec.footprintY}`); },
     setHolderText: (k, t) => { spec = { ...spec, holderTexts: withHolderText(spec.holderTexts, k, t) }; read(); },

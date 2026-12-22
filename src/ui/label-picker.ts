@@ -4,9 +4,11 @@
 //
 // The fields are static HTML tied to the workshop's form with form="bin-form", so the workshop's
 // read() takes them like any other field. This file never rebuilds them.
-import { checkBin, EDGE_LABEL, holderTextOf, LABEL_STYLE_NAME, type BinSpec, type Edge, type LabelStyle } from "../model/bin.ts";
+import { openLabelDialog, type Preset } from "./label-dialog.ts";
+import { placeName, shortReason } from "../model/label-draft.ts";
+import { checkBin, checkDividerLabels, EDGE_LABEL, holderTextOf, LABEL_STYLE_NAME, type BinSpec, type Edge, type LabelStyle } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
-import { FACES, faceKey, faceStatuses, planOf, removeEntry, toggleFace, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
+import { FACES, faceKey, faceStatuses, planOf, removeEntry, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n1 = (x: number) => String(Math.round(x * 100) / 100);
@@ -54,7 +56,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
   return `<div class="lp-grid">
     <div class="lp-left">
       <div class="lp-main">
-        <ol class="lp-steps"><li><span>1</span>Click a side name to place the bin label</li><li><span>2</span>Click a compartment, then a face, for a holder</li></ol>
+        <ol class="lp-steps"><li><span>1</span>Click Add label, or click a side or a face in the drawing</li></ol>
         <div class="lp-card-box"><div class="lp-stage" role="radiogroup" aria-label="Label edge">${SIDES.map(band).join("")}
           <svg class="lp-plan" role="group" aria-label="Plan view of the compartments" data-hatch="${id}"></svg></div></div>
         <div class="lp-why" role="status"></div>
@@ -66,6 +68,13 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
       </ul>
     </div>
     <div class="lp-side">
+      <button type="button" class="primary lp-add" id="lp-add">Add label</button>
+      <section class="lp-sec" aria-label="Labels">
+        <h4 class="lp-list-h">Labels · <span class="lp-count">0</span></h4>
+        <ul class="lp-list" aria-label="Labels"></ul>
+        <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top.</p>
+      </section>
+      <div class="lp-legacy" hidden>
       <section class="lp-picked" aria-label="Picked compartment" hidden><h4 class="lp-list-h">Picked compartment · <span class="lp-picked-name"></span></h4><ul class="lp-faces" aria-label="Faces of the picked compartment"></ul></section>
       <p class="lp-status" aria-live="polite"></p>
       <section class="lp-sec lp-edge-sec" aria-label="Bin edge label">
@@ -83,11 +92,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
           <p class="lp-reason lp-depth-why" hidden></p>
         </div>
       </section>
-      <section class="lp-sec" aria-label="Holders">
-        <h4 class="lp-list-h">Holders · <span class="lp-count">0</span></h4>
-        <ul class="lp-list" aria-label="Card holders"></ul>
-        <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top.</p>
-      </section>
+      </div>
       <section class="lp-sec" id="card-form" data-needs="cards" aria-label="Label cards">
         <h4 class="lp-list-h">Label cards</h4>
         <label>Card text<input name="cardText" form="bin-form" maxlength="30" aria-describedby="card-text-help"></label>
@@ -117,6 +122,8 @@ export interface LabelPickerIo {
   setHolderText: (key: string, text: string) => void;
   /** The workshop's read(): the form changed. */
   read: () => void;
+  /** The Add label dialog's result: the whole bin with the label applied; the host writes its fields and runs read(). */
+  apply: (next: BinSpec) => void;
   getTint?: () => Tint;
 }
 
@@ -143,50 +150,31 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   const slotWhy = (s: BinSpec) => checkBin(s).find((x) => x.code === "slot-no-fit")?.message ?? "";
 
   // --- the bin-edge label ---------------------------------------------------------
-  /** The label goes to side `e` and is on. On the current side: to its text field. Never turns it off. */
-  function chooseSide(e: Edge, wasCurrent: boolean) {
-    const on = field("label");
-    const before = faceStatuses(spec!, planOf(spec!)).results.filter((r) => !r.ok).length;
-    const turnOn = !on.checked;
-    radios.find((r) => r.value === e)!.checked = true;
-    on.checked = true;
-    const facing = field<HTMLSelectElement>("labelTextFacing");
-    if (!facingFits(facing.value as BinSpec["labelTextFacing"], e)) facing.value = "auto";
-    const single = planOf(spec!).cells.length === 1;
-    if (!single) sel = null;
-    note = "";
-    io.read();
-    const now = faceStatuses(spec!, planOf(spec!)).results.filter((r) => !r.ok).length;
-    moved = now > before ? `${now} holder${now === 1 ? "" : "s"} no longer fit${now === 1 ? "s" : ""}: see the list.` : "";
-    render();
-    if (wasCurrent && !turnOn) go(field("labelText"));
+  /** Open the Add label dialog; Edit when the preset names what is already there. The spec is read when it opens. */
+  function openDialog(preset: Preset, opener?: Element | null) {
+    if (!spec) return;
+    openLabelDialog({ spec: () => spec!, apply: (next) => { note = ""; moved = ""; io.apply(next); } }, preset, opener ?? document.activeElement);
   }
-  /** Go to a field: scroll to it; with a mouse focus it, on touch highlight it and leave the keyboard shut. */
-  function go(el: HTMLElement) {
-    el.scrollIntoView({ block: coarse() ? "center" : "nearest" });
-    if (!coarse()) { el.focus({ preventScroll: true }); return; }
-    el.classList.add("lp-flash");
-    setTimeout(() => el.classList.remove("lp-flash"), 1600);
+  const atOf = (key: string) => { const [i, j, f] = key.split(",") as [string, string, Face]; return { i: Number(i), j: Number(j), f }; };
+  /** A band or a face was clicked: held places go to Edit, the rest to Add with that place chosen. */
+  function openFor(target: { side?: Edge; face?: string }, opener?: Element | null) {
+    if (target.side) {
+      const here = spec!.label && spec!.labelEdge === target.side;
+      openDialog(here ? { edit: { edge: true } } : { side: target.side }, opener);
+    } else if (target.face) {
+      const held = new Set(checkDividerLabels(spec!).map((r) => r.entry));
+      openDialog(held.has(target.face) ? { edit: { entry: target.face } } : { at: atOf(target.face) }, opener);
+    }
   }
+  q("#lp-add").addEventListener("click", (ev) => openDialog({}, ev.currentTarget as Element));
   for (const r of radios) {
-    r.addEventListener("click", (ev) => {
-      const e = r.value as Edge, current = spec!.labelEdge === e;
-      // A side no label card fits changes nothing (the reason is under the drawing).
-      if (noSide.has(e) && !(current && spec!.label)) { ev.preventDefault(); return; }
-      chooseSide(e, current);
-    });
+    // A band is a plain button: the radio never checks (a Cancel must leave the label where it was).
+    r.addEventListener("click", (ev) => { ev.preventDefault(); openFor({ side: r.value as Edge }, r.closest("label")); });
     r.addEventListener("keydown", (ev) => {
       const d = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0;
       if (!d) return;
       ev.preventDefault();
-      // Arrows pass over the sides that can't take the label.
-      for (let k = 1; k < SIDES.length; k++) {
-        const next = SIDES[(SIDES.indexOf(r.value as Edge) + d * k + SIDES.length * k) % SIDES.length]!;
-        if (noSide.has(next)) continue;
-        radios[SIDES.indexOf(next)]!.focus();
-        chooseSide(next, false);
-        return;
-      }
+      radios[(SIDES.indexOf(r.value as Edge) + d + SIDES.length) % SIDES.length]!.focus();
     });
   }
 
@@ -207,9 +195,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
 
     const styleWhy: string[] = [];
     for (const l of host.querySelectorAll<HTMLElement>(".lp-style label")) {
-      const v = l.dataset.style as LabelStyle, why = slotWhy({ ...s, label: true, labelStyle: v }), on = s.labelStyle === v;
-      const input = l.querySelector("input")!;
-      input.disabled = !!why && !on;
+      const v = l.dataset.style as LabelStyle, why = slotWhy({ ...s, label: true, labelStyle: v });
       l.classList.toggle("nofit", !!why);
       if (why) styleWhy.push(why);
     }
@@ -268,11 +254,11 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     // Faces of the picked compartment go last so they sit on top; the others are drawn but do not take clicks.
     const ordered = [...plan.cells].sort((a, b) => Number(sel?.i === a.i && sel.j === a.j) - Number(sel?.i === b.i && sel.j === b.j));
     for (const c of ordered) {
-      const on = sel?.i === c.i && sel.j === c.j;
+      const on = !coarse() || (sel?.i === c.i && sel.j === c.j);
       for (const f of FACES) {
         const key = faceKey(c.i, c.j, f), st = faces.get(key)!;
         // Unpicked compartments show holders and dividers with no room; a wall with no room shows only when picked.
-        if (!on && !st.placed && (st.ok || isOuter(plan, c.i, c.j, f))) continue;
+        if (coarse() && !on && !st.placed && (st.ok || isOuter(plan, c.i, c.j, f))) continue;
         const r = strip(c, f);
         const cls = `lp-face ${st.ok ? (st.placed ? "held" : "free") : "nofit"}${on ? " live" : ""}`;
         const fill = st.ok ? "" : ` fill="url(#${id})"`;
@@ -312,41 +298,24 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     }).join("");
   }
 
-  /** One row per entry of the code. A row that stays keeps its element, so a field being typed in is never rebuilt. */
+  /** One list, "Labels · N": the edge label first, then every holder in the code (a stale one too, in red with a short reason). */
   function drawList(s: BinSpec, plan: Plan, results: ReturnType<typeof faceStatuses>["results"]) {
-    const cardText = s.cardText.trim();
-    const old = new Map([...listEl.querySelectorAll<HTMLLIElement>("li[data-row]")].map((li) => [li.dataset.row!, li]));
-    listEl.querySelector("li.none")?.remove();
-    const rows = results.map((r, n) => {
+    const rows: string[] = [];
+    if (s.label) {
+      const name = LABEL_STYLE_NAME[s.labelStyle], bad = slotWhy(s);
+      rows.push(`<li class="${bad ? "bad" : "ok"}" data-row="edge"><span class="lp-where"><strong>${esc(uiWords(EDGE_LABEL[s.labelEdge]))} side · ${esc(name)}</strong><small>${esc(s.labelText || (s.labelStyle === "shelf" ? "no text" : s.cardText || "Label"))}</small>${bad ? `<small class="lp-bad-why">${esc(shortReason(bad))}</small>` : ""}</span>`
+        + `<button type="button" class="ghost" data-edit-edge aria-label="Edit the edge label">Edit</button><button type="button" class="x" data-remove-edge aria-label="Remove the edge label" title="Remove label">×</button></li>`);
+    }
+    results.forEach((r, n) => {
       const m = /^(-?\d+),(-?\d+),(\w+)$/.exec(r.entry);
-      const where = m ? cellName(plan, Number(m[1]), Number(m[2])) : r.entry.trim();
-      const face = m ? faceName(plan, Number(m[1]), Number(m[2]), m[3]!) : "";
-      const full = face ? `${where} · ${face}` : where;
-      const key = `${r.entry}|${r.ok}|${full}`;
-      let li = old.get(key);
-      if (li) old.delete(key);
-      else {
-        li = document.createElement("li");
-        li.dataset.row = key;
-        li.dataset.entry = r.entry;
-        li.className = r.ok ? "ok" : "bad";
-        li.innerHTML = `<span class="lp-where"><strong>${esc(where)}</strong><small>${esc(face)}</small>${r.ok ? "" : `<small class="lp-bad-why"></small>`}</span>`
-          + (r.ok ? `<input class="lp-text" data-holder="${esc(r.entry)}" maxlength="30" aria-label="Card text for ${esc(full)}"><span class="chip lp-len" title="The longest card that fits this holder"></span>` : "")
-          + `<button type="button" class="x" aria-label="Remove holder ${esc(full)}" title="Remove holder">×</button>`; // L-14
-      }
-      li.querySelector<HTMLButtonElement>("button")!.dataset.remove = String(n);
-      if (r.ok) {
-        const input = li.querySelector<HTMLInputElement>("input")!, own = holderTextOf(s, r.entry);
-        input.placeholder = cardText || "Label";
-        if (input !== document.activeElement) input.value = own;
-        li.querySelector(".lp-len")!.textContent = `${r.cardLength} mm`;
-      } else li.querySelector(".lp-bad-why")!.textContent = `can't be placed: ${uiWords(r.reason)}`;
-      return li;
+      const where = m ? placeName(s, { i: Number(m[1]), j: Number(m[2]), f: m[3] as Face }) : r.entry.trim();
+      const txt = holderTextOf(s, r.entry) || s.cardText.trim() || "Label";
+      rows.push(`<li class="${r.ok ? "ok" : "bad"}" data-row="${esc(r.entry)}" data-entry="${esc(r.entry)}"><span class="lp-where"><strong>${esc(where)}</strong>`
+        + (r.ok ? `<small>${esc(txt)} · ${r.cardLength} mm card</small>` : `<small class="lp-bad-why">${esc(shortReason(r.reason))}</small>`) + `</span>`
+        + `<button type="button" class="ghost" data-edit="${esc(r.entry)}" aria-label="Edit the holder: ${esc(where)}">Edit</button><button type="button" class="x" data-remove="${n}" aria-label="Remove the holder: ${esc(where)}" title="Remove holder">×</button></li>`);
     });
-    for (const li of old.values()) li.remove();
-    rows.forEach((li, n) => { if (listEl.children[n] !== li) listEl.insertBefore(li, listEl.children[n] ?? null); });
-    if (!rows.length) listEl.innerHTML = `<li class="muted none">No holders yet.</li>`;
-    countEl.textContent = String(results.length);
+    listEl.innerHTML = rows.join("") || `<li class="muted none">No labels yet.</li>`;
+    countEl.textContent = String(rows.filter((r) => !r.includes('class="muted none"')).length);
   }
 
   function render() {
@@ -365,20 +334,8 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     if (focusSel) { host.querySelector<SVGElement>(focusSel)?.focus({ preventScroll: true }); focusSel = ""; }
   }
 
-  /** A face of the picked compartment: add where free, go to the text where held. Only × removes. */
-  function useFace(key: string) {
-    const [i, j, f] = key.split(",") as [string, string, Face];
-    const plan = planOf(spec!), st = faceStatuses(spec!, plan).faces.get(key)!;
-    moved = "";
-    if (st.placed) {
-      const input = listEl.querySelector<HTMLInputElement>(`input[data-holder="${key}"]`);
-      if (input) { go(input); return true; }
-    }
-    if (st.ok) { note = ""; io.setText(toggleFace(io.getText(), Number(i), Number(j), f)); return true; }
-    note = `Can't place a holder on the ${faceName(plan, Number(i), Number(j), f).toLowerCase()}.`;
-    render();
-    return false;
-  }
+  /** A face was chosen (mouse: any face; touch: a face of the picked compartment): the dialog opens on it. */
+  function useFace(key: string) { moved = ""; openFor({ face: key }, svg.querySelector(`[data-face="${key}"]`)); return true; }
   /** Touch: the strips are thin, so a tap in the picked compartment takes the nearest face close enough. */
   function nearFace(cell: Element, x: number, y: number): string | null {
     const r = cell.getBoundingClientRect(), { i, j } = sel!;
@@ -396,9 +353,10 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const face = target.closest<SVGElement>("[data-face]");
     const cell = target.closest<SVGElement>("[data-cell]") ?? (face ? svg.querySelector<SVGElement>(`[data-cell="${face.dataset.face!.split(",").slice(0, 2).join(",")}"]`) : null);
     if (!cell) return;
+    if (!coarse() && !face) return; // a compartment's middle does nothing with a mouse
     const [i, j] = cell.dataset.cell!.split(",").map(Number) as [number, number];
     const picked = sel?.i === i && sel.j === j;
-    let key = picked && face?.classList.contains("live") ? face.dataset.face! : null;
+    let key = (picked || !coarse()) && face?.classList.contains("live") ? face.dataset.face! : null;
     if (picked && point && coarse()) key = nearFace(cell, point.x, point.y) ?? key;
     if (key) { focusSel = `[data-face="${key}"]`; useFace(key); focusSel = ""; return; }
     sel = picked && planOf(spec).cells.length > 1 ? null : { i, j };
@@ -420,13 +378,14 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     useFace(key);
     if (b!.dataset.add) facesEl.querySelector<HTMLElement>(`[data-edit="${key}"]`)?.focus({ preventScroll: true });
   });
-  listEl.addEventListener("input", (e) => {
-    const t = e.target as HTMLInputElement;
-    if (t.dataset.holder) io.setHolderText(t.dataset.holder, t.value);
-  });
   listEl.addEventListener("click", (e) => {
-    const b = (e.target as Element).closest<HTMLButtonElement>("button[data-remove]");
-    if (b) { note = ""; moved = ""; io.setText(removeEntry(io.getText(), Number(b.dataset.remove))); }
+    const t = e.target as Element, b = t.closest<HTMLButtonElement>("button");
+    if (!b) return;
+    moved = ""; note = "";
+    if (b.hasAttribute("data-edit-edge")) openDialog({ edit: { edge: true } }, b);
+    else if (b.hasAttribute("data-remove-edge")) io.apply({ ...spec!, label: false });
+    else if (b.dataset.edit) openDialog({ edit: { entry: b.dataset.edit } }, b);
+    else if (b.dataset.remove) io.setText(removeEntry(io.getText(), Number(b.dataset.remove)));
   });
   // The moved fields belong to the workshop's form but sit outside it: its oninput does not hear them.
   host.addEventListener("input", (e) => {
