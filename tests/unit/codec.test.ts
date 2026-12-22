@@ -119,3 +119,68 @@ test("O-02: the link leaves out defaults, placement ids and edited; short type a
   assert.equal(back.cases[0]!.placements[0]!.binId, back.library[0]!.id);
   assert.deepEqual(back.cases[0]!.placements[1]!.spec, p.cases[0]!.placements[1]!.spec);
 });
+
+// ---- T142: binary share link ----
+import { OLD_PROJECT } from "../../src/model/project.ts";
+
+/** A seeded random project: every spec field off its default somewhere, linked and loose bins, lid spots. */
+function randomProject(seed: number): Project {
+  let s = seed;
+  const rnd = () => ((s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
+  const text = () => pick(["", "M3 ✓", "Drawer 12, left", "ü€😀", "a".repeat(Math.floor(rnd() * 60))]);
+  const spec = () => {
+    const out = { ...DEFAULT_BIN } as Record<string, unknown>;
+    for (const [k, d] of Object.entries(DEFAULT_BIN)) {
+      if (rnd() < 0.5) continue;
+      if (typeof d === "boolean") out[k] = !d;
+      else if (typeof d === "number") out[k] = pick([0.3, 0.5, 2.5, 7, 12.5, 33.333, 100, 0.05]);
+      else if (k === "height") out[k] = pick(["H95", 70.5, 42]);
+      else if (k === "holderTexts") out[k] = [["0,0,back", text()], ["1,0,left", "x"]];
+      else if (k === "labelEdge" || k === "labelTextFacing") out[k] = pick(["front", "left", "right"]);
+      else if (k === "labelStyle") out[k] = "slot";
+      else out[k] = text() || "1,1";
+    }
+    return out as unknown as typeof DEFAULT_BIN;
+  };
+  const p = newProject();
+  p.name = text() || "P";
+  p.settings = { bedX: pick([180, 256, 350.5]), bedY: pick([180, 256]) };
+  for (let i = 0; i < 1 + Math.floor(rnd() * 5); i++) {
+    const b = addBin(p, `bin-${i}x`, `Type ${i} ${text()}`, spec(), rnd() < 0.5 ? text() : undefined);
+    if (rnd() < 0.5) b.tint = pick(["blue", "#a1b2c3"]);
+    if (rnd() < 0.5) b.versions.push({ n: 3, spec: spec(), createdAt: "2026-11-02T10:11:12.000Z", note: "v3" });
+  }
+  const kinds = ["320", "330", "120"] as const;
+  for (let c = 0; c < 1 + Math.floor(rnd() * 3); c++) {
+    const placements = Array.from({ length: Math.floor(rnd() * 8) }, (_, j) => {
+      const at = { id: `q${c}-${j}`, x: Math.floor(rnd() * 8) / 2, y: Math.floor(rnd() * 6) / 2, rot: pick([0, 90, 180, 270] as const) };
+      if (rnd() < 0.5) { const b = pick(p.library); return { ...at, binId: b.id, version: pick(b.versions).n }; }
+      return { ...at, spec: spec(), ...(rnd() < 0.5 ? { name: text() } : {}), ...(rnd() < 0.5 ? { tint: "green" } : {}) };
+    });
+    p.cases.push({ id: `case-${c}`, kind: pick(kinds), placements });
+  }
+  for (const c of p.cases) if (c.kind !== "120" && rnd() < 0.7) c.lidSpots = [null, pick(p.cases).id];
+  return p;
+}
+
+test("T142: binary link round trip over randomized projects, every spec field", async () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 60; seed++) {
+    const p = randomProject(seed);
+    for (const b of p.library) for (const v of b.versions) for (const [k, x] of Object.entries(v.spec)) if (JSON.stringify(x) !== JSON.stringify((DEFAULT_BIN as Record<string, unknown>)[k])) seen.add(k);
+    const code = await encodeShare(p);
+    assert.match(code, /^[A-Za-z0-9_-]+$/);
+    assert.deepEqual(meaning(await decodeShare(code)), meaning(p), `seed ${seed}`);
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(DEFAULT_BIN).sort(), "every spec field was tried off its default");
+});
+
+test("T142: a link from before (deflated JSON) says it is too old; a cut link is broken", async () => {
+  const old = { ...sample(), schemaVersion: 2 };
+  const z = new Uint8Array(await new Response(new Blob([JSON.stringify(old)]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+  const code = btoa(String.fromCharCode(...z)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  await assert.rejects(decodeShare(code), (e: Error) => e.message === OLD_PROJECT);
+  const good = await encodeShare(randomProject(7));
+  await assert.rejects(decodeShare(good.slice(0, Math.floor(good.length / 2))), /broken or cut off/);
+});

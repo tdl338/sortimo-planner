@@ -4,6 +4,7 @@
 import { DEFAULT_BIN, type BinSpec } from "./bin.ts";
 import { CASES } from "./cases.ts";
 import { migrate, type Project } from "./project.ts";
+import { fromShareBytes, toShareBytes } from "./share-bin.ts";
 
 export const FILE_EXT = ".sortimo.json";
 export const SHARE_PREFIX = "p=";
@@ -14,8 +15,10 @@ export const toFileText = (p: Project) => JSON.stringify(p, null, 2) + "\n";
 export function parseProject(text: string): Project {
   let doc: unknown;
   try { doc = JSON.parse(text); } catch { throw new Error("Not a project file (not JSON)."); }
-  return checkShape(migrate(doc));
+  return checkProject(doc);
 }
+
+const checkProject = (doc: unknown) => checkShape(migrate(doc));
 
 function checkShape(p: Project): Project {
   const bad = (why: string): never => { throw new Error(`Project file is damaged: ${why}.`); };
@@ -88,19 +91,34 @@ export function packShare(p: Project): unknown {
   };
 }
 
-/** Code for the share link (without "#p="). */
+/** Link bytes: 0 = raw, 1 = deflate-raw, then the T142 binary project. */
+const RAW = 0, DEFLATED = 1;
+
+/** Code for the share link (without "#p="). T142: binary, deflated only when that is shorter. */
 export async function encodeShare(p: Project): Promise<string> {
-  return toB64url(await pipe(new TextEncoder().encode(JSON.stringify(packShare(p))), new CompressionStream("deflate-raw")));
+  const raw = toShareBytes(p), z = await pipe(raw, new CompressionStream("deflate-raw"));
+  const [mode, body] = z.length < raw.length ? [DEFLATED, z] : [RAW, raw];
+  const out = new Uint8Array(body.length + 1);
+  out[0] = mode; out.set(body, 1);
+  return toB64url(out);
 }
 
 export async function decodeShare(code: string): Promise<Project> {
-  let text: string;
+  const broken = () => new Error("This share link is broken or cut off.");
+  let u8: Uint8Array;
+  try { u8 = fromB64url(code.trim()); } catch { throw broken(); }
+  let doc: unknown;
   try {
-    text = new TextDecoder().decode(await pipe(fromB64url(code.trim()), new DecompressionStream("deflate-raw")));
+    const body = u8.subarray(1);
+    if (u8[0] !== RAW && u8[0] !== DEFLATED) throw broken();
+    doc = fromShareBytes(u8[0] === DEFLATED ? await pipe(body, new DecompressionStream("deflate-raw")) : body);
   } catch {
-    throw new Error("This share link is broken or cut off.");
+    // A link from before T142 was deflated JSON: it opens far enough to say it is too old (Q47).
+    let text: string;
+    try { text = new TextDecoder().decode(await pipe(u8, new DecompressionStream("deflate-raw"))); JSON.parse(text); } catch { throw broken(); }
+    return parseProject(text);
   }
-  return parseProject(text);
+  return checkProject(doc);
 }
 
 /** True when a project has nothing in it worth asking about before replacing. */
