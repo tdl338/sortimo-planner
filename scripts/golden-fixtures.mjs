@@ -200,7 +200,7 @@ for (const c of CASES) {
       out.faces = {};
       const nx = out.centersX.length + 1, ny = out.centersY.length + 1, placed = spec.dividerLabels.split(";").filter(Boolean);
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) for (const f of ["left", "right", "front", "back"]) {
-        if (f === "left" ? i === 0 : f === "right" ? i === nx - 1 : f === "front" ? j === 0 : j === ny - 1) continue; // an outer wall
+        // T185: an outer wall takes a holder too (the generator places and answers for it), so every face is asked.
         const key = `${i},${j},${f}`;
         const r = placed.includes(key) ? out : await ask({ ...spec, dividerLabels: [...placed, key].join(";") });
         const h = r.holders.find((x) => x.entry === key);
