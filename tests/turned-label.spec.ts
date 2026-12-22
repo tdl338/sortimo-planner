@@ -37,7 +37,7 @@ test("a 1.5 × 3 turned to fit the 120 keeps its hinge label in the plan and the
   await expect(bin).toBeVisible();
   const st = await page.evaluate(() => {
     const p = (window as any).sortimo.store.project;
-    return { rot: p.cases[0].placements[0].rot, edge: p.cases[0].placements[0].spec.labelEdge };
+    return { rot: p.cases[0].placements[0].rot, edge: p.cases[0].placements[0].bin.spec.labelEdge };
   });
   expect(st).toEqual({ rot: 180, edge: "back" }); // turned to fit, label edge Hinge
 
@@ -63,7 +63,7 @@ test("a 1.5 × 3 turned to fit the 120 keeps its hinge label in the plan and the
   // The same bin unturned (label on the back), rendered by the same engine: its label pulls the other way.
   const plain = await page.evaluate(async () => {
     const { client, toDefines, store } = (window as any).sortimo;
-    const res = await client.render("sortimo_bin_v1.3.scad", toDefines(store.project.cases[0].placements[0].spec)).result;
+    const res = await client.render("sortimo_bin_v1.3.scad", toDefines(store.project.cases[0].placements[0].bin.spec)).result;
     return Array.from(new Uint8Array(res.stl));
   });
   const back = centroidY(Uint8Array.from(plain));

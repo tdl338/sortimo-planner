@@ -40,7 +40,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await page.click("#sv-go");
   const saved = await page.evaluate(() => {
     const p = (window as any).sortimo.store.project;
-    return p.library.find((b: any) => b.name === "Ctl").versions[0].spec;
+    return p.library.find((b: any) => b.versions.at(-1).bin.name === "Ctl").versions[0].bin.spec;
   });
   expect(saved).toMatchObject({ labelStyle: "slot", scoopFront: true, scoopRadius: 30, stackingLip: true, lipHeight: 1, dividerLabels: "0,0,right" });
   // Reloaded from the library, the controls show the saved values.

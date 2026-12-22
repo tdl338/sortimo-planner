@@ -2,7 +2,7 @@
 import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash, addTypes, placeType } from "./reload";
 
-type Q = { binId?: string; version?: number; spec?: { footprintX: number; footprintY: number; zonesX: string }; name?: string; x: number; y: number; rot: number };
+type Q = { ref?: { id: string; version: number }; bin?: { spec: { footprintX: number; footprintY: number; zonesX: string }; name: string }; x: number; y: number; rot: number };
 const placements = (page: Page) => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements as Q[]);
 
 test.beforeEach(async ({ page, isMobile }) => {
@@ -35,7 +35,7 @@ test("drag the right edge: the left edge stays, the tag shows the size, the proj
   expect(await placements(page)).toEqual(before); // nothing written while dragging
   await page.mouse.up();
   let q = (await placements(page))[0]!;
-  expect([q.spec!.footprintX, q.spec!.footprintY, q.x, q.y]).toEqual([3, 2, before[0]!.x, before[0]!.y]);
+  expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY, q.x, q.y]).toEqual([3, 2, before[0]!.x, before[0]!.y]);
   await expect(page.locator("#rz-ghost")).toHaveCount(0);
 
   // Esc while dragging puts it back.
@@ -44,7 +44,7 @@ test("drag the right edge: the left edge stays, the tag shows the size, the proj
   await page.keyboard.press("Escape");
   await page.mouse.up();
   q = (await placements(page))[0]!;
-  expect(q.spec!.footprintX).toBe(3);
+  expect(q.bin!.spec.footprintX).toBe(3);
   await expect(page.locator("#rz-ghost")).toHaveCount(0);
 });
 
@@ -61,7 +61,7 @@ test("the edge stops at a neighbor, which gets an orange outline and is named in
   await expect(page.locator("#rz-ghost .rz-tag")).toContainText("4 × 2 · 208 × 104 mm · stops at Ferrules");
   await expect(page.locator("#rz-ghost .rz-stop")).toHaveCount(1);
   await page.mouse.up();
-  expect((await placements(page))[0]!.spec!.footprintX).toBe(4);
+  expect((await placements(page))[0]!.bin!.spec.footprintX).toBe(4);
 });
 
 test("resizing a linked bin unlinks it (loose copy of its settings, name and color); Undo links it again", async ({ page }) => {
@@ -71,23 +71,23 @@ test("resizing a linked bin unlinks it (loose copy of its settings, name and col
   await grab(page, "back", 0, 1.1);
   await page.mouse.up();
   let q = (await placements(page))[0]!;
-  expect([q.binId, q.name, q.spec!.footprintX, q.spec!.footprintY]).toEqual([undefined, "2x2", 2, 3]);
+  expect([q.ref?.id, q.bin!.name, q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([undefined, "2x2", 2, 3]);
   const barEl = page.locator("#undo-bar");
   await expect(barEl).toHaveAttribute("role", "status");
   await expect(barEl).toContainText("Unlinked from 2x2 v1. This bin is now loose; the library type did not change.");
   await expect(barEl.locator(".bar-icon")).toHaveCount(1);
   await expect(page.locator("#legend")).toHaveCount(0); // the bar takes the legend's place
-  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].spec.footprintY);
+  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec.footprintY);
   expect(lib).toBe(2);
   // O-05a: resizing the same bin again keeps the one snapshot; Undo goes all the way back to the link.
   await page.locator("#grid g.bin").nth(0).click();
   await grab(page, "right", 1.1, 0);
   await page.mouse.up();
-  expect((await placements(page))[0]!.spec!.footprintX).toBe(3);
+  expect((await placements(page))[0]!.bin!.spec.footprintX).toBe(3);
   await expect(barEl).toContainText("Unlinked from 2x2 v1.");
   await page.locator("#bar-undo").click();
   q = (await placements(page))[0]!;
-  expect([q.binId, q.version, q.spec]).toEqual(["2x2", 1, undefined]);
+  expect([q.ref?.id, q.ref?.version, q.bin]).toEqual(["2x2", 1, undefined]);
   await expect(barEl).toHaveCount(0);
   await expect(page.locator("#legend")).toHaveCount(1);
 });

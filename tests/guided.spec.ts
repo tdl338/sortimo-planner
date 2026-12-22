@@ -395,8 +395,8 @@ test("the print bed edits in place from the Files panel", async ({ page }) => {
 test("the Files panel reports magnets and the label cards the bins need", async ({ page }) => {
   await openExport(page);
   await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
-    p.library[1].versions[0].spec.magnets = false;
-    Object.assign(p.library[2].versions[0].spec, { labelStyle: "slot", labelText: "M4" });
+    p.library[1].versions[0].bin.spec.magnets = false;
+    Object.assign(p.library[2].versions[0].bin.spec, { labelStyle: "slot", labelText: "M4" });
   }));
   await expect(page.locator("#gx-magnets")).toHaveText("Magnet holes: on for 2 of 3 bins");
   await expect(page.locator("#gx-cards")).toContainText("Label cards: 1 for card slots, 0 for divider holders");
@@ -470,7 +470,7 @@ test("GU-05 / O-12 step 3: one chip per placed bin (a repeated name adds size an
   await expect(dlg.locator("#gl-ch-update")).toContainText("Update v1 for all 3 bins");
   await dlg.locator("#gl-ch-update").click();
   await expect(g.locator(".bin-chip.current")).toHaveText([/^Small · 1 × 1 · [A-F]2$/]); // the next one after it
-  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[0].spec.zonesX, h: b.versions[0].spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.binId === "b2").map((q: any) => q.version)) }; });
+  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[0].bin.spec.zonesX, h: b.versions[0].bin.spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.binId === "b2").map((q: any) => q.version)) }; });
   expect(st).toEqual({ n: 1, zx: "1,1,1", h: "H95", vs: [1, 1, 1] });
 });
 
@@ -491,7 +491,7 @@ test("O-12 step 3: a loose bin changes at once, the footer says Next bin, Save a
   await expect(g.locator("#gb-status")).toHaveText("Loose bin. Changes apply to this bin at once.");
   await expect(next).toHaveText("Next bin");
   await g.getByRole("button", { name: "Across: one space more" }).click();
-  await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].spec.zonesX)).toBe("1,1");
+  await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].bin.spec.zonesX)).toBe("1,1");
   await expect(g.locator("#gdv-n-x")).toHaveText("2");
   // Next bin goes on without a dialog; the linked one is last.
   await next.click();
@@ -532,7 +532,7 @@ test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins
   await page.locator("#guided-next").click();
   await page.locator("#gl-ch-new").click(); // O-12: the three choices; a new version for this bin
   await expect(g.locator(".bin-chip.done").first()).toHaveText("✓ Big");
-  const h = await page.evaluate(() => { const b = (window as any).sortimo.store.project.library.find((x: any) => x.name === "Big"); return b.versions.at(-1).spec.height; });
+  const h = await page.evaluate(() => { const b = (window as any).sortimo.store.project.library.find((x: any) => x.versions.at(-1).bin.name === "Big"); return b.versions.at(-1).bin.spec.height; });
   expect(h).toBe(80);
   // Back to a preset hides the mm field.
   await g.locator(".bin-chip", { hasText: "Big" }).click();
@@ -633,7 +633,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   // New version: this bin moves to v2 with that edge.
   await e.locator('.ep-card[data-edge="left"]').click();
   await dlg.locator("#gl-ch-new").click();
-  let st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { edges: p.library[0].versions.map((v: any) => v.spec.labelEdge), ver: p.cases[0].placements[0].version }; });
+  let st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { edges: p.library[0].versions.map((v: any) => v.spec.labelEdge), ver: p.cases[0].placements[0].ref?.version }; });
   expect(st).toEqual({ edges: ["back", "left"], ver: 2 });
   await expect(e.locator('.ep-card[data-edge="left"] input')).toBeChecked();
   await expect(e.locator(".ep-rotated")).toContainText("turned 180°");

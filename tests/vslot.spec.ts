@@ -44,7 +44,7 @@ test("vertical slot: fields, minimum height, render and save", async ({ page }) 
   await page.locator("#bin-name").fill("Upright");
   await page.click("#save-open");
   await page.click("#sv-go");
-  const saved = () => page.evaluate(() => (window as any).sortimo.store.project.library.find((b: any) => b.name === "Upright").versions[0].spec.labelStyle);
+  const saved = () => page.evaluate(() => (window as any).sortimo.store.project.library.find((b: any) => b.versions.at(-1).bin.name === "Upright").versions[0].bin.spec.labelStyle);
   expect(await saved()).toBe("vslot");
   await expect(style("vslot")).toBeChecked();
   await reloadFresh(page);

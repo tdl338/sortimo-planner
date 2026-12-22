@@ -8,7 +8,7 @@ type W = { sortimo: { DEFAULT_BIN: Record<string, unknown>; store: { project: { 
 
 const DARK = "#14213d", LIGHT = "#fde68a", MID = "#c2255c";
 const tintOf = (page: Page, id: string) =>
-  page.evaluate((x) => (window as unknown as W).sortimo.store.project.library.find((b) => b.id === x)!.tint, id);
+  page.evaluate((x) => (window as unknown as W).sortimo.store.project.library.find((b) => b.id === x)!.versions.at(-1)!.bin.tint, id);
 /** What the native color input does when a color is chosen in its picker. */
 const pick = (page: Page, hex: string) => page.locator("#tint-custom").evaluate((el, v) => {
   (el as HTMLInputElement).value = v;
@@ -132,13 +132,13 @@ test("a custom pick shows everywhere and survives a reload and a share link", as
   await expect(body(other, 0, DARK)).toBeAttached();
   await expect(body(other, 1, LIGHT)).toBeAttached();
   // The link gives types short ids (O-02), so find Screws by name.
-  expect(await other.evaluate(() => (window as unknown as W).sortimo.store.project.library.find((b) => (b as { name?: string }).name === "Screws")!.tint)).toBe(DARK);
+  expect(await other.evaluate(() => (window as unknown as W).sortimo.store.project.library.find((b) => b.versions.at(-1)!.bin.name === "Screws")!.versions.at(-1)!.bin.tint)).toBe(DARK);
   await fresh.close();
 });
 
 test("a tint that is neither a preset nor #rrggbb (a tampered link) is not put into the page", async ({ page }) => {
   await page.evaluate(() => (window as unknown as W).sortimo.store.update((p) => {
-    (p.library as { tint?: string }[])[0]!.tint = '#123456"><b id="injected">';
+    (p.library as { versions: { bin: { tint?: string } }[] }[])[0]!.versions.forEach((v) => { v.bin.tint = '#123456"><b id="injected">'; });
   }));
   await select(page, 0);
   await expect(page.locator("#injected")).toHaveCount(0);
@@ -157,7 +157,7 @@ test("the picker sets the color of a loose bin and of a saved bin, and it is kep
     });
   });
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
-  const looseTint = () => page.evaluate(() => ((window as unknown as W).sortimo.store.project as unknown as { cases: { placements: { spec?: unknown; tint?: string }[] }[] }).cases[0]!.placements.find((q) => q.spec)?.tint);
+  const looseTint = () => page.evaluate(() => ((window as unknown as W).sortimo.store.project as unknown as { cases: { placements: { bin?: { tint?: string } }[] }[] }).cases[0]!.placements.find((q) => q.bin)?.bin?.tint);
   // Loose bin.
   await select(page, 1);
   await page.locator("#tint-custom").fill(MID);

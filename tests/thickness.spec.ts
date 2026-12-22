@@ -41,7 +41,7 @@ test("Step 3: Walls group; divider thickness only with a divider; a loose bin ke
   await goHash(page, "#guided/bins");
   await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
-  const spec = () => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].spec);
+  const spec = () => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].bin.spec);
   await expect(g.locator('input[name="wt"]')).toBeVisible();
   await expect(g.locator('input[name="dt"]')).toBeHidden();
   await set(page, '#gb-form input[name="wt"]', "2");

@@ -55,7 +55,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await page.click('button[data-tab="planner"]');
   await page.evaluate(() => {
     const s = (window as unknown as { sortimo: { store: { update: (f: (p: Proj) => void) => void } } }).sortimo.store;
-    s.update((pr) => { pr.cases[0]!.placements[0]!.version = 1; });
+    s.update((pr) => { pr.cases[0]!.placements[0]!.ref?.version = 1; });
   });
   // PL-08: the outdated copy carries a tag and the header counts it.
   // The tag is only drawn where the grid is at least 0.9 px/mm (planner.ts); a phone-width column is below that,
@@ -95,7 +95,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await expect(async () => { await page.locator("#grid g.bin").first().screenshot({ path: "test-results/library-outdated-tag.png", timeout: 2000 }); }).toPass({ timeout: 10000 });
   await page.click("#upd");
   await expect(page.locator("#grid g.outdated")).toHaveCount(0);
-  await expect.poll(async () => (await project(page)).cases[0]!.placements[0]!.version).toBe(3);
+  await expect.poll(async () => (await project(page)).cases[0]!.placements[0]!.ref?.version).toBe(3);
 });
 
 test("update dialog lists each copy by case with place and fit; only checked copies update (VR-02)", async ({ page }) => {

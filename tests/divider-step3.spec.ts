@@ -17,7 +17,7 @@ test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose b
   await page.setViewportSize({ width: 1440, height: 900 });
   await seed(page, true);
   const g = page.locator("#guided .step-bins"), across = g.locator('.dv-block[data-axis="x"]');
-  const zx = () => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].spec.zonesX);
+  const zx = () => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].bin.spec.zonesX);
   await across.getByRole("button", { name: "Across: one space more" }).click();
   await expect.poll(zx).toBe("1,1");
   await expect(page.getByTestId("dv-cap-x")).toHaveText("each 48.3 mm");
@@ -60,6 +60,6 @@ test("N-09: a linked bin's divider change is a draft until Save and next bin", a
   await across.getByRole("button", { name: "Across: one space more" }).click();
   await expect(g.locator("#gdv-n-x")).toHaveText("2");
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
-  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].spec.zonesX);
+  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec.zonesX);
   expect(lib).toBe("1");
 });

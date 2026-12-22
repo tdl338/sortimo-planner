@@ -86,7 +86,7 @@ test("click a compartment, then a divider face: holders are added and removed, a
   await page.locator("#bin-name").fill("Picker");
   await page.click("#save-open");
   await page.click("#sv-go");
-  const saved = await page.evaluate(() => (window as any).sortimo.store.project.library.find((b: any) => b.name === "Picker").versions[0].spec.dividerLabels);
+  const saved = await page.evaluate(() => (window as any).sortimo.store.project.library.find((b: any) => b.versions.at(-1).bin.name === "Picker").versions[0].bin.spec.dividerLabels);
   expect(saved).toBe("1,0,left");
 });
 

@@ -66,7 +66,7 @@ test("O-07b: a new bin places loose at once; Save as type on a loose bin links i
   await expect(page.locator("#sv-link-row")).toBeHidden(); // no identical loose bins
   await page.locator("#sv-go").click();
   q = await q0(page);
-  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library.map((b: any) => b.name));
+  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library.map((b: any) => b.versions.at(-1).bin.name));
   expect([q.binId !== undefined, q.version, q.spec, lib]).toEqual([true, 1, undefined, ["Washers"]]);
 });
 
@@ -98,7 +98,7 @@ test("O-08: Save as type links identical loose bins (ticked), takes a free name,
   await expect(one).toBeChecked();
   await expect(page.locator("#sv-go")).toHaveText("Save type");
   await page.locator("#sv-go").click();
-  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { lib: p.library.map((b: any) => b.name), q: p.cases[0].placements.map((q: any) => [q.id, q.binId ?? "loose", q.rot]) }; });
+  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { lib: p.library.map((b: any) => b.versions.at(-1).bin.name), q: p.cases[0].placements.map((q: any) => [q.id, q.ref?.id ?? "loose", q.rot]) }; });
   expect(st.lib).toEqual(["Ferrules", "Ferrules (2)"]);
   const tid = st.q[0][1];
   expect(st.q).toEqual([["a", tid, 0], ["b", tid, 90], ["c", "loose", 0]]);

@@ -28,7 +28,7 @@ test("one Save… button opens the dialog; a new bin has no version choice; Canc
   await page.click("#sv-go");
   await expect(dlg).toBeHidden();
   const p = await project(page);
-  expect(p.library.map((b) => [b.name, b.versions.map((v) => [v.n, v.note ?? null])])).toEqual([["Screws", [[1, "first"]]]]);
+  expect(p.library.map((b) => [b.versions.at(-1)!.bin.name, b.versions.map((v) => [v.n, v.note ?? null])])).toEqual([["Screws", [[1, "first"]]]]);
   await expect(page.locator("#lib-state")).toHaveText("Same as v1.");
 });
 
@@ -84,7 +84,7 @@ test("separate bin keeps the original and numbers the name (2) (VR-01)", async (
   await page.click("#sv-go");
   await expect(page.locator("#bin-name")).toHaveValue("Screws (2)");
   let p = await project(page);
-  expect(p.library.map((b) => [b.name, b.versions.length])).toEqual([["Screws", 1], ["Screws (2)", 1]]);
+  expect(p.library.map((b) => [b.versions.at(-1)!.bin.name, b.versions.length])).toEqual([["Screws", 1], ["Screws (2)", 1]]);
 
   await page.fill('input[name="labelText"]', "M5");
   await page.click("#save-open");
@@ -92,5 +92,5 @@ test("separate bin keeps the original and numbers the name (2) (VR-01)", async (
   await expect(page.locator("#sv-new-text")).toHaveText('A separate bin, "Screws (3)"');
   await page.click("#sv-go");
   p = await project(page);
-  expect(p.library.map((b) => b.name)).toEqual(["Screws", "Screws (2)", "Screws (3)"]);
+  expect(p.library.map((b) => b.versions.at(-1)!.bin.name)).toEqual(["Screws", "Screws (2)", "Screws (3)"]);
 });

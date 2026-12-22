@@ -1,9 +1,9 @@
 import { test, expect } from "./base";
 import { reloadFresh, goHash, addTypes, placeType } from "./reload";
 
-type Lib = { library: { name: string; tint?: string }[] };
+type Lib = { library: { versions: { bin: { name: string; tint?: string } }[] }[] };
 const lib = (page: import("@playwright/test").Page) =>
-  page.evaluate(() => (window as unknown as { sortimo: { store: { project: Lib } } }).sortimo.store.project.library);
+  page.evaluate(() => (window as unknown as { sortimo: { store: { project: Lib } } }).sortimo.store.project.library.map((b) => b.versions[b.versions.length - 1]!.bin));
 
 test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");

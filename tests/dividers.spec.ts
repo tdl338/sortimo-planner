@@ -14,7 +14,7 @@ const seedUneven = (page: Page, zx = "1,2", zy = "1:2") => page.evaluate(([zx, z
   s.store.flush();
 }, [zx, zy]);
 
-const savedSpec = (page: Page) => page.evaluate(() => { const b = (window as any).sortimo.store.project.library[0]; return b.versions[b.versions.length - 1].spec; });
+const savedSpec = (page: Page) => page.evaluate(() => { const b = (window as any).sortimo.store.project.library[0]; return b.versions[b.versions.length - 1].bin.spec; });
 
 test("N-01 step 3: editing the label text keeps uneven dividers", async ({ page }) => {
   await goHash(page, "#guided/cases");

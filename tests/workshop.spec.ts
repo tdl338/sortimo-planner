@@ -191,7 +191,7 @@ test.describe("I-14 per-holder card text", () => {
     await page.locator("#bin-name").fill("Nuts");
     await page.click("#save-open");
     await page.click("#sv-go");
-    const spec = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].spec);
+    const spec = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec);
     expect(spec.holderTexts).toEqual([["0,0,right", "M5 nuts"]]);
     expect(spec.cardText).toBe("Std");
     await page.locator("#ws-view label", { hasText: "Card holders" }).click();

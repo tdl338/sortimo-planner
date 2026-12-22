@@ -34,7 +34,7 @@ test("autosave, save/open file, share link, new project (S-01)", async ({ page }
   expect(dl.suggestedFilename()).toBe("Van_left.sortimo.json");
   const filePath = (await dl.path())!;
   const saved = JSON.parse(readFileSync(filePath, "utf8"));
-  expect([saved.schemaVersion, saved.name, saved.cases.length, saved.library.length]).toEqual([3, "Van left", 1, 0]); // O-03: a size places a loose bin, no type
+  expect([saved.schemaVersion, saved.name, saved.cases.length, saved.library.length]).toEqual([4, "Van left", 1, 0]); // O-03: a size places a loose bin, no type
 
   // Share link.
   await page.click("#project-share");
