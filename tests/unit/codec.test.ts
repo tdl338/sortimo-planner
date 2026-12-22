@@ -4,6 +4,18 @@ import { DEFAULT_BIN } from "../../src/model/bin.ts";
 import { newProject } from "../../src/model/project.ts";
 import { addBin } from "../../src/model/library.ts";
 import { decodeShare, encodeShare, isEmpty, parseProject, toFileText } from "../../src/model/codec.ts";
+import type { Project } from "../../src/model/project.ts";
+
+/** O-02: what a link must keep. Ids are shortened (types and cases) or made on load (placements), createdAt is the day. */
+function meaning(p: Project) {
+  const type = (id?: string) => p.library.find((b) => b.id === id)?.name;
+  const kase = (id: string | null) => (id === null ? null : p.cases.findIndex((c) => c.id === id));
+  return {
+    name: p.name, settings: p.settings,
+    library: p.library.map((b) => ({ name: b.name, tint: b.tint, versions: b.versions.map((v) => ({ n: v.n, note: v.note, spec: v.spec, day: v.createdAt.slice(0, 10) })) })),
+    cases: p.cases.map((c) => ({ kind: c.kind, lidSpots: c.lidSpots?.map(kase), placements: c.placements.map(({ id: _id, binId, ...q }) => ({ ...q, type: type(binId), version: q.version })) })),
+  };
+}
 
 function sample() {
   const p = newProject();
@@ -25,7 +37,9 @@ test("share link round trip, URL-safe and shorter than the JSON", async () => {
   const code = await encodeShare(p);
   assert.match(code, /^[A-Za-z0-9_-]+$/);
   assert.ok(code.length < JSON.stringify(p).length);
-  assert.deepEqual(await decodeShare(code), p);
+  const back = await decodeShare(code);
+  assert.deepEqual(meaning(back), meaning(p));
+  assert.ok(back.cases.every((c) => c.placements.every((q) => typeof q.id === "string")));
 });
 
 test("bad input gives a short reason, never a crash", async () => {
@@ -74,7 +88,7 @@ test("new fields survive the file and link round trips", async () => {
   const p = sample();
   p.library[0]!.versions[0]!.spec = { ...DEFAULT_BIN, scoopBack: true, scoopRadius: 12, stackingLip: true, labelStyle: "slot", dividerLabels: "1,0,left" };
   assert.deepEqual(parseProject(toFileText(p)), p);
-  assert.deepEqual(await decodeShare(await encodeShare(p)), p);
+  assert.deepEqual(meaning(await decodeShare(await encodeShare(p))), meaning(p));
 });
 
 test("O-01: schema 3 only; loose and linked placements; ids made on load", async () => {
@@ -91,4 +105,17 @@ test("O-01: schema 3 only; loose and linked placements; ids made on load", async
   const both = sample() as unknown as { cases: { placements: Record<string, unknown>[] }[] };
   both.cases[0]!.placements[1]!.binId = "b1";
   assert.throws(() => parseProject(JSON.stringify(both)), /bad loose bin/);
+});
+
+test("O-02: the link leaves out defaults, placement ids and edited; short type and case ids; createdAt to the day", async () => {
+  const p = sample();
+  p.edited = 1766300000000;
+  const { packShare } = await import("../../src/model/codec.ts");
+  const j = JSON.stringify(packShare(p));
+  for (const s of ['"q1"', '"q2"', '"b1"', '"c1"', '"c2"', "edited", '"magnets"']) assert.ok(!j.includes(s), `link has ${s}`);
+  assert.match(j, /"createdAt":"\d{4}-\d{2}-\d{2}"/);
+  const back = await decodeShare(await encodeShare(p));
+  assert.equal(back.cases[0]!.lidSpots![1], back.cases[1]!.id);
+  assert.equal(back.cases[0]!.placements[0]!.binId, back.library[0]!.id);
+  assert.deepEqual(back.cases[0]!.placements[1]!.spec, p.cases[0]!.placements[1]!.spec);
 });

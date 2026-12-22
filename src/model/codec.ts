@@ -1,6 +1,7 @@
 // Project <-> JSON file and share link (S-01). Everything that comes in goes
 // through migrate() and a shape check, because files and links come from
 // other people and outlive the code. Share links: #p=<base64url(deflate-raw(json))>.
+import { DEFAULT_BIN, type BinSpec } from "./bin.ts";
 import { CASES } from "./cases.ts";
 import { migrate, type Project } from "./project.ts";
 
@@ -61,9 +62,35 @@ const fromB64url = (s: string) => {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 };
 
+/** O-02: a spec without the fields that equal DEFAULT_BIN; withDefaults() puts them back on load. */
+const packSpec = (s: BinSpec) => {
+  const d = DEFAULT_BIN as unknown as Record<string, unknown>, out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) if (JSON.stringify(v) !== JSON.stringify(d[k])) out[k] = v;
+  return out;
+};
+
+/**
+ * O-02: what the share link carries. The file and autosave keep everything; the link leaves out
+ * default spec fields, placement ids and `edited`, shortens type and case ids to 0, 1, 2 … (also in
+ * binId and lidSpots), and cuts createdAt to the day. decodeShare fills it back in (migrate()).
+ */
+export function packShare(p: Project): unknown {
+  const types = new Map(p.library.map((b, i) => [b.id, String(i)]));
+  const cases = new Map(p.cases.map((c, i) => [c.id, String(i)]));
+  return {
+    schemaVersion: p.schemaVersion, name: p.name, settings: p.settings,
+    library: p.library.map((b) => ({ ...b, id: types.get(b.id), versions: b.versions.map((v) => ({ ...v, spec: packSpec(v.spec), createdAt: v.createdAt.slice(0, 10) })) })),
+    cases: p.cases.map((c) => ({
+      ...c, id: cases.get(c.id),
+      ...(c.lidSpots ? { lidSpots: c.lidSpots.map((s) => (s === null ? null : cases.get(s) ?? null)) } : {}),
+      placements: c.placements.map(({ id: _id, ...q }) => (q.spec ? { ...q, spec: packSpec(q.spec) } : { ...q, binId: types.get(q.binId!) ?? q.binId })),
+    })),
+  };
+}
+
 /** Code for the share link (without "#p="). */
 export async function encodeShare(p: Project): Promise<string> {
-  return toB64url(await pipe(new TextEncoder().encode(JSON.stringify(p)), new CompressionStream("deflate-raw")));
+  return toB64url(await pipe(new TextEncoder().encode(JSON.stringify(packShare(p))), new CompressionStream("deflate-raw")));
 }
 
 export async function decodeShare(code: string): Promise<Project> {
