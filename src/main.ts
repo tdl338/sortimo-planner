@@ -1,5 +1,6 @@
 import "./fonts.css";
 import { canStack } from "./model/stack.ts";
+import { cacheSize } from "./ui/auto-render.ts";
 import "./style.css";
 import { RenderClient } from "./render/client.ts";
 import { mountWorkshop } from "./ui/workshop.ts";
@@ -153,4 +154,4 @@ const poll = setInterval(() => {
 }, 250);
 
 // Test hook for the Playwright smoke test (tests/smoke.spec.ts).
-(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store, canStack };
+(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store, canStack, autoCache: { size: cacheSize } };

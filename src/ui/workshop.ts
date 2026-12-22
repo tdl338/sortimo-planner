@@ -16,6 +16,7 @@ import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChang
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
+import { createAutoRender, cachePut, renderKey } from "./auto-render.ts";
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
@@ -349,6 +350,17 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const shown = wsView === "top" && noFitLines(spec).length ? lastIssues.filter((i) => !(i.code === "divider-label" && / mm clear/.test(i.message))) : lastIssues;
     issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
   };
+  // T160: the real render comes by itself when the form rests, while the 3D view shows.
+  const auto = createAutoRender(ENTRY, (stl, asked) => {
+    if (!el.isConnected || !preview || renderKey(asked) !== renderKey(spec)) return;
+    try { preview.showRender(stl, asked); } catch { /* the sketch stays */ }
+    previewCaption();
+  }, (st) => { const h = document.getElementById("bin-preview"); if (h) h.dataset.auto = st; });
+  const autoWant = () => {
+    if (!el.isConnected) return auto.stop();
+    if (wsView === "holders" || wsView === "top") return auto.stop();
+    auto.want(spec, lastIssues.some((i) => i.level === "block"));
+  };
   const showView = (v: WsView) => {
     wsView = v;
     // K-05: one segment, 3D · Top · Section · Card holders; the first three are views of the 3D pane.
@@ -356,6 +368,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     el.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== pane));
     if (v === "3d" || v === "section") preview?.setView(v);
     if (v === "top") drawTop();
+    autoWant();
     showIssues();
     el.querySelectorAll<HTMLInputElement>('input[name="wsView"]').forEach((r) => (r.checked = r.value === v));
   };
@@ -420,6 +433,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     placeBar();
     preview?.update(spec, wsTint());
     previewCaption();
+    autoWant();
     picker.update(spec);
     updateDividerBlocks(form, spec, dv!);
     if (wsView === "top") drawTop();
@@ -973,6 +987,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     cancelBtn.hidden = true;
     renderBtn.disabled = false;
     if (r.ok && r.stl) {
+      cachePut(renderKey(asked), r.stl.slice(0)); // T160: the auto preview reuses it
       if (download.href) URL.revokeObjectURL(download.href);
       download.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
       download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;
