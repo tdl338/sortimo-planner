@@ -350,6 +350,10 @@ li.lib-card[hidden] { display:none; }
 .tints { display:inline-flex; gap:5px; }
 .tints .tint { width:20px; height:20px; border-radius:50%; border:2px solid; padding:0; cursor:pointer; }
 .tints .tint.on { outline:2px solid var(--ink); outline-offset:1px; }
+/* A30: the Custom swatch is the native color input, invisible, over a color wheel (or the picked color). */
+.tints .tint-custom { display:inline-block; position:relative; box-sizing:border-box; margin:0; border-color:#AEB6C2; background:conic-gradient(#E5484D, #F5D90A, #46A758, #00A2C7, #3E63DD, #D6409F, #E5484D); }
+.tints .tint-custom input { position:absolute; inset:-2px; width:20px; height:20px; box-sizing:border-box; opacity:0; border:0; padding:0; margin:0; cursor:pointer; }
+.tints .tint-custom:focus-within { outline:2px solid var(--accent); outline-offset:1px; }
 .swatch { display:inline-block; width:10px; height:10px; border-radius:3px; border:1.5px solid; margin-right:6px; vertical-align:-1px; }
 /* PL-09 lid map: spots are the controls */
 .lidmap.pick .cd-spot { cursor:pointer; }

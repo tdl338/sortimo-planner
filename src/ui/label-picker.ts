@@ -2,7 +2,7 @@
 // compartment, then one of its divider faces, to add or remove a card holder. The code
 // field under "Advanced" stays the source of truth: the picker reads it and writes it back.
 import { holderTextOf, type BinSpec } from "../model/bin.ts";
-import { TINTS, type TintName } from "./bin-draw.ts";
+import { tintColors, type Tint } from "./bin-draw.ts";
 import { faceKey, faceStatuses, innerFaces, planOf, removeEntry, toggleFace, type Face, type FaceStatus } from "../model/label-picker.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -15,7 +15,7 @@ export interface LabelPicker { update(spec: BinSpec): void }
  * `getText` / `setText` read and write the divider-labels code; `setText` must run the
  * workshop's read() so the spec, the checks and this picker update.
  */
-export function mountLabelPicker(host: HTMLElement, io: { getText: () => string; setText: (t: string) => void; getCardText: () => string; getTint?: () => TintName; setHolderText: (key: string, text: string) => void }): LabelPicker {
+export function mountLabelPicker(host: HTMLElement, io: { getText: () => string; setText: (t: string) => void; getCardText: () => string; getTint?: () => Tint; setHolderText: (key: string, text: string) => void }): LabelPicker {
   const id = `lp-hatch-${++uid}`;
   host.classList.add("label-picker");
   host.innerHTML = `
@@ -69,7 +69,7 @@ export function mountLabelPicker(host: HTMLElement, io: { getText: () => string;
     const k0 = Math.max((plan.w + 12) / 540, 0.05);
     const pad = 22 * k0 + 3, vw = plan.w + 2 * pad, vh = plan.h + 2 * pad;
     const k = Math.max(vw / 540, 0.05); // mm per screen pixel when drawn 540 px wide
-    const tint = TINTS[io.getTint?.() ?? "gray"];
+    const tint = tintColors(io.getTint?.() ?? "gray");
     const t = Math.min(Math.max(2.4, 8 * k), 12);
     const Y = (y: number) => -y;
     const strip = (c: { x0: number; x1: number; y0: number; y1: number }, f: Face) => {

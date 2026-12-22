@@ -10,7 +10,7 @@ import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
 import { BIN_FLOOR_MM, dividerCenters, geometry, withDefaults, type BinSpec } from "../model/bin.ts";
 import { footprint, specOf, caseLabel, placedSpec } from "../model/layout.ts";
 import { planPanelHtml } from "./assembly-plan.ts";
-import { binTint, TINT_NAMES, TINTS, type TintName } from "./bin-draw.ts";
+import { binTint, tintColors, type Tint } from "./bin-draw.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import type { CaseKind } from "../model/cases.ts";
 
@@ -91,7 +91,7 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
   }
   g.rotation.z = (rot * Math.PI) / 180;
   g.userData.tint = tint.name;
-  g.userData.color = TINTS[tint.name].bg;
+  g.userData.color = tintColors(tint.name).bg;
   return g;
 }
 
@@ -164,8 +164,8 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   return g;
 }
 
-interface Mats { free: THREE.LineDashedMaterial; freeFill: THREE.Material; handle: THREE.Material; edge: THREE.LineBasicMaterial; shellEdge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; bin(t: TintName): TintMats; dispose(): void }
-interface TintMats { name: TintName; body: THREE.Material[]; divider: THREE.Material; shelf: THREE.Material }
+interface Mats { free: THREE.LineDashedMaterial; freeFill: THREE.Material; handle: THREE.Material; edge: THREE.LineBasicMaterial; shellEdge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; bin(t: Tint): TintMats; dispose(): void }
+interface TintMats { name: Tint; body: THREE.Material[]; divider: THREE.Material; shelf: THREE.Material }
 function makeMats(): Mats {
   // M-02: the case and lid are unlit and see-through, so the bins' tint reads as it is (were lit at .25 and .35).
   // The frame's #AEB6C2 edges on both; the case edges are #6b7686 (was near-black, which read as black bars).
@@ -180,12 +180,18 @@ function makeMats(): Mats {
   // (+x, -x, +y, -y, +z, -z): walls facing ±x halfway between bg and dk, walls facing ±y dk, floor and rim (+z, -z) bg.
   // Dividers = dk (L-12: bd, the outline color, was the darkest thing in view), label shelf = fr.
   const unlit = (c: THREE.Color) => new THREE.MeshBasicMaterial({ color: c });
-  const bins = new Map(TINT_NAMES.map((t) => {
-    const bg = new THREE.Color(TINTS[t].bg), dk = new THREE.Color(TINTS[t].dk);
-    const mid = new THREE.Color().lerpColors(bg, dk, 0.5);
-    return [t, { name: t, body: [mid, mid, dk, dk, bg, bg].map(unlit), divider: unlit(dk), shelf: unlit(new THREE.Color(TINTS[t].fr)) }] as const;
-  }));
-  return { free, freeFill, edge, shellEdge, shell, lid, handle, bin: (t) => bins.get(t)!, dispose() { [free, freeFill, edge, shellEdge, shell, lid, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.forEach((m) => m.dispose()); b.divider.dispose(); b.shelf.dispose(); } } };
+  // Made as bins ask for them: a custom tint can be any color.
+  const bins = new Map<Tint, TintMats>();
+  const bin = (t: Tint) => {
+    let m = bins.get(t);
+    if (!m) {
+      const c = tintColors(t), bg = new THREE.Color(c.bg), dk = new THREE.Color(c.dk);
+      const mid = new THREE.Color().lerpColors(bg, dk, 0.5);
+      bins.set(t, m = { name: t, body: [mid, mid, dk, dk, bg, bg].map(unlit), divider: unlit(dk), shelf: unlit(new THREE.Color(c.fr)) });
+    }
+    return m;
+  };
+  return { free, freeFill, edge, shellEdge, shell, lid, handle, bin, dispose() { [free, freeFill, edge, shellEdge, shell, lid, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.forEach((m) => m.dispose()); b.divider.dispose(); b.shelf.dispose(); } } };
 }
 
 /** AS-02 view modes: lid and 120s lifted off ("exploded"), lid flush ("closed"), or every part on the floor in one row. */

@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { BinSpec } from "../model/bin.ts";
-import { TINTS, type TintName } from "./bin-draw.ts";
+import { tintColors, type Tint } from "./bin-draw.ts";
 import { binParts, type BinParts } from "./bin-preview-csg.ts";
 import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
 
@@ -17,7 +17,7 @@ export type PreviewView = "3d" | "top" | "section";
 
 export interface BinPreview {
   /** Redraw for this spec; `tint` is the bin's tint (binTint), gray if left out. */
-  update(spec: BinSpec, tint?: TintName): void;
+  update(spec: BinSpec, tint?: Tint): void;
   /** Show the bin in 3D, from the top, or cut along its middle. */
   setView(v: PreviewView): void;
   /**
@@ -167,7 +167,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   };
   const mats: Mats = {
     wall: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    inner: new THREE.MeshBasicMaterial({ color: TINTS.gray.bg, side: THREE.DoubleSide }),
+    inner: new THREE.MeshBasicMaterial({ color: tintColors("gray").bg, side: THREE.DoubleSide }),
     wallY: new THREE.Color(),
     wallX: new THREE.Color(),
     // M-03: the dividers are clear white glass and the label shelf is white, both unlit (were gray: lit white).
@@ -176,18 +176,19 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     card: lit(0xf2efe6),
     edge: new THREE.LineBasicMaterial({ color: EDGE_COLOR }),
   };
-  const setTint = (t: TintName) => {
+  const setTint = (t: Tint) => {
     // Read by paintWalls when the bin is built, which update() does right after this.
-    mats.inner.color.set(TINTS[t].bg);
-    mats.wallY.set(TINTS[t].fr);
-    mats.wallX.set(sRgbMid(TINTS[t].fr, TINTS[t].bg));
+    const c = tintColors(t);
+    mats.inner.color.set(c.bg);
+    mats.wallY.set(c.fr);
+    mats.wallX.set(sRgbMid(c.fr, c.bg));
     host.dataset.tint = t;
   };
   let bin: THREE.Group | null = null;
   // T113: the real render, lit so its shape reads (base grid, magnet recesses, wedge shelf), with the sketch's edges.
-  const renderMat = lit(TINTS.gray.fr);
+  const renderMat = lit(tintColors("gray").fr);
   let rendered: { key: string; group: THREE.Group } | null = null;
-  let lastTint: TintName = "gray";
+  let lastTint: Tint = "gray";
   const specKey = (sp: BinSpec) => JSON.stringify(sp);
   const dropRender = () => {
     if (!rendered) return;
@@ -284,8 +285,8 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       if (bin) bin.visible = false;
       scene.add(g);
       host.dataset.source = "render";
-      renderMat.color.set(TINTS[lastTint].fr);
-      renderMat.emissive.set(TINTS[lastTint].fr).multiplyScalar(1 - LIT_UP);
+      renderMat.color.set(tintColors(lastTint).fr);
+      renderMat.emissive.set(tintColors(lastTint).fr).multiplyScalar(1 - LIT_UP);
       draw();
     },
     setView(v) {
@@ -299,8 +300,8 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       lastTint = tint;
       // T113: the real render stays for the spec it was made from; any real change goes back to the sketch.
       if (rendered && rendered.key !== specKey(spec)) dropRender();
-      renderMat.color.set(TINTS[tint].fr);
-      renderMat.emissive.set(TINTS[tint].fr).multiplyScalar(1 - LIT_UP);
+      renderMat.color.set(tintColors(tint).fr);
+      renderMat.emissive.set(tintColors(tint).fr).multiplyScalar(1 - LIT_UP);
       const s = binShape(spec);
       shape = s;
       cut.constant = -s.d / 2;

@@ -13,7 +13,7 @@ import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChang
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
-import { TINTS, binTint, tintFor } from "./bin-draw.ts";
+import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
 
@@ -389,7 +389,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         const boxes = () => [...list.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
         // L-10: a green ✓ and "Ferrules v4 saved" as the title; rows with the bin's swatch, name, place and v2 → v4.
         $("upd-title").innerHTML = `<span class="upd-ok" aria-hidden="true">${icon("check")}</span>${escH(eb.name)} v${n} saved`;
-        const sw = TINTS[binTint(eb)];
+        const sw = tintColors(binTint(eb));
         $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${eb.name}. Choose which to update to v${n}.`;
         list.innerHTML = [...new Set(copies.map((c) => c.caseId))].map((id) => {
           const c = store.project.cases.find((x) => x.id === id)!;

@@ -7,7 +7,7 @@ import { addSizeBin, addVersion, latest, specChanges, updatePlacements } from ".
 import type { BinSpec, Edge } from "../model/bin.ts";
 import type { Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
-import { binSvg, binTint, type TintName } from "./bin-draw.ts";
+import { binSvg, binTint, type Tint } from "./bin-draw.ts";
 import { onPlannerRender, selection, SIZES } from "./planner.ts";
 import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
@@ -27,7 +27,7 @@ function fitAt(p: Project, caseId: string, index: number, foot: Foot): Rot | nul
 }
 
 /** K-14: an edge card shows the bin itself, turned as it sits, with its label band on that edge (lines only, under 0.9 px/mm). */
-function edgePicture(kind: CaseKind, spec: BinSpec, rot: Rot, e: Edge, tint: TintName): string {
+function edgePicture(kind: CaseKind, spec: BinSpec, rot: Rot, e: Edge, tint: Tint): string {
   const f = footprint(spec, rot), w = f.w * CELL_MM, h = f.h * CELL_MM, pad = 3;
   const ppm = Math.min(0.89, 84 / Math.max(w, h));
   return `<svg class="ep-mini ep-pic" viewBox="${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}" width="${(w + 2 * pad) * ppm}" height="${(h + 2 * pad) * ppm}" aria-hidden="true">` +

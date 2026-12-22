@@ -10,7 +10,7 @@ import { store } from "../state.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
-import { binTint, TINTS } from "./bin-draw.ts";
+import { binTint, tintColors } from "./bin-draw.ts";
 import { heightTag } from "./assembly-plan.ts";
 import { CASES } from "../model/cases.ts";
 import { caseLabel, placedSpec } from "../model/layout.ts";
@@ -235,7 +235,8 @@ const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** PL-06: the bin's tint as a small swatch before its name. key = binId@version, or binId@version@turn<rot> (M-05). */
 const swatch = (key: string) => {
   const b = store.project.library.find((x) => x.id === key.split("@")[0]);
-  return b ? `<span class="swatch" style="background:${TINTS[binTint(b)].bg};border-color:${TINTS[binTint(b)].bd}"></span>` : "";
+  const t = b && tintColors(binTint(b));
+  return t ? `<span class="swatch" style="background:${t.bg};border-color:${t.bd}"></span>` : "";
 };
 
 /** EX-02: the rows under a case heading. Each bin renders once, so it sits under the first case that

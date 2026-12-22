@@ -14,8 +14,8 @@ export interface BinDrawOpts {
   selected?: boolean;
   tooTall?: boolean;
   pxPerMm: number;
-  /** One of TINTS; when left out the tint comes from the name, so the same bin keeps its color. */
-  tint?: TintName;
+  /** A preset or a custom "#rrggbb"; when left out the tint comes from the name, so the same bin keeps its color. */
+  tint?: Tint;
   /** Prefix for the clip-path ids, when two drawings of the same rect share one page. */
   id?: string;
   /** Draw the rim, half strips, dividers and label band even below 0.9 px/mm (no text or chips): small plans (I-19). */
@@ -45,15 +45,52 @@ export const TINTS: Record<TintName, { bg: string; bd: string; dk: string; fr: s
   gray: { bg: "#E6E9EE", bd: "#7D8796", dk: "#CBD1DA", fr: "#B4BCC8" },
 };
 
+/** A preset name, or any color picked with the Custom swatch as "#rrggbb" (A30). */
+export type Tint = TintName | `#${string}`;
+// Strict: a tint from a share link ends up unescaped in style and fill attributes.
+const HEX = /^#[0-9a-f]{6}$/i;
+export const isCustomTint = (t: Tint): t is `#${string}` => HEX.test(t);
+
 /** The tint a library bin shows everywhere (plan, 3D, export rows, thumbnails). */
-export const binTint = (b: { name: string; tint?: string }): TintName =>
-  (TINT_NAMES as readonly string[]).includes(b.tint ?? "") ? (b.tint as TintName) : tintFor(b.name);
+export const binTint = (b: { name: string; tint?: string }): Tint => {
+  const t = typeof b.tint === "string" ? b.tint : "";
+  if (HEX.test(t)) return t.toLowerCase() as Tint;
+  return (TINT_NAMES as readonly string[]).includes(t) ? (t as TintName) : tintFor(b.name);
+};
 
 export const tintFor = (name: string): TintName => {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return TINT_NAMES[h % TINT_NAMES.length]!;
 };
+
+// ---- tint colors (A30) ------------------------------------------------------------------------------
+const INK = "#18202E", WHITE = "#FFFFFF";
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** WCAG relative luminance. */
+const luminance = (hex: string) => {
+  const [r, g, b] = channels(hex).map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+export const contrast = (a: string, b: string) => {
+  const [lo, hi] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+/** Dark or white text, whichever reads better on `fill`. */
+export const inkOn = (fill: string) => (contrast(fill, WHITE) > contrast(fill, INK) ? WHITE : INK);
+const mix = (a: string, b: string, t: number) => {
+  const to = channels(b);
+  return "#" + channels(a).map((c, i) => Math.round(c + (to[i]! - c) * t).toString(16).padStart(2, "0")).join("");
+};
+
+/** bg body/floor, bd outline, dk rim, fr label band; ink = text color on bg, frInk = on the label band. */
+export function tintColors(tint: Tint): { bg: string; bd: string; dk: string; fr: string; ink: string; frInk: string } {
+  if (!isCustomTint(tint)) return { ...TINTS[tint], ink: INK, frInk: "#2A3140" };
+  // A pick too dark to darken gets lighter lines and bands, so the outline and dividers stay visible.
+  const toward = luminance(tint) < 0.06 ? WHITE : "#000000";
+  const fr = mix(tint, toward, 0.28);
+  return { bg: tint, bd: mix(tint, toward, 0.45), dk: mix(tint, toward, 0.16), fr, ink: inkOn(tint), frInk: inkOn(fr) };
+}
 
 const GREEN = "#2E7D4F", GREEN_FILL = "#E3F3E9", RED = "#B42318", RED_FILL = "#FDE7E4", BLUE = "#2B59C3";
 
@@ -173,7 +210,7 @@ export function labelBand(spec: Pick<BinSpec, "label" | "labelEdge" | "labelHeig
  */
 export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts): string {
   const sc = opts.pxPerMm, px = (n: number) => n / sc;
-  const t = TINTS[opts.tint ?? tintFor(opts.name)];
+  const t = tintColors(opts.tint ?? tintFor(opts.name));
   const hMm = heightMm(spec.height);
   const tall = hMm >= TALL_FROM_MM;
   const o = outlineOf(rect);
@@ -230,13 +267,13 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
       const cx = lb.x + lb.w / 2, cy = lb.y + lb.h / 2, vert = edge === "left" || edge === "right";
       const room = (vert ? lb.h : lb.w) * sc, maxCh = Math.max(1, Math.floor(room / 6.5)); // ~6.5 px per cap letter at 9 px
       const shown = caps.length > maxCh ? caps.slice(0, Math.max(1, maxCh - 1)) + "…" : caps;
-      s += `<text x="${f(cx)}" y="${f(cy)}" font-size="${f(px(9))}" font-weight="600" fill="#2A3140" text-anchor="middle" dominant-baseline="central"${vert ? ` transform="rotate(-90 ${f(cx)} ${f(cy)})"` : ""}>${esc(shown)}</text>`;
+      s += `<text x="${f(cx)}" y="${f(cy)}" font-size="${f(px(9))}" font-weight="600" fill="${t.frInk}" text-anchor="middle" dominant-baseline="central"${vert ? ` transform="rotate(-90 ${f(cx)} ${f(cy)})"` : ""}>${esc(shown)}</text>`;
     }
     // name in the middle when the label band does not carry it
     if (opts.name && !inBand && Math.min(rect.w, rect.h) >= CELL_MM && o.w * sc > 70) {
       const maxCh = Math.max(1, Math.floor((o.w * sc - 16) / 7));
       const shown = opts.name.length > maxCh ? opts.name.slice(0, Math.max(1, maxCh - 1)) + "…" : opts.name;
-      s += `<text x="${f(o.x + o.w / 2)}" y="${f(o.y + o.h / 2)}" font-size="${f(px(12))}" font-weight="600" fill="#18202E" text-anchor="middle" dominant-baseline="central">${esc(shown)}</text>`;
+      s += `<text x="${f(o.x + o.w / 2)}" y="${f(o.y + o.h / 2)}" font-size="${f(px(12))}" font-weight="600" fill="${t.ink}" text-anchor="middle" dominant-baseline="central">${esc(shown)}</text>`;
     }
 
     // height chip, bottom-right; clear of the label band when that sits on the bottom or right

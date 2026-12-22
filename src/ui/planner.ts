@@ -10,7 +10,7 @@ import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { addSizeBin, latest, placementCount, removeBin } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop } from "./workshop.ts";
-import { binTint, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
+import { binTint, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
@@ -119,6 +119,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   const current = (p: Project) => p.cases.find((c) => c.id === selectedCase);
 
+  // A30: the plan follows the color picker while it is open; #sel is left alone then, as rebuilding it would close the picker.
+  let keepSel = false;
+  const customSwatch = (t: ReturnType<typeof binTint>) => {
+    const on = isCustomTint(t), c = tintColors(t);
+    return `<label class="tint tint-custom${on ? " on" : ""}" title="Custom color"${on ? ` style="background:${c.bg};border-color:${c.bd}"` : ""}><input type="color" id="tint-custom" value="${(on ? t : c.bg).toLowerCase()}" aria-label="Custom color"></label>`;
+  };
+
   const render = () => {
     rerender = () => { if (el.isConnected) render(); };
     const p = store.project;
@@ -158,7 +165,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
     const sel = $<HTMLElement>("sel");
     const pl = inst && selected !== null ? inst.placements[selected] : undefined;
-    if (inst && pl) {
+    if (inst && pl && !keepSel) {
       const b = p.library.find((x) => x.id === pl.binId);
       const s = specOf(p.library, pl);
       const last = b ? latest(b) : undefined, behind = !!last && last.n > pl.version;
@@ -176,7 +183,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         ${s ? `<p class="sel-meta" id="sel-meta">${footprint(s, pl.rot).w} × ${footprint(s, pl.rot).h} · ${typeof s.height === "number" ? `${s.height} mm` : s.height} · <span id="sel-place">${selPlace(planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) }))}</span>${pl.rot ? ` · turned ${pl.rot}°` : ""}</p>` : ""}
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         ${b ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(b.name)}" aria-label="Bin name"></label>
-          <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(b) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(b) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}</span></div>` : ""}
+          <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(b) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(b) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(b))}</span></div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>Versions · ${b.versions.length}</summary><ul class="hist">${hist}</ul></details>` : ""}
         <div class="row sel-actions">${behind ? `<button class="${tooTall ? "ghost" : "primary"}" id="upd">Update to v${last!.n}</button>` : ""}
         <button class="ghost" id="edit" aria-label="Open v${pl.version} in Workshop" title="Open v${pl.version} in Workshop">Edit v${pl.version}</button><button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
@@ -189,6 +196,22 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       });
       for (const t of el.querySelectorAll<HTMLElement>("#sel [data-tint]"))
         t.addEventListener("click", () => store.update((pr) => { const lb = pr.library.find((x) => x.id === pl.binId); if (lb) lb.tint = t.dataset.tint; }));
+      const pick = el.querySelector<HTMLInputElement>("#tint-custom");
+      const picked = () => {
+        const lb = store.project.library.find((x) => x.id === pl.binId);
+        if (!pick || !lb || lb.tint === pick.value) return;
+        keepSel = true;
+        try { store.update(() => { lb.tint = pick.value; }); } finally { keepSel = false; }
+        for (const s of el.querySelectorAll<HTMLElement>("#sel .tint")) {
+          const on = s === pick.parentElement;
+          s.classList.toggle("on", on);
+          if (s.dataset.tint) s.setAttribute("aria-checked", String(on));
+        }
+        const c = tintColors(binTint(lb));
+        Object.assign(pick.parentElement!.style, { background: c.bg, borderColor: c.bd });
+      };
+      pick?.addEventListener("input", picked);
+      pick?.addEventListener("change", picked);
       $("edit").addEventListener("click", () => { openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
       el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
         const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
@@ -196,7 +219,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       }));
       $("dup").addEventListener("click", () => duplicate());
       $("del").addEventListener("click", () => remove());
-    } else sel.innerHTML = "";
+    } else if (!pl) sel.innerHTML = "";
     // K-04: the right rail holds one panel: the selected bin's, else the library (unless it was closed).
     sel.hidden = !pl;
     $<HTMLElement>("lib-drawer").hidden = !!pl || libClosed;
@@ -426,10 +449,10 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     src.classList.add("dragging");
     const sp = dropSpec(), b = dropSrc.bin ? store.project.library.find((x) => x.id === dropSrc!.bin) : undefined;
     if (sp && ev.dataTransfer?.setDragImage) {
-      const t = TINTS[b ? binTint(b) : "gray"], img = document.createElement("div");
+      const tint = b ? binTint(b) : "gray", t = tintColors(tint), img = document.createElement("div");
       img.className = "drag-img";
-      img.style.cssText = `background:${t.bg};border-color:${t.bd}`;
-      img.innerHTML = `<b>${esc(b?.name ?? "New bin")}</b><span>${sp.footprintX} × ${sp.footprintY}</span>`;
+      img.style.cssText = `background:${t.bg};border-color:${t.bd};color:${t.ink}`;
+      img.innerHTML = `<b>${esc(b?.name ?? "New bin")}</b><span${isCustomTint(tint) ? ' style="color:inherit"' : ""}>${sp.footprintX} × ${sp.footprintY}</span>`;
       document.body.append(img);
       ev.dataTransfer.setDragImage(img, 24, 18);
       setTimeout(() => img.remove(), 0);
