@@ -584,8 +584,20 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   await expect(e.locator("#gl-fits-title")).toHaveText("Fits the 1.5 column");
   await expect(e.locator("[data-swap-size]")).toHaveText(["1.5 × 1", "1.5 × 2", "1.5 × 3", "1.5 × 4", "1.5 × 5"]);
   await expect(e.locator("[data-swap-bin]")).toHaveText(["From library: Half fuses"]); // the 2 x 2 "Wide" does not fit the column
-  // A card saves a new version with that label edge, on every copy.
+  // O-11: on a linked bin a card asks the three choices; Cancel puts the edge back.
   await e.locator('.ep-card[data-edge="left"]').click();
+  const dlg = page.locator("#gl-save");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator("#gl-ch-new")).toContainText("New version v2");
+  await expect(dlg.locator("#gl-ch-update")).toContainText("Update v1 for all 1 bin");
+  await expect(dlg.locator("#gl-ch-this")).toContainText("Only this bin");
+  await dlg.locator("#gl-ch-cancel").click();
+  await expect(dlg).toBeHidden();
+  await expect(e.locator('.ep-card[data-edge="back"] input')).toBeChecked();
+  expect(await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions.length)).toBe(1);
+  // New version: this bin moves to v2 with that edge.
+  await e.locator('.ep-card[data-edge="left"]').click();
+  await dlg.locator("#gl-ch-new").click();
   let st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { edges: p.library[0].versions.map((v: any) => v.spec.labelEdge), ver: p.cases[0].placements[0].version }; });
   expect(st).toEqual({ edges: ["back", "left"], ver: 2 });
   await expect(e.locator('.ep-card[data-edge="left"] input')).toBeChecked();
@@ -598,6 +610,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   expect(sw).toEqual({ binId: undefined, fx: 1.5, fy: 5, edge: "left", x: 0, rot: 180, lib: libBefore });
   await expect(e.locator("#gl-edit-title")).toHaveText("Spare parts · 1.5 × 5 half bin");
   await expect(g.locator("#undo-bar")).toContainText("Unlinked from Spare parts v2.");
+  // The bar is slim, so the case keeps 0.9 px/mm and its "rotated" tag.
   await expect(g.locator("#grid .rotated-tag")).toHaveCount(1);
 });
 

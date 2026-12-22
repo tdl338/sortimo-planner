@@ -1,10 +1,10 @@
 // I-10: guided step 2's right panel for the selected bin: the four label-edge picture cards (edge-picker.ts), the
 // "Rotated to fit" note, and chips of the sizes (and library bins) that fit the selected spot, e.g. "Fits the 1.5 column".
-// A card saves a new version of the bin with that label edge (every copy moves to it); a chip swaps the bin for one of that size.
+// A card on a loose bin changes it at once; on a linked bin it asks: new version, update vN, or only this bin (O-11); a chip swaps the bin for one of that size.
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import { shape } from "../model/resize.ts";
 import { footprint, halfStripSides, hasXStrip, inside, landsOk, overlaps, placed, placedSpec, rectOf, specOf, tooTallFor, turnOrder, type Rot } from "../model/layout.ts";
-import { addVersion, latest, specChanges, updatePlacements } from "../model/library.ts";
+import { addVersion, latest, specChanges } from "../model/library.ts";
 import type { BinSpec, Edge } from "../model/bin.ts";
 import type { Project } from "../model/project.ts";
 import { store } from "../state.ts";
@@ -69,11 +69,45 @@ export function mountStepEditor(box: HTMLElement) {
       const pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index], from = pl && specOf(p.library, pl);
       if (!pl || !from || from.labelEdge === e.value) return;
       if (pl.spec) { pl.spec = { ...pl.spec, labelEdge: e.value as Edge }; return; } // O-11: loose: this bin only
-      if (!pl.binId) return;
-      const to = { ...from, labelEdge: e.value as Edge };
-      updatePlacements(p, pl.binId, addVersion(p, pl.binId, to, specChanges(from, to).join(", ")));
     });
+    // O-11: a linked bin asks first (the three choices, as in the Workshop); Cancel puts the edge back.
+    const p = store.project, pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index];
+    if (pl?.binId && pl.version !== undefined && specOf(p.library, pl)?.labelEdge !== e.value) askEdge(sel.caseId, pl.id, e.value as Edge);
   });
+  const askEdge = (caseId: string, id: string, edge: Edge) => {
+    const p = store.project, pl = p.cases.find((c) => c.id === caseId)?.placements.find((q) => q.id === id);
+    const bin = pl?.binId ? p.library.find((b) => b.id === pl.binId) : undefined;
+    if (!pl || !bin || pl.version === undefined) return;
+    const n = pl.version, k = p.cases.reduce((m, c) => m + c.placements.filter((q) => q.binId === bin.id && q.version === n).length, 0);
+    let dlg = document.getElementById("gl-save") as HTMLDialogElement | null;
+    if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "gl-save"; dlg.className = "gl-save"; dlg.setAttribute("aria-labelledby", "gl-save-title"); document.body.append(dlg); }
+    dlg.innerHTML = `<h3 id="gl-save-title">Label edge of ${esc(bin.name)}</h3>
+      <p class="muted small">This bin is linked to ${esc(bin.name)} v${n}. Where should the new edge go?</p>
+      <div class="gl-save-choices">
+        <button type="button" data-ch="new" id="gl-ch-new"><b>New version v${latest(bin).n + 1}</b><span class="muted small">This bin moves to it. The other bins stay on their version.</span></button>
+        <button type="button" data-ch="update" id="gl-ch-update"><b>Update v${n} for all ${k} bin${k === 1 ? "" : "s"}</b><span class="muted small">Every bin on v${n} changes.</span></button>
+        <button type="button" data-ch="this" id="gl-ch-this"><b>Only this bin</b><span class="muted small">It becomes loose with the new edge; the type does not change.</span></button>
+      </div>
+      <div class="gl-save-foot"><button type="button" data-ch="cancel" id="gl-ch-cancel">Cancel</button></div>`;
+    const d = dlg;
+    d.onclick = (ev) => {
+      const ch = (ev.target as Element).closest<HTMLElement>("[data-ch]")?.dataset.ch;
+      if (!ch) return;
+      d.close();
+      if (ch !== "cancel") store.update((p) => {
+        const q = p.cases.find((c) => c.id === caseId)?.placements.find((x) => x.id === id), b = p.library.find((x) => x.id === bin.id);
+        const from = q && specOf(p.library, q);
+        if (!q || !b || !from) return;
+        const to = { ...from, labelEdge: edge };
+        if (ch === "new") q.version = addVersion(p, b.id, to, specChanges(from, to).join(", "));
+        else if (ch === "update") b.versions.find((v) => v.n === n)!.spec = to;
+        else { const rp = placed(p, q)!; const i = p.cases.find((c) => c.id === caseId)!.placements.indexOf(q); p.cases.find((c) => c.id === caseId)!.placements[i] = { id, spec: structuredClone(to), name: rp.name, tint: rp.tint ?? b.tint, x: q.x, y: q.y, rot: q.rot }; }
+      });
+      render(); // Cancel: the radio goes back to the saved edge
+    };
+    d.oncancel = () => queueMicrotask(render);
+    d.showModal();
+  };
   box.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLElement>("[data-swap-size],[data-swap-bin]"), sel = selection();
     if (!b || !sel) return;
