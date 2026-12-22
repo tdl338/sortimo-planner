@@ -61,7 +61,7 @@ function trimNote(text: string, before: Pick<Project, "library" | "cases">) {
 }
 // O-05 / O-05a / O-05b: one bar under the plan where work would be lost, with one snapshot of one placement (size, place,
 // turn, link). It stays while only that bin is resized or moved, and goes on any other change, on × and on reload.
-type Bar = { text: string; caseId: string; at: number; snap: Placement | null; id: string; sig: string };
+type Bar = { text: string; caseId: string; at: number; snap: Placement | null; id: string; sig: string; proj?: Project };
 let bar: Bar | null = null;
 /** The project without the snapped bin's size, place and turn: any difference is "another change". */
 const barSig = (p: Project, id: string) => JSON.stringify({ l: p.library, c: p.cases.map((c) => ({ id: c.id, k: c.kind, l: c.lidSpots, q: c.placements.map((q) =>
@@ -77,9 +77,10 @@ function setBar(text: string, caseId: string, id: string, s: { at: number; snap:
   bar.sig = barSig(store.project, id);
 }
 /** O-05b from other panels (step 2's swap): show the bar after a change made with store.update. */
-export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }) { setBar(text, caseId, id, sn); rerender?.(); }
+export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }, proj?: Project) { setBar(text, caseId, id, sn); if (proj) bar!.proj = proj; rerender?.(); }
 function undoBar() {
   const b = bar; bar = null;
+  if (b?.proj) { store.replace(b.proj); return; } // a change to many bins at once: the whole project as it was
   if (!b?.snap) return;
   store.update((p) => {
     const c = p.cases.find((x) => x.id === b.caseId);
@@ -356,7 +357,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const distinct = [...new Map(inst.placements.map((pl) => [`${pl.binId}@${pl.version}`, pl])).values()];
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
-    const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
+    const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap || bar.proj ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
     $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones <span class="lg-link"></span> linked to a library type · no mark: loose</div>`) +
       `<span class="bf-right" id="board-est">${n} bin${n === 1 ? "" : "s"}${n ? ` · export ${fmtApprox(ms)}` : ""}</span>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));

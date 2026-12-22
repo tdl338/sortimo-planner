@@ -32,12 +32,13 @@ test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose b
   expect(card.y + card.height).toBeLessThanOrEqual(900);
   await expect(g.locator(".gb-form fieldset").first()).toBeInViewport();
 
+  await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().scrollIntoViewIfNeeded();
   const knob = (await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().boundingBox())!;
   const s = await svg.evaluate((el) => el.getBoundingClientRect().width / (el as SVGSVGElement).viewBox.baseVal.width);
   const x = knob.x + knob.width / 2, y = knob.y + knob.height / 2;
   await page.mouse.move(x, y); await page.mouse.down();
   await page.mouse.move(x + 2, y, { steps: 2 });
-  await page.mouse.move(x + 15.2 * s, y, { steps: 6 });
+  await page.mouse.move(x + 15.8 * s, y, { steps: 6 });
   await expect(svg.locator(".dv-bubble")).toBeVisible();
   await page.mouse.up();
   await expect.poll(zx).toBe("64.83,31.67"); // 63.45 is within 1.5 mm of 2/3: it snaps (frame N-5);

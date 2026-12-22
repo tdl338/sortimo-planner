@@ -682,14 +682,19 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const overwriteVersion = () => {
     if (!eb || !editing) return;
     read();
-    const n = editing.version, plan = planUpdate(n);
-    if (plan.blocked) return;
+    const n = editing.version, plan = planUpdate(n), before = structuredClone(store.project);
     store.update((p) => {
+      // First the bins with no room: loose copies of what they are now (name, color and spec), in place.
+      for (const l of plan.loose) {
+        const c = p.cases.find((x) => x.id === l.caseId)!, q = c.placements[l.i]!, r = placed(p, q)!;
+        c.placements[l.i] = { id: q.id, spec: structuredClone(r.spec), name: r.name, tint: r.tint, x: q.x, y: q.y, rot: q.rot };
+      }
       const b = p.library.find((x) => x.id === eb.id)!, v = b.versions.find((x) => x.n === n)!;
       v.spec = structuredClone(spec);
       b.name = defaultName();
       for (const m of plan.moves) Object.assign(p.cases.find((c) => c.id === m.caseId)!.placements[m.i]!, m.at);
     });
+    if (plan.loose.length) offerUndo(`Updated ${eb.name} v${n}. ${plan.loose.length} bin${plan.loose.length === 1 ? "" : "s"} became loose.`, plan.loose[0]!.caseId, "", { at: -1, snap: null }, before);
     remount();
   };
   // O-10 "Only this bin": it becomes loose with the changes; the type and its other bins stay.
@@ -728,15 +733,21 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   /** O-10 "Update vN": every bin on vN, the opened one first, each checked against the ones already moved (fitLinked). */
   const planUpdate = (n: number) => {
     const p = store.project, moves: { caseId: string; i: number; at: { x: number; y: number; rot: Rot } }[] = [];
-    let blocked = "";
+    const loose: { caseId: string; i: number; where: string }[] = [];
     for (const c of p.cases) {
       const list = c.placements.map((q, i) => ({ q, i })).filter(({ q }) => q.binId === eb!.id && q.version === n);
       if (!list.length) continue;
       list.sort((a, b) => (a.q.id === from?.id ? -1 : b.q.id === from?.id ? 1 : a.i - b.i));
       const res = fitLinked(c.kind, c.placements.map((q) => shaped(p, q)), list.map(({ i }) => ({ i, spec })));
-      for (const [i, at] of res) { if (at) moves.push({ caseId: c.id, i, at }); else if (!blocked) blocked = `No room for ${spec.footprintX} × ${spec.footprintY} in ${caseLabel(p, c)}.`; }
+      for (const [i, at] of res) {
+        if (at) { moves.push({ caseId: c.id, i, at }); continue; }
+        const q = c.placements[i]!;
+        loose.push({ caseId: c.id, i, where: `${caseLabel(p, c)}, ${planPlace(c.kind, { x: q.x, y: q.y, ...footprint(specOf(p.library, q)!, q.rot) })}` });
+      }
     }
-    return { moves, blocked };
+    // O-7 (lead): a bin with no room for the new size becomes a loose copy at its current size; Update stays on.
+    const n2 = loose.length, blocked = n2 ? `${n2} bin${n2 === 1 ? " has" : "s have"} no room for ${spec.footprintX} × ${spec.footprintY} and become${n2 === 1 ? "s" : ""} loose: ${loose.map((l) => l.where).join("; ")}.` : "";
+    return { moves, blocked, loose };
   };
   const libNames = () => store.project.library.map((b) => b.name);
   // O-7: from a placed bin, the new version moves only it; the other linked bins are asked next.
@@ -770,7 +781,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       const plan = planUpdate(opened.n);
       $("sv-upd-text").textContent = `Update v${opened.n} for all ${k} bin${k === 1 ? "" : "s"}`;
       $("sv-upd-sub").textContent = plan.blocked || `Same number. The old v${opened.n} is not kept.`;
-      updRadio.disabled = !!plan.blocked;
+      updRadio.disabled = false;
+      $("sv-upd-sub").classList.toggle("warn-text", !!plan.blocked);
       const room = fp ? refit(fp.c.id, fp.q.id, spec) : null;
       thisRadio.disabled = !!fp && !room;
       $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : `Becomes a loose bin. ${eb.name}${k > 1 ? ` and the other ${k - 1} bin${k === 2 ? "" : "s"}` : ""} stay${k > 1 ? "" : "s"} as ${k > 1 ? "they are" : "it is"}.`;

@@ -64,14 +64,26 @@ test("opened from a library card: the third choice is a separate type", async ({
   await expect(page.locator("#sv-new-text")).toHaveText('A separate bin, "Ferrules (2)"');
 });
 
-test("Update is off when a bin on v1 has no room for the new size", async ({ page }) => {
+test("O-7: Update stays on when a bin on v1 has no room for the new size; that bin becomes loose, Undo puts it back", async ({ page }) => {
   await page.locator("#grid g.bin").nth(1).click();
   await page.locator("#edit").click();
   await page.getByRole("button", { name: "Across (cells) plus" }).click();
   await page.getByRole("button", { name: "Across (cells) plus" }).click(); // 0.5 steps: 3 wide; three 3-wide bins next to each other do not fit 8
   await page.locator("#save-open").click();
-  await expect(page.locator("#sv-upd-sub")).toHaveText("No room for 3 × 2 in 320 #1.");
-  await expect(page.locator("#sv-upd-card input")).toBeDisabled();
+  await expect(page.locator("#sv-upd-sub")).toContainText("no room for 3 × 2 and become");
+  await expect(page.locator("#sv-upd-sub")).toContainText("loose: 320 #1, ");
+  await expect(page.locator("#sv-upd-card input")).toBeEnabled();
+  const snap = () => page.evaluate(() => { const { edited, ...p } = (window as any).sortimo.store.project; return JSON.stringify(p); });
+  const before = await snap();
+  await page.locator("#sv-upd-card input").check();
+  await page.locator("#sv-go").click();
+  const st = await page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements.map((q: any) => q.spec ? "loose" : "linked"));
+  expect(st).toContain("loose");
+  expect(st).toContain("linked");
+  await page.click('button[data-tab="planner"]');
+  await expect(page.locator("#undo-bar")).toContainText("became loose");
+  await page.locator("#bar-undo").click();
+  expect(await snap()).toBe(before);
 });
 
 test("O-10: in the update dialog a bin with no room for the new size is unticked and off", async ({ page }) => {

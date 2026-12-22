@@ -74,7 +74,7 @@ test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts 
   await expect(svg.locator('.dv-space[data-space="0,0"]')).toHaveAttribute("data-size", /^40 × /);
   // px per mm, from the drawn size and the viewBox.
   const pxmm = async () => svg.evaluate((s) => s.getBoundingClientRect().width / (s as SVGSVGElement).viewBox.baseVal.width);
-  const knob = async () => (await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().boundingBox())!;
+  const knob = async () => { const k = svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first(); await k.scrollIntoViewIfNeeded(); return (await k.boundingBox())!; };
   const drag = async (dmm: number, dyPx = 0, release: "up" | "esc" = "up") => {
     const b = await knob(), s = await pxmm(), x = b.x + b.width / 2, y = b.y + b.height / 2;
     await page.mouse.move(x, y);
@@ -110,6 +110,7 @@ test("N-06 / N-06b: click the hinge edge to add an Across divider, then − 1 mm
   const zx = form.locator('input[name="zonesX"]');
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   const strip = svg.locator('.dv-add[data-edge="back"]');
+  await strip.scrollIntoViewIfNeeded();
   const b = (await strip.boundingBox())!;
   const pxmm = await svg.evaluate((s) => s.getBoundingClientRect().width / (s as SVGSVGElement).viewBox.baseVal.width);
   // 30 mm in from the left wall: the new divider's middle.
