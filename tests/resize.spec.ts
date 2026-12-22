@@ -52,7 +52,7 @@ test("the edge stops at a neighbor, which gets an orange outline and is named in
   await page.click('#size-palette [data-size="2x2"]');
   // Two more loose bins: one far right, "Ferrules" two cells to the right of the first.
   await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
-    const q = p.cases[0].placements[0], tall = (id: string, x: number, name?: string) => ({ id, spec: { ...q.spec, footprintX: 2, footprintY: 6 }, name, x, y: 0, rot: 0 });
+    const q = p.cases[0].placements[0], tall = (id: string, x: number, name?: string) => ({ id, spec: { ...q.bin!.spec, footprintX: 2, footprintY: 6 }, name, x, y: 0, rot: 0 });
     p.cases[0].placements.push(tall("f", 4, "Ferrules"), tall("g", 6));
   }));
   await page.locator("#grid g.bin").nth(0).click();

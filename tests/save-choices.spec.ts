@@ -2,7 +2,7 @@
 import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
-const st = (page: Page) => page.evaluate(() => { const p = (window as any).sortimo.store.project; return { versions: p.library[0].versions.map((v: any) => [v.n, v.spec.magnets, v.spec.footprintX]), q: p.cases[0].placements.map((q: any) => [q.id, q.binId ? `v${q.version}` : "loose", q.x]) }; });
+const st = (page: Page) => page.evaluate(() => { const p = (window as any).sortimo.store.project; return { versions: p.library[0].versions.map((v: any) => [v.n, v.bin.spec.magnets, v.bin.spec.footprintX]), q: p.cases[0].placements.map((q: any) => [q.id, q.ref?.id ? `v${q.ref?.version}` : "loose", q.x]) }; });
 
 test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");
@@ -77,7 +77,7 @@ test("O-7: Update stays on when a bin on v1 has no room for the new size; that b
   const before = await snap();
   await page.locator("#sv-upd-card input").check();
   await page.locator("#sv-go").click();
-  const st = await page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements.map((q: any) => q.spec ? "loose" : "linked"));
+  const st = await page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements.map((q: any) => q.bin ? "loose" : "linked"));
   expect(st).toContain("loose");
   expect(st).toContain("linked");
   await page.click('button[data-tab="planner"]');
@@ -112,6 +112,6 @@ test("O-10: in the update dialog a bin with no room for the new size is unticked
   await expect(boxes.nth(1)).toBeDisabled();
   await expect(dlg.locator(".chip.room")).toHaveText(["no room for 2 × 3"]);
   await page.locator("#upd-yes").click();
-  await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements.slice(0, 3).map((q: any) => [q.id, q.version, q.x, q.y])))
+  await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements.slice(0, 3).map((q: any) => [q.id, q.ref?.version, q.x, q.y])))
     .toEqual([["q0", 2, 0, 0], ["q1", 2, 2, 0], ["q2", 1, 4, 0]]);
 });

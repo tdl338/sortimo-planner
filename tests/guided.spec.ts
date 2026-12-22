@@ -470,7 +470,7 @@ test("GU-05 / O-12 step 3: one chip per placed bin (a repeated name adds size an
   await expect(dlg.locator("#gl-ch-update")).toContainText("Update v1 for all 3 bins");
   await dlg.locator("#gl-ch-update").click();
   await expect(g.locator(".bin-chip.current")).toHaveText([/^Small · 1 × 1 · [A-F]2$/]); // the next one after it
-  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[0].bin.spec.zonesX, h: b.versions[0].bin.spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.binId === "b2").map((q: any) => q.version)) }; });
+  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[0].bin.spec.zonesX, h: b.versions[0].bin.spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.ref?.id === "b2").map((q: any) => q.ref?.version)) }; });
   expect(st).toEqual({ n: 1, zx: "1,1,1", h: "H95", vs: [1, 1, 1] });
 });
 
@@ -641,7 +641,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   // a linked bin unlinks, with the bar.
   const libBefore = await page.evaluate(() => (window as any).sortimo.store.project.library.length);
   await e.locator('[data-swap-size="1.5x5"]').click();
-  const sw = await page.evaluate(() => { const p = (window as any).sortimo.store.project, q = p.cases[0].placements[0]; return { binId: q.binId, fx: q.spec.footprintX, fy: q.spec.footprintY, edge: q.spec.labelEdge, x: q.x, rot: q.rot, lib: p.library.length }; });
+  const sw = await page.evaluate(() => { const p = (window as any).sortimo.store.project, q = p.cases[0].placements[0]; return { binId: q.ref?.id, fx: q.bin!.spec.footprintX, fy: q.bin!.spec.footprintY, edge: q.bin!.spec.labelEdge, x: q.x, rot: q.rot, lib: p.library.length }; });
   expect(sw).toEqual({ binId: undefined, fx: 1.5, fy: 5, edge: "left", x: 0, rot: 180, lib: libBefore });
   await expect(e.locator("#gl-edit-title")).toHaveText("Spare parts · 1.5 × 5 half bin");
   await expect(g.locator("#undo-bar")).toContainText("Unlinked from Spare parts v2.");

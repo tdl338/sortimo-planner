@@ -96,5 +96,5 @@ test("O-8: the step 2 panel has Across / Front to back − / + that resize the b
   await expect(panel.locator("#gl-sz-x")).toHaveText("2");
   await panel.getByRole("button", { name: "Front to back: bigger" }).click();
   await expect(panel.locator("#gl-sz-y")).toHaveText("2");
-  expect(await page.evaluate(() => { const q = (window as any).sortimo.store.project.cases[0].placements[0]; return [q.spec.footprintX, q.spec.footprintY]; })).toEqual([2, 2]);
+  expect(await page.evaluate(() => { const q = (window as any).sortimo.store.project.cases[0].placements[0]; return [q.bin!.spec.footprintX, q.bin!.spec.footprintY]; })).toEqual([2, 2]);
 });

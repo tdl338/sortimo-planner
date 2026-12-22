@@ -2,7 +2,7 @@
 import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
-const first = (page: Page) => page.evaluate(() => { const q = (window as any).sortimo.store.project.cases[0].placements[0]; return [q.spec.footprintX, q.spec.footprintY, q.x, q.y]; });
+const first = (page: Page) => page.evaluate(() => { const q = (window as any).sortimo.store.project.cases[0].placements[0]; return [q.bin!.spec.footprintX, q.bin!.spec.footprintY, q.x, q.y]; });
 
 test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");

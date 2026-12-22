@@ -35,16 +35,16 @@ test("Edit in Workshop: changes apply at once, chips say loose and the place, Un
   const plusX = page.getByRole("button", { name: "Across (cells) plus" });
   await plusX.click();
   let q = await q0(page);
-  expect([q.spec.footprintX, q.x]).toEqual([2.5, 1.5]);
+  expect([q.bin!.spec.footprintX, q.x]).toEqual([2.5, 1.5]);
   await plusX.click(); await plusX.click(); await plusX.click();
   q = await q0(page);
-  expect([q.spec.footprintX, q.x]).toEqual([4, 0]);
+  expect([q.bin!.spec.footprintX, q.x]).toEqual([4, 0]);
   await expect(plusX).toBeDisabled();
   await expect(page.locator("#ws-size-why")).toContainText("No room for 4.5 × 2: Ferrules is next to it.");
 
   await page.locator("#ws-undo").click();
   q = await q0(page);
-  expect([q.spec.footprintX, q.x, q.spec.magnets]).toEqual([2, 2, true]);
+  expect([q.bin!.spec.footprintX, q.x, q.bin!.spec.magnets]).toEqual([2, 2, true]);
   await expect(page.locator("#ws-undo")).toBeHidden();
 });
 
@@ -56,7 +56,7 @@ test("O-07b: a new bin places loose at once; Save as type on a loose bin links i
   await btn.click();
   await expect(page).toHaveURL(/#planner/);
   let q = await q0(page);
-  expect([q.binId, q.spec.footprintX]).toEqual([undefined, 1]);
+  expect([q.ref?.id, q.bin!.spec.footprintX]).toEqual([undefined, 1]);
 
   await page.locator("#grid g.bin").nth(0).click();
   await page.getByRole("button", { name: "Edit in Workshop" }).click();
@@ -67,7 +67,7 @@ test("O-07b: a new bin places loose at once; Save as type on a loose bin links i
   await page.locator("#sv-go").click();
   q = await q0(page);
   const lib = await page.evaluate(() => (window as any).sortimo.store.project.library.map((b: any) => b.versions.at(-1).bin.name));
-  expect([q.binId !== undefined, q.version, q.spec, lib]).toEqual([true, 1, undefined, ["Washers"]]);
+  expect([q.ref?.id !== undefined, q.ref?.version, q.bin, lib]).toEqual([true, 1, undefined, ["Washers"]]);
 });
 
 test("O-08: Save as type links identical loose bins (ticked), takes a free name, says so in the bar", async ({ page }) => {

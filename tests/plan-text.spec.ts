@@ -29,7 +29,7 @@ const inside = (a: { x: number; y: number; w: number; h: number }, b: { x: numbe
 test("size big in the middle, the real label text on the label edge, turning with the bin", async ({ page }) => {
   await add(page, "2", "1");
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
-  await page.evaluate(() => { const s = (window as any).sortimo.store; s.update(() => { const q = s.project.cases[0].placements[0]; q.spec.label = true; q.spec.labelText = "Screws M3 and M4, long ones from the old drawer"; }); });
+  await page.evaluate(() => { const s = (window as any).sortimo.store; s.update(() => { const q = s.project.cases[0].placements[0]; q.bin!.spec.label = true; q.bin!.spec.labelText = "Screws M3 and M4, long ones from the old drawer"; }); });
   let b = await boxes(page, 0);
   expect(b.sizeText).toBe("2 × 1");
   expect(b.size!.h).toBeGreaterThanOrEqual(12); // larger than the 9-12 px text around it
@@ -52,7 +52,7 @@ test("size big in the middle, the real label text on the label edge, turning wit
 test("no label: the size only; a 0.5 × 0.5 keeps a legible size inside the bin", async ({ page }) => {
   await add(page, "0.5", "0.5");
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
-  await page.evaluate(() => { const s = (window as any).sortimo.store; s.update(() => { const q = s.project.cases[0].placements[0]; q.spec.label = false; q.name = "Tiny"; }); });
+  await page.evaluate(() => { const s = (window as any).sortimo.store; s.update(() => { const q = s.project.cases[0].placements[0]; q.bin!.spec.label = false; q.bin!.name = "Tiny"; }); });
   const b = await boxes(page, 0);
   expect(b.band).toBeNull();
   expect(b.sizeText).toMatch(/^(0\.5 ?× ?0\.5|½×½)$/);

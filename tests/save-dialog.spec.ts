@@ -71,7 +71,7 @@ test("summary, too-tall warning, new version vN with a note (VR-01)", async ({ p
   const p = await project(page);
   expect(p.library).toHaveLength(1);
   expect(p.library[0]!.versions.map((v) => [v.n, v.note ?? null])).toEqual([[1, null], [2, "taller"]]);
-  expect(p.cases[0]!.placements.map((q) => q.version)).toEqual([1]);
+  expect(p.cases[0]!.placements.map((q) => q.ref?.version)).toEqual([1]);
 });
 
 test("separate bin keeps the original and numbers the name (2) (VR-01)", async ({ page }) => {

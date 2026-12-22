@@ -37,14 +37,14 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await page.click("#upd-no");
   let p = await project(page);
   expect(p.library[0]!.versions.map((v) => [v.n, v.note ?? null])).toEqual([[1, null], [2, "bigger screws"]]);
-  expect(p.cases[0]!.placements.map((q) => q.version)).toEqual([1, 1]);
+  expect(p.cases[0]!.placements.map((q) => q.ref?.version)).toEqual([1, 1]);
 
   // Save v3 and this time update the placed bins.
   await page.fill('input[name="labelText"]', "M5");
   await page.click("#save-open");
   await page.click("#sv-go");
   await page.click("#upd-yes-all");
-  await expect.poll(async () => (await project(page)).cases[0]!.placements.map((q) => q.version)).toEqual([3, 3]);
+  await expect.poll(async () => (await project(page)).cases[0]!.placements.map((q) => q.ref?.version)).toEqual([3, 3]);
 
   // Older version can be opened again.
   await page.selectOption("#ver-pick", "1");
@@ -143,7 +143,7 @@ test("update dialog lists each copy by case with place and fit; only checked cop
   await expect(page.locator("#upd-yes")).toHaveText("Update selected (1)");
   await page.click("#upd-yes");
   await expect(dlg).toBeHidden();
-  const versions = async () => (await project(page)).cases.map((c) => c.placements.map((q) => q.version));
+  const versions = async () => (await project(page)).cases.map((c) => c.placements.map((q) => q.ref?.version));
   await expect.poll(versions).toEqual([[1, 1], [2]]);
 
   // Save v3: the two left on v1 and the one on v2 are all behind; Keep all changes nothing.

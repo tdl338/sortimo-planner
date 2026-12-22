@@ -3,10 +3,10 @@
 import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash, showLibrary } from "./reload";
 
-type Pl = { binId?: string; version?: number; spec?: { footprintX: number; footprintY: number }; name?: string; x: number; y: number; rot: number };
-type P = { library: { id: string; name: string; versions: { spec: { footprintX: number; footprintY: number } }[] }[]; cases: { kind: string; placements: Pl[] }[] };
+type Pl = { ref?: { id: string; version: number }; bin?: { spec: { footprintX: number; footprintY: number }; name: string }; x: number; y: number; rot: number };
+type P = { library: { id: string; name: string; versions: { bin: { spec: { footprintX: number; footprintY: number } } }[] }[]; cases: { kind: string; placements: Pl[] }[] };
 const project = (page: Page) => page.evaluate(() => (window as unknown as { sortimo: { store: { project: P } } }).sortimo.store.project);
-const sizeOf = (p: P, q: Pl) => { const s = q.spec ?? p.library.find((b) => b.id === q.binId)!.versions.at(-1)!.bin.spec; return `${s.footprintX}x${s.footprintY}`; };
+const sizeOf = (p: P, q: Pl) => { const s = q.bin?.spec ?? p.library.find((b) => b.id === q.ref?.id)!.versions.at(-1)!.bin.spec; return `${s.footprintX}x${s.footprintY}`; };
 
 test.beforeEach(async ({ page, isMobile }) => {
   test.skip(isMobile, "native HTML5 drag and drop cannot be driven by touch emulation");
@@ -56,7 +56,7 @@ test("a 1 x 1 dropped on the 120's half column lands as 0.5 x 1 at x 0; the ghos
   await expect(page.locator("#place-note")).toContainText("Trimmed to 0.5 × 1 to fill the half space: this WAGO is now loose; the library type did not change.");
   let p2 = await project(page);
   expect(p2.library.map((b) => `${b.name} ${b.versions.at(-1)!.bin.spec.footprintX}x${b.versions.at(-1)!.bin.spec.footprintY}`)).toEqual(["WAGO 1x1"]);
-  expect(p2.cases[0]!.placements.map((q) => [q.binId, q.name, q.x])).toEqual([[undefined, "WAGO", 0]]);
+  expect(p2.cases[0]!.placements.map((q) => [q.ref?.id, q.bin?.name, q.x])).toEqual([[undefined, "WAGO", 0]]);
   await page.locator("#trim-undo").click();
   await expect(page.locator("#place-note")).toHaveText("Trim undone.");
   p2 = await project(page);
