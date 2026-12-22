@@ -27,13 +27,13 @@ test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
-  // A 120 is narrow, so names are drawn on a phone too: "Screws" has a label band, "Bare" has its name in the middle.
+  // A 120 is narrow, so text is drawn on a phone too: "Screws" has its label text in the band, "Bare" only its size in the middle (T183).
   await page.evaluate(() => {
     const { store, DEFAULT_BIN } = (window as unknown as W).sortimo;
     const lib = (id: string, name: string, tint: string, o: object) =>
       ({ id, name, tint, versions: [{ n: 1, spec: { ...DEFAULT_BIN, footprintX: 2, footprintY: 2, ...o }, createdAt: "2026-01-01T00:00:00Z" }] });
     store.update((p) => {
-      p.library = [lib("s", "Screws", "blue", { label: true, labelEdge: "back", labelText: "", zonesX: "1,1" }), lib("b", "Bare", "gray", { label: false })];
+      p.library = [lib("s", "Screws", "blue", { label: true, labelEdge: "back", labelText: "Screws", zonesX: "1,1" }), lib("b", "Bare", "gray", { label: false })];
       p.cases = [{ id: "c", kind: "120", placements: [{ binId: "s", version: 1, x: 0.5, y: 0, rot: 0 }, { binId: "b", version: 1, x: 0.5, y: 2, rot: 0 }] }];
     });
   });
@@ -77,9 +77,9 @@ test("a custom pick shows everywhere and survives a reload and a share link", as
   await expect(textOn(page, 0, "SCREWS")).toHaveAttribute("fill", "#FFFFFF");
   await select(page, 1);
   await pick(page, LIGHT);
-  await expect(textOn(page, 1, "Bare")).toHaveAttribute("fill", "#18202E");
+  await expect(textOn(page, 1, "2 × 2")).toHaveAttribute("fill", "#18202E");
   await pick(page, DARK);
-  await expect(textOn(page, 1, "Bare")).toHaveAttribute("fill", "#FFFFFF");
+  await expect(textOn(page, 1, "2 × 2")).toHaveAttribute("fill", "#FFFFFF");
   await pick(page, LIGHT);
   await select(page, 0);
   // Reopening the panel shows the picked color in the input.

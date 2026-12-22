@@ -20,6 +20,10 @@ export interface BinDrawOpts {
   id?: string;
   /** Draw the rim, half strips, dividers and label band even below 0.9 px/mm (no text or chips): small plans (I-19). */
   lines?: boolean;
+  /** T183 (Plan): the size ("2 × 1") goes big in the middle and only the label text goes in the label band. */
+  size?: string;
+  /** T183: the bin's own label text, shown in the band when size is set (empty: the band stays blank). */
+  labelText?: string;
 }
 
 // ---- constants (spec layer 5; named so they are easy to change) --------------------------------
@@ -259,7 +263,7 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
       s += `<clipPath id="${id}-r"><path d="${rimPath}"/></clipPath>`;
       s += `<rect clip-path="url(#${id}-r)" x="${f(lb.x)}" y="${f(lb.y)}" width="${f(lb.w)}" height="${f(lb.h)}" fill="${t.fr}" stroke="${t.bd}" stroke-width="${f(px(1))}"/>`;
     }
-    const caps = opts.name.toUpperCase();
+    const caps = (opts.size !== undefined ? opts.labelText ?? "" : opts.name).toUpperCase();
     if (sc < 0.9) return s + (opts.selected ? selectionSvg(rect, sc) : "") + `</g>`; // lines only: no text or chips
     // K-21: the name goes in the label band whenever the band is at least 10 px thick (L-15)
     const inBand = !!lb && (edge === "left" || edge === "right" ? lb.w : lb.h) * sc >= 10;
@@ -269,20 +273,38 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
       const shown = caps.length > maxCh ? caps.slice(0, Math.max(1, maxCh - 1)) + "…" : caps;
       s += `<text x="${f(cx)}" y="${f(cy)}" font-size="${f(px(9))}" font-weight="600" fill="${t.frInk}" text-anchor="middle" dominant-baseline="central"${vert ? ` transform="rotate(-90 ${f(cx)} ${f(cy)})"` : ""}>${esc(shown)}</text>`;
     }
+    // T183: the size in the middle of the floor clear of the band, as big as fits (16 px down to 8 px), above the
+    // height chip on short bins. When tight it drops the spaces, then writes halves as "½" ("½×½"); when even that
+    // only fits over the chip row, the size wins and the height chip is left out.
+    let chip = true;
+    if (opts.size) {
+      let ax = o.x, ay = o.y, aw = o.w, ah = o.h;
+      if (lb) { if (edge === "left") { ax = lb.x + lb.w; aw = o.x + o.w - ax; } else if (edge === "right") aw = lb.x - o.x;
+        else if (edge === "back") { ay = lb.y + lb.h; ah = o.y + o.h - ay; } else ah = lb.y - o.y; }
+      const fit = (str: string, h: number) => Math.min(16, (aw * sc - 6) / ((str.length + 0.6 * (str.split("½").length - 1)) * 0.62), h * sc * 0.7);
+      const forms = [opts.size, opts.size.replace(/ /g, ""), opts.size.replace(/(\d*)\.5/g, (_, n) => (n === "0" ? "" : n) + "½").replace(/ /g, "")];
+      const pick = (h: number) => { for (const str of forms) { const fs = fit(str, h); if (fs >= 11 || str === forms[2]) return { str, fs }; } return { str: forms[2], fs: fit(forms[2], h) }; };
+      const short = ah * sc < 64, rowH = short ? ah - px(22) : ah;
+      let p = pick(rowH), h = rowH;
+      if (short && p.fs < 8) { const q = pick(ah); if (q.fs >= 8) { p = q; h = ah; chip = false; } }
+      if (p.fs >= 8) s += `<text class="bin-size" x="${f(ax + aw / 2)}" y="${f(ay + h / 2)}" font-size="${f(px(p.fs))}" font-weight="700" fill="${t.ink}" text-anchor="middle" dominant-baseline="central">${esc(p.str)}</text>`;
+    }
     // name in the middle when the label band does not carry it
-    if (opts.name && !inBand && Math.min(rect.w, rect.h) >= CELL_MM && o.w * sc > 70) {
+    else if (opts.name && !inBand && Math.min(rect.w, rect.h) >= CELL_MM && o.w * sc > 70) {
       const maxCh = Math.max(1, Math.floor((o.w * sc - 16) / 7));
       const shown = opts.name.length > maxCh ? opts.name.slice(0, Math.max(1, maxCh - 1)) + "…" : opts.name;
       s += `<text x="${f(o.x + o.w / 2)}" y="${f(o.y + o.h / 2)}" font-size="${f(px(12))}" font-weight="600" fill="${t.ink}" text-anchor="middle" dominant-baseline="central">${esc(shown)}</text>`;
     }
 
     // height chip, bottom-right; clear of the label band when that sits on the bottom or right
+    if (chip) {
     const cw = px(opts.tooTall ? 36 : 26), ch = px(15), m = px(5);
     const lift = lb && edge === "front" ? lb.h : 0, shift = lb && edge === "right" ? lb.w : 0;
     const cx = o.x + o.w - cw - m - shift, cy = o.y + o.h - ch - m - lift;
     const label = `${opts.tooTall ? "⚠ " : ""}${Math.floor(hMm)}`; // K-21: 63 / 95, not 63.5 / 95.5
     s += `<rect x="${f(cx)}" y="${f(cy)}" width="${f(cw)}" height="${f(ch)}" rx="${f(ch / 2)}" fill="${opts.tooTall ? RED : "#fff"}" fill-opacity="${opts.tooTall ? 1 : 0.85}" stroke="${opts.tooTall ? RED : t.bd}" stroke-width="${f(px(1))}"/>`;
     s += `<text x="${f(cx + cw / 2)}" y="${f(cy + ch / 2)}" font-size="${f(px(10))}" font-weight="600" fill="${opts.tooTall ? "#fff" : "#18202E"}" text-anchor="middle" dominant-baseline="central">${esc(label)}</text>`;
+    }
   }
   if (opts.selected) s += selectionSvg(rect, sc);
   return s + `</g>`;

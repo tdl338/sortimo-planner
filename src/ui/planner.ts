@@ -13,7 +13,7 @@ import { latest, placementCount, removeBin } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
-import { placed, tooTallFor } from "../model/layout.ts";
+import { placed, sizeName, tooTallFor } from "../model/layout.ts";
 import { resize, stepSize, stopAt, type SeenEdge, type Shaped } from "../model/resize.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 import { canStack, removeCase, spotCount, spotsOf, stack } from "../model/stack.ts";
@@ -394,7 +394,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
       // The hit rect comes first: pointer target, and what tests measure as the bin's box.
       g += `<g class="${cls}" data-i="${i}"><rect class="hit" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="transparent"/>` +
-        binSvg(ds, rect, pl.rot, { name, pxPerMm: ppm, tint: rp ? binTint({ name: rp.name, tint: rp.tint }) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
+        binSvg(ds, rect, pl.rot, { name, size: sizeName(s), labelText: s.label ? s.labelText.trim() : "", pxPerMm: ppm, tint: rp ? binTint({ name: rp.name, tint: rp.tint }) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
       // Tags sit at the bottom left, clear of the label band (I-18): above it when the band is on the front, right of
       // it when on the left. The "rotated" tag (PL-02) comes first; the outdated tag (PL-08) stacks above it.
       const lbd = labelBand(ds, rect, pl.rot), edge = rotatedEdge(ds.labelEdge, pl.rot);
@@ -402,7 +402,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const tx = lbd && edge === "left" ? lbd.x + lbd.w + gap : o.x + gap;
       let ty = (lbd && edge === "front" ? lbd.y : o.y + o.h) - th - gap, onChipRow = true;
       // PL-02: a half bin in the 120 turned so its half strip lies in the half column gets a "rotated" tag.
-      if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9) {
+      // T183: only where the tag fits beside the size (the Selected panel says "rotated to fit" too)
+      if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9 && o.w * ppm >= 60 && o.h * ppm >= 50) {
         const tw = 52 / ppm;
         g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
           `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
