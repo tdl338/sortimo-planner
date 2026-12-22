@@ -237,6 +237,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       for (const m of Object.values(partMats)) m.dispose();
       edgeMat.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // T190: give the WebGL context back now, not when it is collected
       renderer.domElement.remove();
       host.style.background = "";
     },

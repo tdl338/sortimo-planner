@@ -671,12 +671,16 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   resize();
   build(true);
 
-  // Clean up when the tab host is cleared.
+  // T190: a context the browser takes back and returns (GPU reset, too many contexts) is drawn again.
+  renderer.domElement.addEventListener("webglcontextrestored", () => { resize(); });
+  // Clean up when the tab host is cleared. T190: the tab switch clears #view (el's parent), which el's own
+  // childList never sees, so every visit kept its WebGL context until the browser dropped the oldest; watch the
+  // document instead, and give the context back at once.
   const mo = new MutationObserver(() => {
     if (root.isConnected) return;
     mo.disconnect(); ro.disconnect(); controls.dispose();
     if (current) disposeGroup(current);
-    mats.dispose(); renderer.dispose();
+    mats.dispose(); renderer.dispose(); renderer.forceContextLoss();
   });
-  mo.observe(el, { childList: true });
+  mo.observe(document.body, { childList: true, subtree: true });
 }
