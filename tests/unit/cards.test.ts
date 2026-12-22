@@ -5,6 +5,8 @@ import { sameSpec, specChanges } from "../../src/model/library.ts";
 import { exportItems, sameBin } from "../../src/export/items.ts";
 import { addBin } from "../../src/model/library.ts";
 import { newProject } from "../../src/model/project.ts";
+import { readFileSync } from "node:fs";
+import { planFromLogs } from "../../src/model/plan.ts";
 
 const three = { ...DEFAULT_BIN, footprintX: 3, footprintY: 2, zonesX: "1,2,1", zonesY: "1,1", dividerLabels: "0,0,right; 1,0,right" };
 
@@ -41,8 +43,12 @@ test("export: a bin with cards in export adds one row per distinct card; same-sh
   const p = newProject();
   addBin(p, "a", "A", { ...three, cardsInExport: true, holderTexts: [["0,0,right", "M5"]] });
   addBin(p, "b", "B", { ...three, holderTexts: [["0,0,right", "M5"]] }); // same STL as A, no cards
-  const rows = exportItems(p);
+  // T217: the cards come from the generator's PLAN for this shape (4th line of the fixture: `three`, rendered at e7ac984)
+  const plan = planFromLogs([readFileSync(new URL("./fixtures/plan-lines.echo", import.meta.url), "utf8").split("\n")[3]!])!;
+  assert.deepEqual(exportItems(p).filter((r) => r.kind === "card"), []); // not known yet: no cards, rows say checking
+  const rows = exportItems(p, () => ({ plan }));
   assert.equal(rows.filter((r) => r.kind !== "card").length, 1);
+  assert.ok(rows.every((r) => !r.checking));
   assert.deepEqual(rows.filter((r) => r.kind === "card").map((r) => r.name), ["Card “M5” 30 mm", "Card “Label” 30 mm"]);
   assert.ok(rows.find((r) => r.kind === "card")!.defines!.includes("card_text=\"M5\""));
 });

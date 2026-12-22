@@ -145,6 +145,7 @@ button.x { background:none; border:0; font-size:18px; color:var(--muted); cursor
 #grid g.bin.bad .bin-draw > path:nth-of-type(2) { stroke:#b42318; } /* T224: fixed, it is drawn over the light bin */
 #grid g.bin .outdated text { fill:var(--tag-ink); } /* J-01: light on the dark tag */
 .issues li.ok { color:var(--ok); }
+.issues li.checking { color:var(--muted); font-style:italic; } /* T217: the generator's answer is on its way */
 .lib-bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; padding:12px; margin-bottom:14px; border:1px solid var(--line); border-radius:var(--radius); background:var(--bg); }
 .lib-bar label { display:flex; flex-direction:column; font-size:13px; gap:2px; }
 .lib-actions { display:flex; gap:8px; align-items:center; }

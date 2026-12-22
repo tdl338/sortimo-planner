@@ -38,7 +38,7 @@ setup.then(
 
 return async (data: RenderRequest) => {
   if (data.type !== "render") return;
-  const { id, entry, defines, backend = "manifold", format = "stl" } = data;
+  const { id, entry, defines, backend = "manifold", format = "stl", files: only } = data;
   const logs: string[] = [];
   const log = (line: string) => { logs.push(line); post({ type: "log", id, line }); };
   const t0 = performance.now();
@@ -62,7 +62,7 @@ return async (data: RenderRequest) => {
         if (!dirs.has(p)) { inst.FS.mkdir(p); dirs.add(p); }
       }
     };
-    for (const [f, b] of files) { mkdirs(f); inst.FS.writeFile("/" + f, b); }
+    for (const [f, b] of files) if (!only || only.includes(f)) { mkdirs(f); inst.FS.writeFile("/" + f, b); }
     inst.FS.mkdir("/fonts");
     for (const [n, b] of fonts) inst.FS.writeFile("/fonts/" + n, b);
     const setupMs = performance.now() - t0;
@@ -72,7 +72,9 @@ return async (data: RenderRequest) => {
     try { exitCode = inst.callMain(["/" + entry, "-o", "/out." + format, `--backend=${backend}`, ...defines]); }
     catch (e) { exitCode = String(e); }
     const ms = performance.now() - t1;
-    if (exitCode === 0) {
+    if (exitCode === 0 && format === "echo") {
+      post({ type: "done", id, ok: true, echo: new TextDecoder().decode(inst.FS.readFile("/out.echo")), ms, setupMs, exitCode, logs });
+    } else if (exitCode === 0) {
       const out = inst.FS.readFile("/out." + format).slice().buffer as ArrayBuffer;
       post({ type: "done", id, ok: true, ...(format === "off" ? { off: out } : { stl: out }), ms, setupMs, exitCode, logs }, [out]);
     } else {

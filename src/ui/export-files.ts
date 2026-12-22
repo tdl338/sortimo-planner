@@ -4,7 +4,8 @@
 // built here with an id prefix; each view keeps its own redraw and click handling. Nothing in here
 // imports the queue, so it stays free of a cycle with export.ts.
 import { saveFile } from "./save-file.ts";
-import { checkDividerLabels, geometry, withDefaults } from "../model/bin.ts";
+import { holdersOf } from "../model/plan.ts";
+import { planFor, planNow } from "../render/plan-client.ts";
 import { store } from "../state.ts";
 import { bedFieldHtml } from "./bed-field.ts";
 import type { QueueRow } from "./export.ts";
@@ -48,17 +49,20 @@ export function magnetsLine(all: QueueRow[]): string {
   return on === rows.length ? "Magnet holes: on" : on === 0 ? "Magnet holes: off" : `Magnet holes: on for ${on} of ${rows.length} bins`;
 }
 
-/** Label cards the bins call for: one per card slot, one per divider holder the generator builds. */
-export function labelCards(rows: QueueRow[]): { slots: number; dividers: number } {
-  let slots = 0, dividers = 0;
+/** Label cards the bins call for: one per card slot, one per divider holder the generator builds (from its PLAN, T217).
+ *  `checking`: some bin's answer is not in yet (it is asked for; the caller redraws on onPlan). */
+export function labelCards(rows: QueueRow[]): { slots: number; dividers: number; checking: boolean } {
+  let slots = 0, dividers = 0, checking = false;
   for (const r of rows) {
     if (r.item.kind === "card") continue;
-    const s = withDefaults(r.item.spec);
-    const g = geometry(s);
-    if (g.slot || g.vslot) slots += Math.max(1, r.item.placed);
-    dividers += checkDividerLabels(s).filter((d) => d.ok).length * Math.max(1, r.item.placed);
+    const a = planNow(r.item.spec);
+    if (!a) { checking = true; void planFor(r.item.spec); continue; }
+    if (!a.plan) continue; // the generator refuses it: the row is blocked
+    const n = Math.max(1, r.item.placed);
+    if (a.plan.slot || a.plan.vslot) slots += n;
+    dividers += holdersOf(r.item.spec, a.plan).filter((d) => d.ok).length * n;
   }
-  return { slots, dividers };
+  return { slots, dividers, checking };
 }
 
 /** Packs what is finished and hands it to the browser; `msg` says how it went. */

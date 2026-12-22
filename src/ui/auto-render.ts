@@ -5,6 +5,7 @@
 // 869 ms when the old one finishes first; WebKit is about even, 1218/1674 against 1427/1528).
 import { RenderClient, type Job } from "../render/client.ts";
 import { toDefines, type BinSpec } from "../model/bin.ts";
+import { putLogs } from "../render/plan-client.ts";
 
 /** A render as the preview shows it: OFF from the preview worker (part colors, T163), STL from Render STL. */
 export interface Shown { data: ArrayBuffer; format: "stl" | "off" }
@@ -65,12 +66,14 @@ export function createAutoRender(entry: string, show: (r: Shown, spec: BinSpec, 
       onState("waiting", key);
       timer = setTimeout(async () => {
         timer = null;
-        const j = client().render(entry, toDefines(asked), "manifold", "off");
+        // T217: plan_echo adds the generator's PLAN line to the logs (no geometry change); it fills the plan cache.
+        const j = client().render(entry, [...toDefines(asked), "-D", "plan_echo=true"], "manifold", "off");
         job = j;
         onState("rendering", key);
         const r = await j.result;
         if (job === j) job = null;
         if (r.exitCode === "cancelled") return;
+        if (r.ok) putLogs(asked, r.logs);
         if (r.ok && r.off) {
           const shown: Shown = { data: r.off, format: "off" };
           cachePut(key, shown);

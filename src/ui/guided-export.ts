@@ -11,6 +11,7 @@ import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, labelCards, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { exportQueue as q, rowsOfCase, type QueueRow } from "./export.ts";
 import { fmtApprox } from "../export/estimate.ts";
+import { onPlan } from "../render/plan-client.ts";
 
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const FINISHED = new Set(["done", "failed", "cancelled"]);
@@ -101,7 +102,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient) {
     $("gx-files").innerHTML = filesRowsHtml("gx", todo, f);
     $("gx-magnets").textContent = magnetsLine(todo);
     const cards = labelCards(todo);
-    $("gx-cards").textContent = cards.slots + cards.dividers
+    $("gx-cards").textContent = cards.checking ? "Label cards: checking…" : cards.slots + cards.dividers
       ? `Label cards: ${cards.slots} for card slots, ${cards.dividers} for divider holders. Render them in the Workshop (Printed label card).`
       : ""; // M-10: no line when no card is needed
   };
@@ -135,8 +136,9 @@ export function mountExportStep(el: HTMLElement, client: RenderClient) {
     drawQueue();
     if (!editingBed) drawBed();
   });
+  const offPlan = onPlan(() => { if (root.isConnected && !q.flags().running && q.rows().some((r) => r.item.checking)) { q.sync(); drawQueue(); } }); // T217: blocks and card counts land
   const tick = setInterval(() => {
-    if (!root.isConnected) { clearInterval(tick); offBind(); offStore(); return; }
+    if (!root.isConnected) { clearInterval(tick); offBind(); offStore(); offPlan(); return; }
     for (const r of q.rows()) if (r.status === "rendering") {
       for (const cell of root.querySelectorAll(`li[data-row="${CSS.escape(r.item.key)}"] .st`)) cell.textContent = q.statusText(r);
     }
