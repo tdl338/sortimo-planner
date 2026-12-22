@@ -114,8 +114,8 @@ test("ghost: valid draws green rings, blocked is red with a hatch and no rings",
   assert.ok(bad.includes("#B42318") && bad.includes("clip-path") && !bad.includes("<rect "));
 });
 
-test("selection: grown path and four handles", () => {
+test("selection: grown path, no square corner marks (T206)", () => {
   const svg = selectionSvg({ x: 0, y: 0, w: 52, h: 52 }, 2);
   assert.ok(svg.includes("#2B59C3"));
-  assert.equal((svg.match(/<rect /g) ?? []).length, 4);
+  assert.equal((svg.match(/<rect /g) ?? []).length, 0);
 });

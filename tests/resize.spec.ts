@@ -181,3 +181,32 @@ test("T181: a corner of a linked bin asks the Workshop's choices; Update changes
   const back = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec);
   expect([back.footprintX, back.footprintY]).toEqual([2, 2]);
 });
+
+test("T206: a corner or side drag by half a cell gives a half size; no square corner marks", async ({ page }) => {
+  await addTypes(page, [[4, 2]]);
+  await placeType(page, "4x2");
+  await page.locator("#grid g.bin").nth(0).click();
+  await expect(page.locator(".bin-selection rect")).toHaveCount(0);
+  await grab(page, "right", 0.5, 0);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "4.5x2");
+  await page.mouse.up();
+  await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
+  let q = (await placements(page))[0]!;
+  expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([4.5, 2]);
+  await grab(page, "back", 0, 0.5);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "4.5x2.5");
+  await page.mouse.up();
+  await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
+  q = (await placements(page))[0]!;
+  expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([4.5, 2.5]);
+  await grabCorner(page, "left-front", 0, 0); // a corner with no move changes nothing
+  await page.mouse.up();
+  await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
+  await page.locator("#grid g.bin").nth(0).click();
+  await grabCorner(page, "right-back", -0.5, -0.5);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "4x2");
+  await page.mouse.up();
+  await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
+  q = (await placements(page))[0]!;
+  expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([4, 2]);
+});

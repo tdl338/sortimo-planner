@@ -66,15 +66,12 @@ const moved = (r: Rect, e: SeenEdge, v: number): Rect =>
 /** Drag one edge (as seen) to `at` (cells). The opposite edge stays. Nearest size that works wins, so it stops at a neighbor. */
 export function resize(kind: CaseKind, q: Shaped, edge: SeenEdge, at: number, others: Rect[]): Shaped {
   const r = rect(q), horizontal = edge === "left" || edge === "right";
-  // A half cell is only offered when it fills a half gap: it fits, and half a cell further does not (T128's rule for drops).
-  const out = edge === "left" || edge === "front" ? -0.5 : 0.5, from = edgeAt(r, edge);
-  const fillsGap = (e: number) =>
-    (e - from) * out > 0 && !shape(kind, q.spec, q.rot, moved(r, edge, e + out), others, true) ? shape(kind, q.spec, q.rot, moved(r, edge, e), others, true) : null;
+  const from = edgeAt(r, edge);
   let best: Shaped = { ...q }, d = Math.abs(at - from);
   const max = horizontal ? CASES[kind].cellsX : CASES[kind].cellsY;
   for (let e = 0; e <= max + EPS; e += 0.5) {
     if (Math.abs(at - e) >= d - EPS) continue;
-    const s = shape(kind, q.spec, q.rot, moved(r, edge, e), others) ?? fillsGap(e);
+    const s = shape(kind, q.spec, q.rot, moved(r, edge, e), others, true); // T206: a drag steps half cells wherever the half fits
     if (s) { best = s; d = Math.abs(at - e); }
   }
   return best;

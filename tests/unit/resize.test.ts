@@ -15,10 +15,10 @@ const t = (name: string, got: unknown, want: string) => { const g = typeof got =
 test("loose-math resize / fit examples", () => {
     const q22 = { x: 0, y: 3, rot: 0, spec: bin(2, 2, { zonesX: '1,2' }) };
     t('320: right edge to 3.2 -> 3 wide', show('320', resize('320', q22, 'right', 3.2, [])), '3x2 at B–C, 1–3 rot 0 · label back · X 1,2');
-    t('320: half cell is skipped (2.4)', show('320', resize('320', q22, 'right', 2.4, [])), '2x2 at B–C, 1–2 rot 0 · label back · X 1,2');
+    t('320: T206 a drag steps half cells (2.4 -> 2.5)', show('320', resize('320', q22, 'right', 2.4, [])), '2.5x2 at B–C, 1–3 rot 0 · label back · X 1,2');
     t('320: stops at a neighbor in column 4', show('320', resize('320', q22, 'right', 6, [{ x: 3, y: 0, w: 2, h: 6 }])), '3x2 at B–C, 1–3 rot 0 · label back · X 1,2');
     t('320: a neighbor right next to it: no change', show('320', resize('320', q22, 'right', 6, [{ x: 2, y: 0, w: 2, h: 6 }])), '2x2 at B–C, 1–2 rot 0 · label back · X 1,2');
-    t('320: never under 1 cell', show('320', resize('320', q22, 'right', -2, [])), '1x2 at B–C, 1 rot 0 · label back · X 1,2');
+    t('320: never under half a cell', show('320', resize('320', q22, 'right', -2, [])), '0.5x2 at B–C, 1 rot 0 · label back · X 1,2');
     t('320: handle edge down moves y', show('320', resize('320', q22, 'front', 1, [])), '2x4 at B–E, 1–2 rot 0 · label back · X 1,2');
     t('320: hinge edge to the wall', show('320', resize('320', q22, 'back', 9, [])), '2x3 at A–C, 1–2 rot 0 · label back · X 1,2');
     const q90 = { x: 0, y: 3, rot: 90, spec: bin(2, 3) };

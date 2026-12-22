@@ -330,12 +330,10 @@ export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect:
   return s + `</g>`;
 }
 
-/** Selection: the outline grown 1.6 mm, 2.5 px blue, and four 8 px square handles on its corners. */
+/** Selection: the outline grown 1.6 mm, 2.5 px blue. (T206: the square corner marks are gone; the Plan draws round grips.) */
 export function selectionSvg(rect: MmRect, pxPerMm: number): string {
   const px = (n: number) => n / pxPerMm, o = outlineOf(rect), g = 1.6;
   const x = o.x - g, y = o.y - g, w = o.w + 2 * g, h = o.h + 2 * g;
   let s = `<g class="bin-selection"><path d="${chamferPath(x, y, w, h, CHAMFER_MM + g * 0.4)}" fill="none" stroke="${BLUE}" stroke-width="${f(px(2.5))}"/>`;
-  for (const [hx, hy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]] as const)
-    s += `<rect x="${f(hx - px(4))}" y="${f(hy - px(4))}" width="${f(px(8))}" height="${f(px(8))}" fill="#fff" stroke="${BLUE}" stroke-width="${f(px(1.5))}"/>`;
   return s + `</g>`;
 }
