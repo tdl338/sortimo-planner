@@ -223,7 +223,7 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
     }
     const tall = tooTallFor(inst.kind, s);
     if (tall) out.push({ level: "warn", message: `${name} ${tall}`, ...at });
-    const bed = checkBin(s, project.settings).find((x) => x.code === "bed");
+    const bed = checkBin(s, project.settings, [] /* the bed is an app rule */).find((x) => x.code === "bed");
     if (bed) out.push({ level: "warn", message: `${name}: ${bed.message}`, ...at });
   });
   return out;

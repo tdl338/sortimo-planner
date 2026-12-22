@@ -5,7 +5,7 @@ import { designBin, newPlacementId, type CaseInstance, type Placement } from "..
 import { libCardsHtml } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
-import { DEFAULT_BIN, DIVIDER_RANGE, WALL_RANGE, thicknessIn, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
+import { DEFAULT_BIN, DIVIDER_RANGE, WALL_RANGE, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
 import { newBinSpec } from "../model/defaults.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
@@ -18,6 +18,8 @@ import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
 import { createAutoRender, cachePut, renderKey } from "./auto-render.ts";
+import { PLAN_CODES, cardsFromPlan, entryKeys, issuesFrom, type CardNeedList } from "../model/plan.ts";
+import { planFor, planNow, planSoon } from "../render/plan-client.ts";
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { issueText, labelPickerHtml, mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
@@ -336,10 +338,37 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   });
 
   let lastIssues: ReturnType<typeof checkBin> = [];
+  // T217: the generator's own verdicts (its PLAN, from the rules entry in a worker, cached). Until this spec's answer is
+  // in, the last one stays, marked "Checking…".
+  let checking = false, lastCards: CardNeedList = [];
   // N-07a: while Top shows, the red box under the drawing replaces checkBin's own no-room holder lines.
   const showIssues = () => {
     const shown = wsView === "top" && noFitLines(spec).length ? lastIssues.filter((i) => !(i.code === "divider-label" && / mm clear/.test(i.message))) : lastIssues;
-    issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: issueText(spec, i.message) })));
+    issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: issueText(spec, i.message) })),
+      ...(checking ? [Object.assign(document.createElement("li"), { className: "checking", textContent: "Checking with the generator…" })] : []));
+    issuesEl.dataset.checking = checking ? "1" : "";
+  };
+  /** Issues and cards from the generator's answer for this spec; asks for it when it is not in yet. */
+  const showChecks = () => {
+    const a = planNow(spec);
+    const { bedX, bedY } = store.project.settings;
+    const ctx = { caseKind: wsCaseKind(), bedX, bedY };
+    const issues = issuesFrom(spec, ctx, a);
+    checking = !issues;
+    // Checking: the app and form rules apply at once (a footprint too big never auto-renders); the generator's own
+    // verdicts stay as last answered until this spec's answer is in.
+    lastIssues = issues ?? [...checkBin(spec, ctx, []), ...lastIssues.filter((i) => PLAN_CODES.has(i.code))];
+    if (a?.plan) lastCards = cardsFromPlan(spec, a.plan);
+    else if (a) lastCards = [];
+    const cards = lastCards, nCards = cards.reduce((t, c) => t + c.count, 0);
+    $("cards-n").textContent = `${nCards} ${nCards === 1 ? "card" : "cards"}`;
+    $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use a slot label style.";
+    showIssues();
+    renderBtn.disabled = lastIssues.some((i) => i.level === "block"); // while checking: the last answer's (a 20-40 ms wait)
+    if (!a) {
+      const asked = renderKey(spec);
+      void planFor(spec, true).then((got) => { if (got && el.isConnected && renderKey(spec) === asked) { showChecks(); placeBar(); autoWant(); } });
+    }
   };
   // T160: the real render comes by itself when the form rests, while the 3D view shows.
   const auto = createAutoRender(ENTRY, (r, asked, stale) => {
@@ -396,11 +425,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       cardsInExport: (form.elements.namedItem("cardsInExport") as HTMLInputElement).checked,
     };
     // A holder that is no longer in the code loses its own text.
-    const keys = new Set(checkDividerLabels(spec).map((r) => r.entry));
+    const keys = new Set(entryKeys(spec));
     if (spec.holderTexts.some(([k]) => !keys.has(k))) spec.holderTexts = spec.holderTexts.filter(([k]) => keys.has(k));
-    const cards = cardsOf(spec), nCards = cards.reduce((t, c) => t + c.count, 0);
-    $("cards-n").textContent = `${nCards} ${nCards === 1 ? "card" : "cards"}`;
-    $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use a slot label style.";
     form.querySelectorAll<HTMLElement>("[data-custom]").forEach((e) => (e.hidden = hs !== "custom"));
     $("divh-out").textContent = `${spec.dividerHeight}%`;
     // T146 (A38): show only what applies; hidden fields keep their values, so switching back restores them.
@@ -415,13 +441,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     };
     el.querySelectorAll<HTMLElement>("[data-needs]").forEach((e) => (e.hidden = !e.dataset.needs!.split(" ").every((k) => applies[k])));
     const { bedX, bedY } = store.project.settings;
-    const issues = checkBin(spec, { caseKind: wsCaseKind(), bedX, bedY });
     const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM;
     const fitsBed = (fx <= bedX && fy <= bedY) || (fy <= bedX && fx <= bedY);
     $("size-mm").textContent = `${fx} × ${fy} mm · ${fitsBed ? "fits" : "does not fit"} print bed ${bedX} × ${bedY}`;
     $("size-line").classList.toggle("warn", !fitsBed);
-    lastIssues = issues; showIssues();
-    renderBtn.disabled = issues.some((i) => i.level === "block");
+    showChecks();
     applyLoose();
     libState();
     placeBar();
@@ -814,7 +838,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     }
     svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : svMode() === "update" ? `Update v${opened!.n}` : svMode() === "this" ? "Save this bin" : changes.length ? `Save v${next}` : "Save name";
     $("sv-title").textContent = eb ? (changes.length ? `Save changes to ${designBin(eb).name}` : `Save ${designBin(eb).name}`) : "Save to the library";
-    const warn: string[] = checkBin(spec, { caseKind: wsCaseKind() }).filter((i) => i.code === "too-tall").map((i) => i.message);
+    const warn: string[] = checkBin(spec, { caseKind: wsCaseKind() }, [] /* too-tall is an app rule */).filter((i) => i.code === "too-tall").map((i) => i.message);
     if (eb && mode === "version") {
       const over = store.project.cases.filter((c) => heightMm(spec.height) > CASES[c.kind].maxBinHeightMm + 1e-6 && c.placements.some((q) => q.ref?.id === eb.id));
       for (const c of over) {
@@ -947,6 +971,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   renderBtn.onclick = async () => {
     read();
     if (renderBtn.disabled) return;
+    if (!planNow(spec)) { // T217: wait for the generator's verdict on these settings (its PLAN may block them)
+      renderBtn.disabled = true;
+      status.textContent = "Checking…";
+      await planSoon(spec);
+      status.textContent = "";
+      read();
+      if (renderBtn.disabled) return;
+    }
     if (wsView === "holders" || wsView === "top") showView("3d"); // the result shows under the preview
     renderBtn.disabled = true;
     cancelBtn.hidden = false;

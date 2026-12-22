@@ -15,6 +15,7 @@ import { heightTag } from "./assembly-plan.ts";
 import { CASES } from "../model/cases.ts";
 import { caseLabel, placed, placedSpec, specOf } from "../model/layout.ts";
 import { cacheKey, exportItems, placementKey, sameBin, type ExportItem } from "../export/items.ts";
+import { onPlan, planFor, planNow, planSoon } from "../render/plan-client.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
 import { estimateMs, fmtApprox, remainingMs } from "../export/estimate.ts";
@@ -87,7 +88,10 @@ const etaText = () => { const p = progress(); return p.etaMs > 0 || p.running ? 
 function syncRows() {
   if (state.running) return;
   const old = state.rows;
-  const items = exportItems(store.project);
+  // T217: blocks and cards come from the generator's answer; a spec still being checked is asked for here, and the
+  // rows are rebuilt when its answer lands (onPlan in the mount).
+  const items = exportItems(store.project, planNow);
+  for (const it of items) if (it.checking) void planFor(it.spec);
   state.rows = items.map((item) => {
     const prev = old.find((r) => r.item.key === item.key && sameBin(r.item.spec, item.spec));
     const row: Row = { item, picked: prev ? prev.picked : item.placed > 0 && !item.blocked, status: "idle" };
@@ -115,7 +119,21 @@ let wake: (() => void) | null = null;
 const nudge = () => { const w = wake; wake = null; w?.(); };
 
 /** Renders `only` (default: every picked bin that is not done), one at a time, honoring pause and order. Files are packed on request (the Files panel), not at the end. */
+let prechecking = false;
 async function runExport(client: RenderClient, only?: Row[]) {
+  // T217: a bin the generator has not answered for yet is asked first (its PLAN may block it); capped, so a dead
+  // engine never holds the queue (the render itself then says what failed).
+  const unknown = (only ?? state.rows).filter((r) => r.picked && r.item.checking);
+  if (unknown.length && !state.running) {
+    if (prechecking) return;
+    prechecking = true;
+    try { await Promise.all(unknown.map((r) => planSoon(r.item.spec))); }
+    finally { prechecking = false; }
+    const keys = only?.map((r) => r.item.key);
+    syncRows();
+    if (keys) only = state.rows.filter((r) => keys.includes(r.item.key));
+    changed();
+  }
   const todo = (only ?? state.rows).filter((r) => r.picked && !r.item.blocked);
   if (!todo.length || state.running) return;
   state.running = true;
@@ -346,6 +364,7 @@ let onPage = () => false;
 
 function statusText(r: Row): string {
   if (r.item.blocked) return `Can't render: ${r.item.blocked}`;
+  if (r.item.checking && r.status === "idle") return "Checking…"; // T217: the generator's answer is on its way
   switch (r.status) {
     case "idle": return "Not started";
     case "queued": return "Waiting";
@@ -442,6 +461,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
 
   redraw = draw;
   const offStore = store.subscribe(() => { syncRows(); fileMsg = ""; draw(); });
+  const offPlan = onPlan(() => { if (root.isConnected && !state.running && state.rows.some((r) => r.item.checking)) { syncRows(); draw(); } });
   const tick = setInterval(() => {
     if (!root.isConnected) return;
     for (const r of state.rows) if (r.status === "rendering") {
@@ -456,6 +476,7 @@ export function mountExport(el: HTMLElement, client: RenderClient) {
     obs.disconnect();
     clearInterval(tick);
     offStore();
+    offPlan();
     if (redraw === draw) redraw = null;
   }).observe(el, { childList: true });
   draw();

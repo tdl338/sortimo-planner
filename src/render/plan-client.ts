@@ -101,6 +101,7 @@ export function planNow(spec: BinSpec): PlanAnswer | undefined {
 }
 
 let latestJob: Job | null = null;
+let busy = 0; // our runs not finished yet
 /**
  * The generator's answer for this bin: memory, then IndexedDB, then a run of the rules entry. `latest`: a newer
  * latest ask drops an older one that has not started (typing in the Workshop), so the queue never fills with
@@ -120,11 +121,17 @@ export function planFor(spec: BinSpec, latest = false): Promise<PlanAnswer | und
       const fromDb = st ? answerOf(st) : undefined;
       if (fromDb) { memPut(mk, fromDb); landed(); return fromDb; }
       if (latest && latestJob && latestJob.status === "queued") client().cancel(latestJob.id);
+      // J-04: the engine did not load last time: start it again, once nothing of ours is running on it.
+      if (own?.setupError && busy === 0) own.restart();
       const j = client().render(RULES_ENTRY, defines, "manifold", "echo", RULES_FILES);
       if (latest) latestJob = j;
-      const r = await j.result;
+      busy++;
+      const r = await j.result.finally(() => busy--);
       if (r.exitCode === "cancelled") return undefined;
       const lines = (r.echo ?? "").split("\n");
+      // Not an answer: the engine did not load or the run broke without the generator saying why. Nothing is kept,
+      // so the next ask runs again (the bin stays "checking", never blocked by a network failure).
+      if (!r.ok && !/^ERROR:/m.test(r.logs.concat(lines).join("\n"))) return undefined; // no landed(): listeners would ask again at once and loop on a dead engine
       let a: PlanAnswer | undefined;
       try { const plan = r.ok ? planFromLogs(lines) : null; a = plan ? { plan } : { error: errorOf(r.logs.concat(lines)) }; }
       catch (e) { a = { error: String(e) }; }
@@ -132,7 +139,7 @@ export function planFor(spec: BinSpec, latest = false): Promise<PlanAnswer | und
       const line = lines.find((l) => l.startsWith("ECHO: PLAN = "));
       // Only the generator's own verdicts are kept; a worker that failed to load (no answer at all) is asked again.
       if (line) void store(gen, defines, { line });
-      else if (!r.ok && /^ERROR:/m.test(r.logs.concat(lines).join("\n"))) void store(gen, defines, { error: a.error! });
+      else if (!r.ok) void store(gen, defines, { error: a.error! });
       landed();
       return a;
     })();
@@ -140,6 +147,10 @@ export function planFor(spec: BinSpec, latest = false): Promise<PlanAnswer | und
     try { return await p; } finally { flight.delete(mk); }
   });
 }
+
+/** planFor, but gives up waiting after `ms` (a dead engine never holds a Render or an Export start). */
+export const planSoon = (spec: BinSpec, ms = 15_000): Promise<PlanAnswer | undefined> =>
+  Promise.race([planFor(spec), new Promise<undefined>((ok) => setTimeout(() => ok(undefined), ms))]);
 
 /** A render of the bin entry with plan_echo=true has the same PLAN in its logs: keep it (no second run). */
 export function putLogs(spec: BinSpec, logs: readonly string[]) {

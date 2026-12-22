@@ -137,6 +137,12 @@ export function holdersOf(spec: BinSpec, plan: Plan): Holder[] {
   });
 }
 
+export type CardNeedList = CardNeed[];
+
+/** The divider label entries of a spec, keyed as holders are ("col,row,face"; a malformed entry is its own text). */
+export const entryKeys = (spec: BinSpec): string[] =>
+  parseEntries(withDefaults(spec).dividerLabels).map((e) => (e[0] === undefined || e[1] === undefined ? String(e[2]) : `${e[0]},${e[1]},${e[2]}`));
+
 /** The printed cards this bin needs, from the plan: the label slot's card, and one per holder the generator builds. */
 export function cardsFromPlan(spec: BinSpec, plan: Plan): CardNeed[] {
   const s = withDefaults(spec), out: CardNeed[] = [];
@@ -158,6 +164,9 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
  * divider-under-label warning. The generator's asserts (thickness ranges, text facing, card depth) stop its run, so
  * those stay form checks in bin.ts (formIssues).
  */
+/** The issue codes that come from the generator's answer (planIssues, or its refusal). */
+export const PLAN_CODES: ReadonlySet<string> = new Set(["min-height", "slot-no-fit", "scoop-room", "divider-label", "divider-under-label", "generator"]);
+
 export function planIssues(spec: BinSpec, plan: Plan): Issue[] {
   const s = withDefaults(spec), out: Issue[] = [];
   const block = (code: string, message: string) => out.push({ level: "block", code, message });
