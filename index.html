@@ -15,13 +15,14 @@
         <span class="top-gap"></span>
         <button type="button" id="export-pill" class="export-pill" hidden aria-label="Export progress: open the Export view"><progress aria-hidden="true"></progress><span class="pill-text"></span></button>
         <button type="button" id="lib-btn" class="ghost">Library · <span id="lib-n">0</span></button>
-        <button type="button" id="project-share" class="ghost">Share link</button>
+        <button type="button" id="project-share" class="ghost"><span class="share-label"><span class="share-idle">Share link</span><span class="share-done">Link copied</span></span></button>
       </div>
       <div class="top-row top-sub">
         <div id="mode-switch" class="mode-switch" role="group" aria-label="Canvas"></div>
         <span id="engine" class="muted">Loading engine…</span>
         <span id="project-msg" class="muted" role="status"></span>
       </div>
+      <span id="share-live" class="sr-only" role="status" aria-live="polite"></span>
     </header>
     <main id="view"></main>
     <footer class="site-footer muted"><nav class="foot-links" aria-label="About this site"><a href="#about">About</a> · <a href="#howto">How it works</a><span id="engine-foot"></span></nav> <span class="foot-legal">Not affiliated with, endorsed by or sponsored by Sortimo.</span> <span class="foot-tm">Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit.</span></footer>

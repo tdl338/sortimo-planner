@@ -124,8 +124,8 @@ test("a custom pick shows everywhere and survives a reload and a share link", as
 
   // Share link, opened in a fresh browser.
   await page.click("#project-share");
-  await expect(page.locator("#project-msg")).toHaveAttribute("data-link", /#p=[A-Za-z0-9_-]+$/);
-  const link = (await page.locator("#project-msg").getAttribute("data-link"))!;
+  await expect(page.locator("#project-share")).toHaveAttribute("data-link", /#p=[A-Za-z0-9_-]+$/);
+  const link = (await page.locator("#project-share").getAttribute("data-link"))!;
   const fresh = await browser.newContext();
   const other = await fresh.newPage();
   await other.goto(link);

@@ -38,8 +38,8 @@ test("autosave, save/open file, share link, new project (S-01)", async ({ page }
 
   // Share link.
   await page.click("#project-share");
-  await expect(page.locator("#project-msg")).toHaveAttribute("data-link", /#p=[A-Za-z0-9_-]+$/);
-  const link = (await page.locator("#project-msg").getAttribute("data-link"))!;
+  await expect(page.locator("#project-share")).toHaveAttribute("data-link", /#p=[A-Za-z0-9_-]+$/);
+  const link = (await page.locator("#project-share").getAttribute("data-link"))!;
 
   // New asks first; saying no keeps the work.
   answer = false;
@@ -90,9 +90,11 @@ test("name box keeps typing across other edits; long share link offers a file (T
   }));
   const dialogs: string[] = [];
   page.on("dialog", (d) => { dialogs.push(d.message()); void d.accept(); });
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#project-share")]);
+  await page.click("#project-share");
+  await expect(page.locator("#share-pop")).toContainText(/characters long.*Save a file instead\?/);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#share-save")]);
   expect(dl.suggestedFilename()).toBe("Half_typed.sortimo.json");
-  expect(dialogs[0]).toMatch(/characters long.*Save a file instead\?/);
+  expect(dialogs).toEqual([]);
 });
 
 // A schema 1 project as an old file, autosave or share link has it: portrait 320, 6 x 8 cells.

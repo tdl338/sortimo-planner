@@ -6,6 +6,7 @@ import { decodeShare, encodeShare, FILE_EXT, isEmpty, parseProject, SHARE_PREFIX
 import { lastReplaced, rememberRecent, START_HASH } from "./onboarding.ts";
 import { safeName } from "../export/zip.ts";
 import { saveFile } from "./save-file.ts";
+import { icon } from "./icons.ts";
 
 /** Replaces the project after asking, when there is work to lose. */
 export function replaceProject(next: Project, what: string): boolean {
@@ -30,7 +31,8 @@ export async function openShared(code: string): Promise<boolean> {
 
 export function mountProjectBar(el: HTMLElement, remount: () => void) {
   // J-03: a project switcher as on the frames ("Service van ▾ · 3 cases"): the name edits in place; the menu holds
-  // New, Open file, Save file and the last project New or Open replaced. Share link and the message line sit in the top bar.
+  // New, Open file, Save file and the last project New or Open replaced. Share link and the message line sit in the top bar;
+  // Share link reports at its own button (A35), not on the message line.
   el.innerHTML = `
     <input id="project-name" aria-label="Project name" maxlength="80">
     <button type="button" class="ghost" id="project-menu" aria-haspopup="true" aria-expanded="false" aria-controls="project-pop" aria-label="Project menu">▾</button>
@@ -109,18 +111,82 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
     saveFile(new Blob([toFileText(store.project)], { type: "application/json" }), safeName(store.project.name) + FILE_EXT);
   };
 
-  $("project-share").onclick = async () => {
+  mountShare(() => save.click());
+}
+
+// A35: the result of Share link shows at the button (check + "Link copied"), with a popover under it when there is
+// more to say: a very long link (save a file instead?) or a failed copy (the link, selected, to copy by hand).
+function mountShare(saveInstead: () => void) {
+  const btn = document.getElementById("project-share") as HTMLButtonElement;
+  const live = document.getElementById("share-live")!;
+  const pop = document.createElement("div");
+  pop.id = "share-pop";
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", "Share link");
+  pop.hidden = true;
+  document.body.append(pop);
+
+  let timer = 0;
+  const copied = (on: boolean) => {
+    clearTimeout(timer);
+    btn.classList.toggle("copied", on);
+    btn.querySelector(":scope > svg.ico")?.remove();
+    btn.insertAdjacentHTML("afterbegin", icon(on ? "check" : "link"));
+    if (on) timer = window.setTimeout(() => copied(false), 2000);
+  };
+  // Under the button, right edges aligned, kept 8 px inside the window (the phone top bar wraps).
+  const place = () => {
+    if (pop.hidden) return;
+    const r = btn.getBoundingClientRect(), width = document.documentElement.clientWidth;
+    pop.style.left = `${Math.max(8, Math.min(r.right - pop.offsetWidth, width - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${r.bottom + 6}px`;
+  };
+  const hide = () => { pop.hidden = true; };
+  const close = () => { hide(); btn.focus(); };
+  const show = (url: string, ok: boolean) => {
+    const long = url.length > SHARE_WARN;
+    const warn = `This link is ${url.length} characters long; chat apps and email often cut links that long. Save a file instead?`;
+    pop.innerHTML = `
+      ${ok ? "" : `<p><strong>Could not copy.</strong> Copy this link by hand. It holds the whole project; nothing is uploaded.</p>
+      <input type="text" id="share-url" readonly aria-label="Share link">`}
+      ${long ? `<p>${warn}</p>` : ""}
+      <div class="share-pop-actions">
+        ${long ? '<button type="button" class="ghost" id="share-save">Save a file instead</button>' : ""}
+        <button type="button" class="ghost" id="share-close">Close</button>
+      </div>`;
+    pop.hidden = false;
+    place();
+    pop.querySelector<HTMLButtonElement>("#share-close")!.onclick = close;
+    const file = pop.querySelector<HTMLButtonElement>("#share-save");
+    if (file) file.onclick = () => { close(); copied(false); saveInstead(); };
+    const input = pop.querySelector<HTMLInputElement>("#share-url");
+    if (input) {
+      input.value = url;
+      input.focus();
+      input.setSelectionRange(0, url.length, "backward"); // selected, with the start of the link in view
+    } else file?.focus();
+    live.textContent = [ok ? "Link copied." : "Could not copy the link. Copy it by hand from the box.", long ? warn : ""].join(" ").trim();
+  };
+
+  btn.onclick = async () => {
+    hide();
+    copied(false);
+    live.textContent = ""; // so a second press is announced again
     const url = `${location.origin}${location.pathname}${location.search}#${SHARE_PREFIX}${await encodeShare(store.project)}`;
-    msg.dataset.link = url;
-    if (url.length > SHARE_WARN && confirm(`This link is ${url.length} characters long; chat apps and email often cut links that long. Save a file instead?`)) {
-      save.click();
-      return;
-    }
+    btn.dataset.link = url;
+    let ok = true;
     try {
       await navigator.clipboard.writeText(url);
-      say(`Link copied (${url.length} characters). It holds the whole project; nothing is uploaded.`);
     } catch {
-      prompt("Copy this link. It holds the whole project; nothing is uploaded.", url);
+      ok = false;
     }
+    if (ok) copied(true);
+    if (!ok || url.length > SHARE_WARN) show(url, ok);
+    else live.textContent = `Link copied (${url.length} characters). It holds the whole project; nothing is uploaded.`;
   };
+  document.addEventListener("pointerdown", (e) => { if (!pop.hidden && !pop.contains(e.target as Node) && !btn.contains(e.target as Node)) hide(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) close(); });
+  window.addEventListener("resize", place);
+  window.addEventListener("scroll", place, { capture: true, passive: true });
+  window.addEventListener("hashchange", hide);
 }
