@@ -5,10 +5,10 @@ import { icon } from "./icons.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
-import { addSizeBin, latest, placementCount, removeBin } from "../model/library.ts";
+import { addBin, addSizeBin, copyName, latest, placementCount, removeBin } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop } from "./workshop.ts";
 import { binTint, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
@@ -42,6 +42,28 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 /** PL-03 preset sizes, in cells (design X-3). */
 export const SIZES: readonly [number, number][] = [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2], [3, 3], [4, 3], [1.5, 3], [1.5, 5]];
 const setNote = (t: string) => { const e = document.getElementById("place-note"); if (e) e.textContent = t; };
+// T128 (Q46): a trim makes a loose copy; the note offers Undo until the project changes again.
+let editGen = 0;
+store.subscribe(() => { editGen++; });
+function trimNote(text: string, before: Pick<Project, "library" | "cases">) {
+  const e = document.getElementById("place-note");
+  if (!e) return;
+  const gen = editGen;
+  e.innerHTML = `${esc(text)} <button type="button" class="ghost link-btn" id="trim-undo">Undo</button>`;
+  e.querySelector<HTMLButtonElement>("#trim-undo")!.onclick = () => {
+    if (editGen !== gen) return setNote("Can't undo the trim: the layout changed since.");
+    store.update((p) => { p.library = before.library; p.cases = before.cases; });
+    setNote("Trim undone.");
+  };
+}
+/** T128: a copy of library bin `from` trimmed to fx x fy, as a separate bin (it no longer follows the original). */
+function trimmedCopy(p: Project, fromId: string, fx: number, fy: number): string | null {
+  const b = p.library.find((x) => x.id === fromId);
+  if (!b) return null;
+  const nb = addBin(p, newId("bin"), copyName(b.name, p.library.map((x) => x.name)), { ...latest(b).spec, footprintX: fx, footprintY: fy });
+  nb.tint = binTint(b);
+  return nb.id;
+}
 
 function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
   const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;
@@ -413,7 +435,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   // --- PL-05: drag a size or a library card onto the case ----------------------
   let dropSrc: { size?: [number, number]; bin?: string } | null = null;
-  let dropAt: { x: number; y: number; rot: Rot; valid: boolean } | null = null;
+  let dropAt: { x: number; y: number; rot: Rot; valid: boolean; trim?: [number, number] } | null = null;
   host.addEventListener("dragstart", (ev) => {
     const t = ev.target as HTMLElement;
     const size = t.closest<HTMLElement>("[data-size]"), card = t.closest<HTMLElement>("li.lib-card[data-bin]");
@@ -454,6 +476,9 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     let best = null as { x: number; y: number; rot: Rot; d: number } | null;
     // In a 120 a half-strip-across turn (0°/180°) is tried before the rest, so the strip goes to the half column when it can.
     const order = turnTiers(inst.kind, spec, [0, 180, 90, 270]);
+    // T128: on a half space where the bin can't land as it is, it trims to fill it.
+    const t = trimToFit(inst.kind, spec, taken, at, order.flat());
+    if (t) return { x: t.x, y: t.y, rot: t.rot, valid: true, trim: [t.footprintX, t.footprintY] as [number, number] };
     for (const group of order) {
       for (const rot of group) {
         const { w, h } = footprint(spec, rot), hx = at.x - w / 2, hy = at.y - h / 2;
@@ -476,16 +501,23 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!spec || !inst) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
-    const sp = dropSpot(ev, spec), f = footprint(spec, sp.rot);
-    if (dropAt && dropAt.x === sp.x && dropAt.y === sp.y && dropAt.rot === sp.rot && dropAt.valid === sp.valid) return;
+    const sp: NonNullable<typeof dropAt> = dropSpot(ev, spec);
+    if (dropAt && dropAt.x === sp.x && dropAt.y === sp.y && dropAt.rot === sp.rot && dropAt.valid === sp.valid && String(dropAt.trim) === String(sp.trim)) return;
     dropAt = sp;
+    drawGhost(sp.trim ? { footprintX: sp.trim[0], footprintY: sp.trim[1] } : spec, sp);
+  });
+  /** The drop ghost: green "Fits", green "Trims to 0.5 × 1" (T128) or red "No room here". */
+  function drawGhost(spec: { footprintX: number; footprintY: number }, sp: { x: number; y: number; rot: Rot; valid: boolean; trim?: [number, number] }) {
+    const inst = current(store.project);
+    if (!inst) return;
+    const f = footprint(spec, sp.rot);
     const c = CASES[inst.kind], S = CELL_MM, rect = { x: sp.x * S, y: (c.cellsY - sp.y - f.h) * S, w: f.w * S, h: f.h * S };
     const o = outlineOf(rect), ppm = drawnPpm;
-    const label = sp.valid ? "Fits · drop here" : "No room here";
+    const label = !sp.valid ? "No room here" : sp.trim ? `Trims to ${f.w} × ${f.h}` : "Fits · drop here";
     const tag = `<text x="${o.x + o.w / 2}" y="${o.y + 14 / ppm}" font-size="${12 / ppm}" font-weight="700" fill="${sp.valid ? "#15803D" : "#B91C1C"}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
     svg.querySelector("#drop-ghost")?.remove();
-    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm)}${tag}</g>`);
-  });
+    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}${sp.trim ? " trim" : ""}" data-size="${f.w}x${f.h}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm)}${tag}</g>`);
+  }
   svg.addEventListener("dragleave", (ev) => { if (!svg.contains(ev.relatedTarget as Node)) clearDrop(); });
   svg.addEventListener("drop", (ev) => {
     ev.preventDefault();
@@ -494,7 +526,20 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!src || !at) return;
     if (!at.valid) return setNote("No room there: drop on a green spot.");
     setNote("");
-    const binId = src.bin ?? newSizeBin(src.size![0], src.size![1], false);
+    if (at.trim && src.bin) {
+      const before = structuredClone({ library: store.project.library, cases: store.project.cases });
+      let name = "";
+      withCase((c, p) => {
+        const id = trimmedCopy(p, src.bin!, at.trim![0], at.trim![1]);
+        if (!id) return;
+        name = p.library.find((x) => x.id === id)!.name;
+        c.placements.push({ binId: id, version: 1, rot: at.rot, x: at.x, y: at.y });
+        selected = c.placements.length - 1;
+      });
+      if (name) trimNote(`Trimmed to ${at.trim[0]} × ${at.trim[1]} to fill the half space: ${name} is a separate copy.`, before);
+      return;
+    }
+    const binId = src.bin ?? newSizeBin(...(at.trim ?? src.size!), false);
     withCase((c, p) => {
       const b = p.library.find((x) => x.id === binId);
       if (!b) return;
@@ -504,7 +549,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   });
 
   // --- drag on the grid ------------------------------------------------------
-  let drag: { i: number; dx: number; dy: number; moved: boolean; from: { x: number; y: number; rot: Rot } } | null = null;
+  let drag: { i: number; dx: number; dy: number; moved: boolean; from: { x: number; y: number; rot: Rot }; trim?: { x: number; y: number; rot: Rot; size: [number, number] } } | null = null;
   const toCells = (ev: PointerEvent) => {
     const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse()); // mm, outer top-left
     const k = current(store.project)!.kind, c = CASES[k], { gx, gy } = caseGeom(k);
@@ -529,8 +574,23 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!drag) return;
     const at = toCells(ev);
     const nx = snapHalf(at.x - drag.dx), ny = snapHalf(at.y - drag.dy);
-    const pl = current(store.project)?.placements[drag.i];
-    if (!pl || (pl.x === nx && pl.y === ny)) return;
+    const inst0 = current(store.project), pl = inst0?.placements[drag.i];
+    if (!inst0 || !pl) return;
+    // T128: over a half space where the bin can't land as it is, it waits where it began and a ghost shows the trim.
+    const ps = specOf(store.project.library, pl);
+    const others = inst0.placements.flatMap((o, j) => { const r = j !== drag!.i && rectOf(store.project.library, o); return r ? [r] : []; });
+    const t = ps && trimToFit(inst0.kind, ps, others, at, [pl.rot, ((pl.rot + 180) % 360) as Rot, ((pl.rot + 90) % 360) as Rot, ((pl.rot + 270) % 360) as Rot]);
+    if (t) {
+      const was = drag.trim;
+      drag.trim = { x: t.x, y: t.y, rot: t.rot, size: [t.footprintX, t.footprintY] };
+      drag.moved = true;
+      if (pl.x !== drag.from.x || pl.y !== drag.from.y || pl.rot !== drag.from.rot) withCase((c) => { Object.assign(c.placements[drag!.i]!, drag!.from); });
+      else if (was && was.x === t.x && was.y === t.y && was.rot === t.rot && svg.querySelector("#drop-ghost")) return;
+      drawGhost({ footprintX: t.footprintX, footprintY: t.footprintY }, { x: t.x, y: t.y, rot: t.rot, valid: true, trim: [t.footprintX, t.footprintY] });
+      return;
+    }
+    if (drag.trim) { drag.trim = undefined; svg.querySelector("#drop-ghost")?.remove(); }
+    if (pl.x === nx && pl.y === ny) return;
     drag.moved = true;
     withCase((c, p) => {
       const q = c.placements[drag!.i]!, s = specOf(p.library, q);
@@ -544,6 +604,21 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   const end = () => {
     const d = drag; drag = null;
     if (!d?.moved) return;
+    if (d.trim) {
+      // T128 (Q46): the placed copy becomes a loose copy at the trimmed size; Undo puts it back.
+      svg.querySelector("#drop-ghost")?.remove();
+      const t = d.trim, before = structuredClone({ library: store.project.library, cases: store.project.cases });
+      let name = "";
+      withCase((c, p) => {
+        const q = c.placements[d.i];
+        const id = q && trimmedCopy(p, q.binId, t.size[0], t.size[1]);
+        if (!q || !id) return;
+        Object.assign(q, { binId: id, version: 1, x: t.x, y: t.y, rot: t.rot });
+        name = p.library.find((x) => x.id === id)!.name;
+      });
+      if (name) trimNote(`Trimmed to ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).w} × ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).h} to fill the half space: ${name} is a separate copy.`, before);
+      return;
+    }
     const p = store.project, inst = current(p), q = inst?.placements[d.i], r = q && rectOf(p.library, q);
     const blocked = !!inst && !!r && inst.placements.some((o, j) => { const t = j !== d.i && rectOf(p.library, o); return !!t && overlaps(r, t); });
     if (blocked) withCase((c) => { const m = c.placements[d.i]; if (m) Object.assign(m, d.from); setNote("That spot is taken: the bin went back."); });

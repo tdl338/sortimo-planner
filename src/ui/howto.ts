@@ -20,7 +20,8 @@ export function mountHowto(el: HTMLElement) {
     The 320 takes bins up to ${c320.maxBinHeightMm} mm tall, the 330 up to ${CASES["330"].maxBinHeightMm} mm.
     A bin covers whole or half cells, in steps of 0.5, up to 8 x 6 cells (one side at most 6).
     Drag bins in the Planner and they snap to the floor nodes, one whole cell at a time (arrow keys do the same). Press R to rotate and Delete to remove the selected bin.
-    A drop on a spot that is taken or off the floor nodes is refused. The Checks list names overlaps, bins that stick out and bins off the nodes.</p>
+    A drop on a spot that is taken or off the floor nodes is refused. A whole bin dropped on a half space (the 120's half column, or a half-cell gap beside a 1.5 bin) is trimmed to half a cell across to fill it; a library bin becomes a separate copy, and the note under the plan offers Undo.
+    The Checks list names overlaps, bins that stick out and bins off the nodes.</p>
     </section>
     <section>
     <h3 id="howto-120">The 120 half column</h3>

@@ -148,3 +148,19 @@ test("I-02 R on a half bin in the 120 flips 180°; the wrong side is named in Ch
   const ok: CaseInstance = { id: "c", kind: "120", placements: [at("a", 0, 0, 180)] };
   assert.deepEqual(caseIssues(proj({ a: wide }, [ok]), ok), []);
 });
+
+test("T128: a 1x1 on the 120 half column trims to 0.5 x 1 at x 0; a 1x1 on a 0.5 gap in a 320 trims flush", async () => {
+  const { trimToFit } = await import("../../src/model/layout.ts");
+  const one = { footprintX: 1, footprintY: 1 };
+  const t = trimToFit("120", one, [], { x: 0.25, y: 2.5 })!;
+  assert.deepEqual([t.footprintX, t.footprintY, t.x], [0.5, 1, 0]);
+  assert.equal(trimToFit("120", one, [], { x: 1, y: 2.5 }), null); // a whole spot covers it
+  // 320: a 1.5 x 1 at x 0 leaves x 1.5-2 free; a 1x1 at 2.. covers the rest.
+  const taken = [{ x: 0, y: 0, w: 1.5, h: 1 }, { x: 2, y: 0, w: 1, h: 1 }];
+  const g = trimToFit("320", one, taken, { x: 1.75, y: 0.5 })!;
+  assert.deepEqual([g.footprintX, g.footprintY, g.x, g.y], [0.5, 1, 1.5, 0]);
+  assert.equal(trimToFit("320", one, [], { x: 1.75, y: 0.5 }), null);
+  // A 2 x 1 keeps its depth.
+  const w = trimToFit("120", { footprintX: 2, footprintY: 1 }, [], { x: 0.2, y: 1.4 })!;
+  assert.deepEqual([w.footprintX, w.footprintY, w.x], [0.5, 1, 0]);
+});
