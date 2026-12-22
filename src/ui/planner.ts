@@ -435,7 +435,19 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const at: [SeenEdge, number, number, number, number][] = [
       ["left", o.x - T / 2, o.y + o.h / 2 - L / 2, T, L], ["right", o.x + o.w - T / 2, o.y + o.h / 2 - L / 2, T, L],
       ["back", o.x + o.w / 2 - L / 2, o.y - T / 2, L, T], ["front", o.x + o.w / 2 - L / 2, o.y + o.h - T / 2, L, T]];
-    return `<g class="rz-handles" aria-hidden="true">${at.map(([e, x, y, w, h]) =>
+    // O-11: on a phone or a coarse pointer each grip has a 44 × 44 px target (not drawn); on a small bin it takes at most
+    // half the edge (and half the bin across), so the middle still moves the bin.
+    let hit = "";
+    if (matchMedia("(max-width: 900px), (pointer: coarse)").matches) {
+      const P = 44 / ppm, along = (side: number) => Math.min(P, side / 2);
+      hit = at.map(([e]) => {
+        const v = e === "left" || e === "right", len = along(v ? o.h : o.w);
+        const cx = e === "left" ? o.x : e === "right" ? o.x + o.w : o.x + o.w / 2, cy = e === "back" ? o.y : e === "front" ? o.y + o.h : o.y + o.h / 2;
+        const th = Math.min(P, (v ? o.w : o.h) / 2), w = v ? th : len, h = v ? len : th;
+        return `<rect class="rz rz-hit" data-edge="${e}" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" fill="transparent"/>`;
+      }).join("");
+    }
+    return `<g class="rz-handles" aria-hidden="true">${hit}${at.map(([e, x, y, w, h]) =>
       `<rect class="rz" data-edge="${e}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${T / 2}" fill="#fff" stroke="#2F6FDB" stroke-width="${1.5 / ppm}" style="cursor:${e === "left" || e === "right" ? "ew" : "ns"}-resize"/>`).join("")}</g>`;
   }
 

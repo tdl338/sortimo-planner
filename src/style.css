@@ -1225,3 +1225,5 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .step-bins .gb-form .dv-dbar, .step-bins .gb-form .dv-warn { flex-basis:100%; max-width:none; }
 @media (max-width: 1199px) { .step-bins .bin-edit.dv-custom { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); } .step-bins .gb-form .dv-blocks { grid-template-columns:minmax(0,1fr); } }
 @media (max-width: 900px) { .step-bins .bin-edit.dv-custom { grid-template-columns:minmax(0,1fr); } }
+/* O-11: grips take touch drags; the page still scrolls elsewhere. */
+.rz-handles .rz { touch-action:none; }

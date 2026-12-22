@@ -1,7 +1,7 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
-import { newPlacementId } from "../model/project.ts";
+import { newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
@@ -452,11 +452,28 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   }
 
   // --- place / export bar (WS-06) ------------------------------------------------
+  /** O-5 / O-7: "Rows A–C, columns 1–2" for a placed bin. */
+  const rowsCols = (c: CaseInstance, q: Placement) => {
+    const r = rectOf(store.project.library, q), m = r && /^(.+), (.+)$/.exec(planPlace(c.kind, r));
+    if (!m) return "";
+    const pl = (x: string, one: string) => `${one}${x.includes("\u2013") ? "s" : ""} ${x}`;
+    return `${pl(m[1]!, "Row")}, ${pl(m[2]!, "column")}`;
+  };
   function placeBar() {
     const p = store.project, L = looseNow();
     if (L) {
       $("place-head").textContent = `Loose bin in ${caseLabel(p, L.c)}`;
-      $("place-sub").textContent = "Changes apply at once. Save as type to reuse it.";
+      $("place-sub").textContent = [rowsCols(L.c, L.q), "changes apply at once"].filter(Boolean).join(" · ");
+      $("export-btn").textContent = `Export this bin · ${fmtApprox(estimateMs(spec))}`;
+      $<HTMLButtonElement>("place-btn").hidden = true;
+      return;
+    }
+    // O-7: opened from a placed linked bin: say where it is and whether it is saved.
+    const fc = from && eb ? p.cases.find((x) => x.id === from!.caseId) : undefined, fq = fc?.placements.find((x) => x.id === from!.id);
+    if (fc && fq && eb && fq.binId === eb.id) {
+      const same = sameSpec(spec, eb.versions.find((v) => v.n === fq.version)?.spec ?? latest(eb).spec);
+      $("place-head").textContent = `Linked bin in ${caseLabel(p, fc)}`;
+      $("place-sub").textContent = [rowsCols(fc, fq), same ? `v${fq.version}` : "not saved yet"].filter(Boolean).join(" · ");
       $("export-btn").textContent = `Export this bin · ${fmtApprox(estimateMs(spec))}`;
       $<HTMLButtonElement>("place-btn").hidden = true;
       return;
