@@ -86,7 +86,29 @@ export function mountProjectBar(el: HTMLElement, remount: () => void) {
   store.subscribe(sync);
   sync();
 
-  name.addEventListener("change", () => store.update((p) => { p.name = name.value.trim() || "Untitled"; }));
+  // T220: saves the typed name and shows it as stored; an emptied box gets the old name back.
+  const commit = () => {
+    const next = name.value.trim() || store.project.name;
+    if (next !== store.project.name) store.update((p) => { p.name = next; });
+    shown = name.value = store.project.name;
+  };
+  name.addEventListener("change", commit);
+  // The first click selects the whole name; with the box focused, a click places the cursor as usual.
+  name.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || document.activeElement === name) return;
+    e.preventDefault();
+    name.focus();
+  });
+  // Focus also fires when the window is focused again: a half-typed name is not reselected.
+  name.addEventListener("focus", () => { if (name.value === store.project.name) name.select(); });
+  name.addEventListener("keydown", (e) => {
+    if ((e.key !== "Enter" && e.key !== "Escape") || e.isComposing) return;
+    e.preventDefault();
+    if (e.key === "Escape") name.value = store.project.name; // nothing is saved while typing
+    name.blur(); // fires change when there is something to save
+  });
+  // state.ts has already flushed by the time this runs, so flush again.
+  addEventListener("pagehide", () => { commit(); store.flush(); });
 
   $("project-new").onclick = () => {
     if (replaceProject(newProject(), "a new empty project")) { store.flush(); location.hash = "#" + START_HASH; say("New project."); }
