@@ -72,6 +72,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
       <section class="lp-sec" aria-label="Labels">
         <h4 class="lp-list-h">Labels · <span class="lp-count">0</span></h4>
         <ul class="lp-list" aria-label="Labels"></ul>
+        ${o.rotated ? `<p class="ep-rotated" role="note" data-needs="label"><span><b>Rotated to fit.</b> ${o.rotated} The label edge is your choice, separate from the rotation.</span></p>` : ""}
         <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top.</p>
       </section>
       <div class="lp-legacy" hidden>
@@ -81,7 +82,6 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
       <section class="lp-sec lp-edge-sec" aria-label="Bin edge label">
         <h4 class="lp-list-h">Bin edge label</h4>
         <label class="check"><input name="label" type="checkbox" form="bin-form"${spec.label ? " checked" : ""}> Label on the bin edge</label>
-        ${o.rotated ? `<p class="ep-rotated" role="note" data-needs="label"><span><b>Rotated to fit.</b> ${o.rotated} The label edge is your choice, separate from the rotation.</span></p>` : ""}
         <div data-needs="label"><span class="lbl">Label style</span><div class="seg lp-style" role="radiogroup" aria-label="Label style">${style}</div><p class="lp-reason lp-style-why" hidden></p></div>
         <label data-needs="label">Label text<input name="labelText" form="bin-form" maxlength="40"></label>
         ${num("textSize", "Text size", "label shelf", `min="3" max="15" step="0.5"`)}
@@ -154,7 +154,13 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   /** Open the Add label dialog; Edit when the preset names what is already there. The spec is read when it opens. */
   function openDialog(preset: Preset, opener?: Element | null) {
     if (!spec) return;
-    openLabelDialog({ spec: () => spec!, apply: (next) => { note = ""; moved = ""; io.apply(next); } }, preset, opener ?? document.activeElement);
+    openLabelDialog({ spec: () => spec!, apply: (next) => {
+      const bad = (b: BinSpec) => faceStatuses(b, planOf(b)).results.filter((r) => !r.ok).length, before = bad(spec!);
+      note = ""; io.apply(next);
+      const now = spec ? bad(spec) : 0; // the host's read() has refreshed `spec` through update()
+      moved = now > before ? `${now} holder${now === 1 ? "" : "s"} no longer fit${now === 1 ? "s" : ""}: see the list.` : "";
+      render();
+    } }, preset, opener ?? document.activeElement);
   }
   const atOf = (key: string) => { const [i, j, f] = key.split(",") as [string, string, Face]; return { i: Number(i), j: Number(j), f }; };
   /** A band or a face was clicked: held places go to Edit, the rest to Add with that place chosen. */

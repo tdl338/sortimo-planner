@@ -164,3 +164,87 @@ test("10: a change to an unrelated field keeps the label and holders", async ({ 
   expect(await edge(page)).toMatchObject({ on: true, side: "back", text: "Keep" });
   await expect(picker(page).locator('li[data-entry="0,0,right"]')).toHaveCount(1);
 });
+
+test("4: a second edge label place moves the one label, and says so first", async ({ page }) => {
+  await open(page);
+  await size(page, "0.5", "1");
+  await picker(page).locator("#lp-add").click();
+  await dlg(page).locator('.ld-tile[data-kind="slot"]').click();
+  await dlg(page).locator('.ld-spot[data-side="left"]').click();
+  await expect(dlg(page).locator(".ld-notes li").first()).toContainText("This bin has one edge label");
+  await dlg(page).locator("#ld-go").click();
+  expect(await edge(page)).toMatchObject({ on: true, side: "left", style: "slot" });
+  await expect(picker(page).locator('li[data-row="edge"]')).toHaveCount(1);
+});
+
+test("6: a holder that takes another holder's corner room warns before Add (and still allows it)", async ({ page }) => {
+  await open(page);
+  await size(page, "1", "1");
+  await setZones(page, "1", "2,1");
+  await noLabel(page);
+  const { addHolder } = await import("./base");
+  await addHolder(page, "0,0,left");
+  await picker(page).locator("#lp-add").click();
+  await dlg(page).locator('.ld-tile[data-kind="wall"]').click();
+  const spot = dlg(page).locator('.ld-spot[data-face="0,0,front"]');
+  await expect(spot).toHaveCount(1);
+  {
+    await spot.click();
+    await expect(dlg(page).locator(".ld-notes")).toContainText("This stops 1 holder fitting");
+    await expect(dlg(page).locator("#ld-go")).toBeEnabled();
+  }
+});
+
+test("8: a holder whose place is gone stays in the list, red, and can be edited or removed", async ({ page }) => {
+  await open(page);
+  await size(page, "2", "2");
+  await setZones(page, "1", "1,1");
+  await noLabel(page);
+  const { addHolder } = await import("./base");
+  await addHolder(page, "0,1,left");
+  await setZones(page, "1", "1");
+  const row = picker(page).locator('li[data-entry="0,1,left"]');
+  await expect(row).toHaveClass(/bad/);
+  await row.locator("[data-edit]").click();
+  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
+  await page.keyboard.press("Escape");
+  await row.locator("[data-remove]").click();
+  await expect(picker(page).locator("li[data-entry]")).toHaveCount(0);
+});
+
+test("moving the label keeps its text, resets a text face that no longer fits, and is named Change label", async ({ page }) => {
+  const { setEdgeLabel } = await import("./base");
+  await open(page);
+  await size(page, "2", "2");
+  await setEdgeLabel(page, { style: "shelf", side: "back", text: "M5 bolts", facing: "front" });
+  // a side band: Add is now Change; the text is there
+  await picker(page).locator('.lp-band[data-side="left"]').click();
+  await expect(dlg(page).locator("#ld-go")).toHaveText("Change label");
+  await expect(dlg(page).locator('[data-f="text"]')).toHaveValue("M5 bolts");
+  await dlg(page).locator("#ld-go").click();
+  expect(await edge(page)).toMatchObject({ on: true, side: "left", text: "M5 bolts" });
+  await expect(page.locator('select[name="labelTextFacing"]')).toHaveValue("auto"); // "front" cannot face the left side
+  // off with ×, then on again: the text is offered for next time
+  await picker(page).locator("[data-remove-edge]").click();
+  await picker(page).locator("#lp-add").click();
+  await expect(dlg(page).locator('[data-f="text"]')).toHaveValue("M5 bolts");
+  await page.keyboard.press("Escape");
+});
+
+test("a move that stops a holder fitting says so in the page", async ({ page }) => {
+  const { addHolder } = await import("./base");
+  await open(page);
+  await size(page, "1", "1");
+  await setZones(page, "1", "2,1");
+  await noLabel(page);
+  await addHolder(page, "0,0,left");
+  await picker(page).locator("#lp-add").click();
+  await dlg(page).locator('.ld-tile[data-kind="wall"]').click();
+  const spot = dlg(page).locator('.ld-spot[data-face="0,0,front"]');
+  await expect(spot).toHaveCount(1);
+  {
+    await spot.click();
+    await dlg(page).locator("#ld-go").click();
+    await expect(picker(page).locator(".lp-moved")).toContainText("no longer fit");
+  }
+});

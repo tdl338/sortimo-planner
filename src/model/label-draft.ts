@@ -52,12 +52,15 @@ export function placeName(spec: BinSpec, a: { i: number; j: number; f: Face }): 
 }
 
 /** The bin with the draft applied. Editing a holder replaces its entry in place (so the list order stays) and moves its text. */
+const OPPOSITE_EDGE = { back: "front", front: "back", left: "right", right: "left" } as const;
 export function applyDraft(spec: BinSpec, d: Draft, editing: Editing = null): BinSpec {
   const s = withDefaults(spec), old = editing && "entry" in editing ? editing.entry : null;
   if (isEdgeKind(d.kind)) {
     // Q78: Edit may turn a holder into the edge label: its entry and its text go.
     const kept = old === null ? s : { ...s, dividerLabels: entriesOf(s.dividerLabels).filter((e) => e.replace(/\s+/g, "") !== old).join("; "), holderTexts: s.holderTexts.filter(([k]) => k !== old) };
-    return { ...kept, ...d.fields, label: true, labelStyle: d.kind, labelEdge: d.side ?? s.labelEdge, labelText: d.text };
+    const side = d.side ?? s.labelEdge, facing = d.fields?.labelTextFacing ?? s.labelTextFacing;
+    const fits = facing === "auto" || facing === side || facing === OPPOSITE_EDGE[side];
+    return { ...kept, ...d.fields, label: true, labelStyle: d.kind, labelEdge: side, labelText: d.text, labelTextFacing: fits ? facing : "auto" };
   }
   if (!d.at) return s;
   const key = keyOf(d.at);
