@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "./base";
-import { reloadFresh, goHash, addTypes, placeType } from "./reload";
+import { reloadFresh, goHash, addTypes, placeType, storedProject } from "./reload";
 
 const fixtures = JSON.parse(readFileSync(fileURLToPath(new URL("./unit/fixtures/share-links.json", import.meta.url)), "utf8")) as Record<string, { code: string }>;
 
@@ -166,6 +166,18 @@ test("Workshop: a rename asks, a new version doesn't, and Update vN asks for a v
   await expect(page.locator("#sel-name")).toHaveValue("2x1");
 });
 
+test("Workshop: Update vN asks when another project places that version, also without a rename", async ({ page }) => {
+  await twoProjects(page);
+  await goHash(page, "./#workshop");
+  await page.click('#ws-lib-list li[data-bin="2x1"]');
+  await page.click('[aria-label="Across (cells) plus"]');
+  await save(page, "update");
+  await expect(ask(page)).toContainText("Update v1 of 2x1");
+  await hereOnly(page);
+  await expect(page.locator("#bin-name")).toHaveValue("2x1 (2)");
+  await expect.poll(async () => (await savedBins(page)).map((b) => `${b.versions[0]!.bin.name} ${b.versions[0]!.bin.spec.footprintX}`).sort()).toEqual(["2x1 (2) 2.5", "2x1 2"].sort());
+});
+
 test("Update vN from a resize on the Plan asks; Undo takes this project's copy away again", async ({ page }) => {
   await twoProjects(page);
   await page.click('#sel-size [data-sz="x"][data-d="1"]');
@@ -198,6 +210,8 @@ test("a share link arriving while a shared bin's name is typed waits for the ans
 test("a rename in another tab stays when a Workshop that didn't touch the name saves", async ({ page, context }) => {
   await twoProjects(page, false);
   await placeType(page, "2x1");
+  // Saved first: a save landing in the other tab while its name is typed draws its Plan again.
+  await expect.poll(async () => (await storedProject(page))?.cases[0]?.placements.length).toBe(1);
   await goHash(page, "./#workshop");
   await page.click('#ws-lib-list li[data-bin="2x1"]');
   const other = await context.newPage();
