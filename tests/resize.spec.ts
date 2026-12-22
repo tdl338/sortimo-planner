@@ -1,0 +1,81 @@
+// O-04 / O-05: resize a placed bin by dragging an edge grip on the Plan.
+import { test, expect, type Page } from "@playwright/test";
+import { reloadFresh, goHash, addTypes, placeType } from "./reload";
+
+type Q = { binId?: string; version?: number; spec?: { footprintX: number; footprintY: number; zonesX: string }; name?: string; x: number; y: number; rot: number };
+const placements = (page: Page) => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements as Q[]);
+
+test.beforeEach(async ({ page, isMobile }) => {
+  test.skip(isMobile, "edge grips are a mouse drag; phones get the panel's − / + (O-04b, N-10)");
+  await goHash(page, "./#planner");
+  await page.evaluate(() => localStorage.clear());
+  await reloadFresh(page);
+  await expect(page.locator("#engine")).not.toContainText("Loading", { timeout: 60_000 });
+  await page.click('[data-add-case="320"]');
+});
+
+/** Press on the grip of `edge`, move by (dx, dy) cells as seen, and return the mouse (still down). */
+async function grab(page: Page, edge: string, dx: number, dy: number) {
+  const grip = page.locator(`.rz[data-edge="${edge}"]`), b = (await grip.boundingBox())!;
+  const cell = await page.evaluate(() => (document.querySelector("#grid") as unknown as SVGSVGElement).getScreenCTM()!.a * 52); // CELL_MM
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + dx * cell, b.y + b.height / 2 - dy * cell, { steps: 6 });
+}
+
+test("drag the right edge: the left edge stays, the tag shows the size, the project is written on release; Esc cancels", async ({ page }) => {
+  await page.click('#size-palette [data-size="2x2"]');
+  await expect(page.locator(".rz")).toHaveCount(4);
+  await expect(page.locator(".rz-handles")).toHaveAttribute("aria-hidden", "true");
+  const before = await placements(page);
+
+  await grab(page, "right", 1.1, 0);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "3x2");
+  await expect(page.locator("#rz-ghost .rz-tag")).toContainText("3 × 2");
+  expect(await placements(page)).toEqual(before); // nothing written while dragging
+  await page.mouse.up();
+  let q = (await placements(page))[0]!;
+  expect([q.spec!.footprintX, q.spec!.footprintY, q.x, q.y]).toEqual([3, 2, before[0]!.x, before[0]!.y]);
+  await expect(page.locator("#rz-ghost")).toHaveCount(0);
+
+  // Esc while dragging puts it back.
+  await grab(page, "right", 2, 0);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "5x2");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  q = (await placements(page))[0]!;
+  expect(q.spec!.footprintX).toBe(3);
+  await expect(page.locator("#rz-ghost")).toHaveCount(0);
+});
+
+test("the edge stops at a neighbor, which gets an orange outline and is named in the tag", async ({ page }) => {
+  await page.click('#size-palette [data-size="2x2"]');
+  // Two more loose bins: one far right, "Ferrules" two cells to the right of the first.
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
+    const q = p.cases[0].placements[0], tall = (id: string, x: number, name?: string) => ({ id, spec: { ...q.spec, footprintX: 2, footprintY: 6 }, name, x, y: 0, rot: 0 });
+    p.cases[0].placements.push(tall("f", 4, "Ferrules"), tall("g", 6));
+  }));
+  await page.locator("#grid g.bin").nth(0).click();
+  await grab(page, "right", 5, 0);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "4x2");
+  await expect(page.locator("#rz-ghost .rz-tag")).toContainText("4 × 2 · stops at Ferrules");
+  await expect(page.locator("#rz-ghost .rz-stop")).toHaveCount(1);
+  await page.mouse.up();
+  expect((await placements(page))[0]!.spec!.footprintX).toBe(4);
+});
+
+test("resizing a linked bin unlinks it (loose copy of its settings, name and color); Undo links it again", async ({ page }) => {
+  await addTypes(page, [[2, 2]]);
+  await placeType(page, "2x2");
+  await page.locator("#grid g.bin").nth(0).click();
+  await grab(page, "back", 0, 1.1);
+  await page.mouse.up();
+  let q = (await placements(page))[0]!;
+  expect([q.binId, q.name, q.spec!.footprintX, q.spec!.footprintY]).toEqual([undefined, "2x2", 2, 3]);
+  await expect(page.locator("#place-note")).toContainText("Unlinked from 2x2 v1. This bin is now loose; the library type did not change.");
+  const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].spec.footprintY);
+  expect(lib).toBe(2);
+  await page.locator("#trim-undo").click();
+  q = (await placements(page))[0]!;
+  expect([q.binId, q.version, q.spec]).toEqual(["2x2", 1, undefined]);
+});

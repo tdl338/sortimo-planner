@@ -14,6 +14,7 @@ import { newInWorkshop, openInWorkshop } from "./workshop.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { placed, tooTallFor } from "../model/layout.ts";
+import { resize, stopAt, type SeenEdge, type Shaped } from "../model/resize.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
 const MAX_PX_PER_MM = 2.6; // the case never draws bigger than this, so a 120 does not fill a tall screen
@@ -364,10 +365,20 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
           `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">${text}</text></g>`;
       }
       g += `</g>`;
-      if (i === selected) sel = selectionSvg(rect, ppm);
+      if (i === selected) sel = selectionSvg(rect, ppm) + (rz ? "" : handlesSvg(rect, ppm));
       if (drag?.moved && drag.i === i) ghost = ghostSvg(s, rect, pl.rot, !bad.has(i), ppm);
     });
     return g + ghost + sel;
+  }
+
+  /** O-04: one grip in the middle of each edge of the selected bin. aria-hidden: the keyboard way is the panel's − / + (O-04b). */
+  function handlesSvg(r: { x: number; y: number; w: number; h: number }, ppm: number): string {
+    const L = 22 / ppm, T = 8 / ppm, o = outlineOf(r);
+    const at: [SeenEdge, number, number, number, number][] = [
+      ["left", o.x - T / 2, o.y + o.h / 2 - L / 2, T, L], ["right", o.x + o.w - T / 2, o.y + o.h / 2 - L / 2, T, L],
+      ["back", o.x + o.w / 2 - L / 2, o.y - T / 2, L, T], ["front", o.x + o.w / 2 - L / 2, o.y + o.h - T / 2, L, T]];
+    return `<g class="rz-handles" aria-hidden="true">${at.map(([e, x, y, w, h]) =>
+      `<rect class="rz" data-edge="${e}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${T / 2}" fill="#fff" stroke="#2F6FDB" stroke-width="${1.5 / ppm}" style="cursor:${e === "left" || e === "right" ? "ew" : "ns"}-resize"/>`).join("")}</g>`;
   }
 
   // --- actions -------------------------------------------------------------
@@ -595,6 +606,47 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   });
 
   // --- drag on the grid ------------------------------------------------------
+  // O-04: an edge drag. Drawn on screen only; the project is written once, on release. Esc cancels.
+  let rz: { i: number; edge: SeenEdge; q0: Shaped; others: { x: number; y: number; w: number; h: number }[]; idx: number[]; res: Shaped } | null = null;
+  const rzRect = (q: Shaped) => ({ x: q.x, y: q.y, ...footprint(q.spec, q.rot) });
+  const drawRz = (beyond: boolean) => {
+    svg.querySelector("#rz-ghost")?.remove();
+    const p = store.project, inst = current(p);
+    if (!rz || !inst) return;
+    const c = CASES[inst.kind], S = CELL_MM, ppm = drawnPpm;
+    const mm = (r: { x: number; y: number; w: number; h: number }) => outlineOf({ x: r.x * S, y: (c.cellsY - r.y - r.h) * S, w: r.w * S, h: r.h * S });
+    const a = mm(rzRect(rz.q0)), b = mm(rzRect(rz.res)), f = footprint(rz.res.spec, rz.res.rot);
+    const st = beyond ? stopAt(inst.kind, rz.res, rz.edge, rz.others) : null;
+    const nb = typeof st === "number" ? inst.placements[rz.idx[st]!] : undefined;
+    let tag = `${f.w} × ${f.h}`, stop = "";
+    if (nb) { tag += ` · stops at ${placed(p, nb)?.name ?? "a bin"}`; const n = mm(rz.others[st as number]!); stop = `<rect class="rz-stop" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="none" stroke="#B4470B" stroke-width="${2 / ppm}"/>`; }
+    const xmm = rz.res.spec.footprintX * CELL_MM, ymm = rz.res.spec.footprintY * CELL_MM, bed = p.settings;
+    if (!((xmm <= bed.bedX && ymm <= bed.bedY) || (xmm <= bed.bedY && ymm <= bed.bedX))) tag += " · bigger than your print bed";
+    const th = 16 / ppm, tw = (tag.length * 6.4 + 14) / ppm;
+    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="rz-ghost" data-size="${f.w}x${f.h}">` +
+      `<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="none" stroke="var(--muted, #6B7280)" stroke-width="${1.25 / ppm}" stroke-dasharray="${4 / ppm} ${3 / ppm}"/>` +
+      `<rect class="rz-new" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="rgba(47,111,219,.12)" stroke="#2F6FDB" stroke-width="${2 / ppm}"/>${stop}` +
+      `<g class="rz-tag"><rect x="${b.x + b.w / 2 - tw / 2}" y="${b.y + b.h / 2 - th / 2}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
+      `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" font-size="${11 / ppm}" fill="#fff" text-anchor="middle" dominant-baseline="central">${esc(tag)}</text></g></g>`);
+  };
+  const endRz = (keep: boolean) => {
+    const r = rz; rz = null;
+    if (!r) return;
+    const same = r.res.x === r.q0.x && r.res.y === r.q0.y && r.res.rot === r.q0.rot && JSON.stringify(r.res.spec) === JSON.stringify(r.q0.spec);
+    if (!keep || same) { render(); return; }
+    const before = structuredClone({ library: store.project.library, cases: store.project.cases });
+    let from = "";
+    withCase((c, p) => {
+      const q = c.placements[r.i];
+      if (!q) return;
+      const look = placed(p, q);
+      if (!q.spec) from = `${look?.name ?? ""} v${q.version}`;
+      // O-05: a linked bin with another size becomes loose: the version's settings, name and color go with it.
+      c.placements[r.i] = { id: q.id, spec: r.res.spec, name: look?.name, tint: look?.tint ?? q.tint, x: r.res.x, y: r.res.y, rot: r.res.rot };
+    });
+    if (from) trimNote(`Unlinked from ${from}. This bin is now loose; the library type did not change.`, before);
+  };
+
   let drag: { i: number; dx: number; dy: number; moved: boolean; from: { x: number; y: number; rot: Rot }; trim?: { x: number; y: number; rot: Rot; size: [number, number] } } | null = null;
   const toCells = (ev: PointerEvent) => {
     const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM()!.inverse()); // mm, outer top-left
@@ -602,6 +654,20 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     return { x: (pt.x - gx) / CELL_MM, y: c.cellsY - (pt.y - gy) / CELL_MM };
   };
   svg.addEventListener("pointerdown", (ev) => {
+    const h = (ev.target as Element).closest<SVGElement>(".rz"), inst0 = current(store.project);
+    if (h && inst0 && selected !== null) {
+      const p = store.project, q = inst0.placements[selected], s = q && specOf(p.library, q);
+      if (!q || !s) return;
+      const idx: number[] = [], others = inst0.placements.flatMap((o, j) => { const r = j !== selected && rectOf(p.library, o); if (r) idx.push(j); return r ? [r] : []; });
+      const q0: Shaped = { spec: s, x: q.x, y: q.y, rot: q.rot };
+      rz = { i: selected, edge: h.dataset.edge as SeenEdge, q0, others, idx, res: q0 };
+      ev.preventDefault(); ev.stopPropagation();
+      svg.setPointerCapture(ev.pointerId);
+      svg.focus({ preventScroll: true });
+      svg.querySelector(".rz-handles")?.remove();
+      drawRz(false);
+      return;
+    }
     const g = (ev.target as Element).closest<SVGGElement>("g.bin");
     const inst = current(store.project);
     if (!g || !inst) { if (selected !== null) { selected = null; render(); } return; }
@@ -617,6 +683,15 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     render();
   });
   svg.addEventListener("pointermove", (ev) => {
+    if (rz) {
+      const inst = current(store.project), at = toCells(ev), v = rz.edge === "left" || rz.edge === "right" ? at.x : at.y;
+      if (!inst) return;
+      rz.res = resize(inst.kind, rz.q0, rz.edge, v, rz.others);
+      const r = rzRect(rz.res), e = { left: r.x, right: r.x + r.w, front: r.y, back: r.y + r.h }[rz.edge];
+      const out = rz.edge === "left" || rz.edge === "front" ? -1 : 1;
+      drawRz((v - e) * out > 0.4);
+      return;
+    }
     if (!drag) return;
     const at = toCells(ev);
     const nx = snapHalf(at.x - drag.dx), ny = snapHalf(at.y - drag.dy);
@@ -647,7 +722,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   });
   // I-01: while dragging, the bin follows and the red ghost shows a blocked spot; on release a spot that overlaps
   // another bin is not kept: the bin goes back to where the drag began, so a drag never creates an overlap.
-  const end = () => {
+  const end = (ev: PointerEvent) => {
+    if (rz) { endRz(ev.type === "pointerup"); return; }
     const d = drag; drag = null;
     if (!d?.moved) return;
     if (d.trim) {
@@ -674,6 +750,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   svg.addEventListener("pointercancel", end);
 
   svg.addEventListener("keydown", (ev) => {
+    if (rz) { if (ev.key === "Escape") { ev.preventDefault(); endRz(false); } return; }
     if (selected === null) return;
     const k = moveStep(); // PL-01: one node pitch
     const step: Record<string, [number, number]> = { ArrowLeft: [-k, 0], ArrowRight: [k, 0], ArrowUp: [0, k], ArrowDown: [0, -k] };
