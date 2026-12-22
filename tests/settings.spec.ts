@@ -147,12 +147,13 @@ test("the Workshop draft takes a change only while untouched; a touched draft or
   await goHash(page, "./#workshop");
   expect(await wsValue(page, "wallThickness")).toBe("2");
   // touched: the label text
-  await page.locator('#bin-form input[name="labelText"]').fill("Screws");
+  await page.locator('#label-picker input[name="label"]').check();
+  await page.locator('#label-picker input[name="labelText"]').fill("Screws");
   await goHash(page, "./#settings");
   await setField(page, "wallThickness", "2.2");
   await goHash(page, "./#workshop");
   expect(await wsValue(page, "wallThickness")).toBe("2");
-  expect(await wsValue(page, "labelText")).toBe("Screws");
+  await expect(page.locator('#label-picker input[name="labelText"]')).toHaveValue("Screws");
   // a loose bin from the plan
   await goHash(page, "./#planner");
   await page.click('[data-add-case="320"]');
