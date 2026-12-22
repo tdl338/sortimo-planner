@@ -30,6 +30,9 @@ test("three cards when opened from the Plan; Only this bin makes it loose and le
   await expect(page.locator("#sv-upd-text")).toHaveText("Update v1 for all 3 bins");
   await expect(page.locator("#sv-this-card")).toBeVisible();
   await expect(page.locator("#sv-new-card")).toBeHidden();
+  // T208: the Workshop's cards hold their text and do not overlap each other
+  const cards = await page.locator(".sv-card:visible").evaluateAll((cs) => cs.map((c) => { const r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, fits: c.scrollHeight <= c.clientHeight + 1 }; }));
+  cards.forEach((c, i) => { expect(c.fits).toBe(true); if (i) expect(c.top).toBeGreaterThanOrEqual(cards[i - 1]!.bottom - 0.5); });
   await page.locator('#sv-this-card input').check();
   await expect(page.locator("#sv-go")).toHaveText("Save this bin");
   await page.locator("#sv-go").click();

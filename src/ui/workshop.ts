@@ -826,7 +826,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     if (eb && opened && real) {
       const k = store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.ref?.id === eb.id && q.ref?.version === opened.n).length, 0);
       const plan = planUpdate(opened.n);
-      $("sv-upd-text").textContent = `Update v${opened.n} for all ${k} bin${k === 1 ? "" : "s"}`;
+      $("sv-upd-text").textContent = k === 1 ? `Update v${opened.n} (1 bin)` : `Update v${opened.n} for all ${k} bins`;
       $("sv-upd-sub").textContent = plan.blocked || `Same number. The old v${opened.n} is not kept.`;
       updRadio.disabled = false;
       $("sv-upd-sub").classList.toggle("warn-text", !!plan.blocked);

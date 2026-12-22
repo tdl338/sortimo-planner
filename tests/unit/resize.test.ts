@@ -68,8 +68,24 @@ test("O-04b: panel − / + take the next size that fits", async () => {
 test("T206: a bin with a half in both axes has its half strips on one diagonal (right+back, or left+front when turned 180)", () => {
   const spec = bin(2, 2), ok = (x: number, y: number) => !!shape("320", spec, 0, { x, y, w: 2.5, h: 2.5 }, [], true);
   assert.deepEqual([ok(2, 2), ok(1.5, 1.5), ok(2, 1.5), ok(1.5, 2)], [true, true, false, false]); // corners right-back, left-front: yes; right-front, left-back: no
-  // so those two corners step the axis that fits and the other by a whole cell
+  // T207: so for those two corners the bin lands shifted half a cell along that axis: the size still steps by half
   const q = { x: 2, y: 2, rot: 0 as const, spec };
-  const r = resize("320", resize("320", q, "right", 2.5 + 2, []), "front", 1.5, []);
-  assert.equal(`${L.footprint(r.spec, r.rot).w}x${L.footprint(r.spec, r.rot).h}`, "2.5x2");
+  const r = resize("320", resize("320", q, "right", 2.5 + 2, []), "front", 1.5, []), f = L.footprint(r.spec, r.rot);
+  assert.equal(`${f.w}x${f.h}`, "2.5x2.5");
+});
+
+test("T207: every side steps half a cell on whole bins and on bins already half in the other axis (shifted half a cell where the dragged edge cannot sit)", () => {
+  for (const [fx, fy, rot] of [[2, 2, 0], [2.5, 2, 0], [2.5, 2, 90], [2, 2.5, 0], [4, 2.5, 0], [2.5, 2.5, 180]] as const) {
+    const spec = bin(fx, fy), f0 = L.footprint(spec, rot as 0);
+    for (let y = 0; y + f0.h <= 6; y += 0.5) for (let x = 0; x + f0.w <= 8; x += 0.5) {
+      if (!L.landsOk("320", spec, rot as 0, x, y)) continue;
+      for (const e of ["left", "right", "front", "back"] as const) {
+        const nr = { left: { x: x - 0.5, y, w: f0.w + 0.5, h: f0.h }, right: { x, y, w: f0.w + 0.5, h: f0.h }, front: { x, y: y - 0.5, w: f0.w, h: f0.h + 0.5 }, back: { x, y, w: f0.w, h: f0.h + 0.5 } }[e];
+        if (!L.inside(nr, "320")) continue;
+        const out = e === "left" || e === "front" ? -0.5 : 0.5, base = { left: x, right: x + f0.w, front: y, back: y + f0.h }[e];
+        const r = resize("320", { x, y, rot: rot as 0, spec }, e, base + out, []), f = L.footprint(r.spec, r.rot);
+        assert.equal(e === "left" || e === "right" ? f.w - f0.w : f.h - f0.h, 0.5, `${fx}x${fy} rot ${rot} at ${x},${y} ${e}`);
+      }
+    }
+  }
 });

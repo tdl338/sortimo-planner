@@ -22,8 +22,8 @@ export function askThree(caseId: string, id: string, to: BinSpec, what: string, 
     <p class="muted small">This bin is linked to ${esc(dname)} v${n}. Where should the change go?</p>
     <div class="gl-save-choices">
       <button type="button" data-ch="new" id="gl-ch-new"><b>New version v${latest(bin).n + 1}</b><span class="muted small">This bin moves to it. The other bins stay on their version.</span></button>
-      <button type="button" data-ch="update" id="gl-ch-update"><b>Update v${n} for all ${k} bin${k === 1 ? "" : "s"}</b><span class="muted small">Every bin on v${n} changes.</span></button>
-      <button type="button" data-ch="this" id="gl-ch-this"><b>Only this bin</b><span class="muted small">It becomes loose with the change; the type does not change.</span></button>
+      <button type="button" data-ch="update" id="gl-ch-update"><b>${k === 1 ? `Update v${n} (1 bin)` : `Update v${n} for all ${k} bins`}</b><span class="muted small">Every bin on v${n} changes.</span></button>
+      <button type="button" data-ch="this" id="gl-ch-this"><b>Only this bin</b><span class="muted small">Only this bin changes; it is no longer linked to v${n}.</span></button>
     </div>
     <div class="gl-save-foot"><button type="button" data-ch="cancel" id="gl-ch-cancel">Cancel</button></div>`;
   const d = dlg;

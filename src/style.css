@@ -1228,7 +1228,7 @@ dialog .row > button { height:40px; }
 dialog.gl-save { max-width:420px; border:1px solid var(--line); border-radius:14px; padding:20px; }
 dialog.gl-save h3 { margin:0 0 6px; }
 .gl-save-choices { display:flex; flex-direction:column; gap:8px; margin:12px 0; }
-.gl-save-choices button { display:flex; flex-direction:column; align-items:flex-start; gap:3px; text-align:left; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; }
+.gl-save-choices button { height:auto; min-height:36px; flex:none; line-height:1.3; display:flex; flex-direction:column; align-items:flex-start; gap:3px; text-align:left; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; }
 .gl-save-choices button:hover, .gl-save-choices button:focus-visible { border-color:var(--accent); }
 .gl-save-foot { display:flex; justify-content:flex-end; }
 /* N-09: the Lane N control in guided step 3. Custom widens the card to 420px and shrinks "Where it sits". */

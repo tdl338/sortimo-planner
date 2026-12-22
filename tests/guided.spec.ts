@@ -624,7 +624,7 @@ test("I-10 step 2: the selected bin shows four edge cards, the rotated note and 
   const dlg = page.locator("#gl-save");
   await expect(dlg).toBeVisible();
   await expect(dlg.locator("#gl-ch-new")).toContainText("New version v2");
-  await expect(dlg.locator("#gl-ch-update")).toContainText("Update v1 for all 1 bin");
+  await expect(dlg.locator("#gl-ch-update")).toContainText("Update v1 (1 bin)");
   await expect(dlg.locator("#gl-ch-this")).toContainText("Only this bin");
   await dlg.locator("#gl-ch-cancel").click();
   await expect(dlg).toBeHidden();

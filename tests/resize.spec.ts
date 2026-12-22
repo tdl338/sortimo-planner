@@ -185,6 +185,7 @@ test("T181: a corner of a linked bin asks the Workshop's choices; Update changes
 test("T206: a corner or side drag by half a cell gives a half size; no square corner marks", async ({ page }) => {
   await addTypes(page, [[4, 2]]);
   await placeType(page, "4x2");
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { Object.assign(p.cases[0].placements[0], { x: 1, y: 2, rot: 0 }); }));
   await page.locator("#grid g.bin").nth(0).click();
   await expect(page.locator(".bin-selection rect")).toHaveCount(0);
   await grab(page, "right", 0.5, 0);
@@ -193,12 +194,14 @@ test("T206: a corner or side drag by half a cell gives a half size; no square co
   await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
   let q = (await placements(page))[0]!;
   expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([4.5, 2]);
+  await page.locator("#grid g.bin").nth(0).click();
   await grab(page, "back", 0, 0.5);
   await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "4.5x2.5");
   await page.mouse.up();
   await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
   q = (await placements(page))[0]!;
   expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([4.5, 2.5]);
+  await page.locator("#grid g.bin").nth(0).click();
   await grabCorner(page, "left-front", 0, 0); // a corner with no move changes nothing
   await page.mouse.up();
   await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
@@ -209,4 +212,38 @@ test("T206: a corner or side drag by half a cell gives a half size; no square co
   await page.locator("#gl-ch-this").click({ timeout: 1000 }).catch(() => {});
   q = (await placements(page))[0]!;
   expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([4, 2]);
+});
+
+for (const [size, w, h] of [["2x2", 2, 2], ["2.5x2", 2.5, 2], ["2x2.5", 2, 2.5]] as const) {
+  test(`T207: all four side handles step half a cell on a ${size} bin`, async ({ page }) => {
+    await addTypes(page, [[w, h]]);
+    await placeType(page, size);
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { Object.assign(p.cases[0].placements[0], { x: 2, y: 2, rot: 0 }); }));
+    for (const [edge, dx, dy, gw, gh] of [["right", 0.5, 0, w + 0.5, h], ["left", -0.5, 0, w + 0.5, h], ["back", 0, 0.5, w, h + 0.5], ["front", 0, -0.5, w, h + 0.5]] as const) {
+      await page.locator("#grid g.bin").nth(0).click();
+      await grab(page, edge, dx, dy);
+      await expect(page.locator("#rz-ghost"), `${size} ${edge}`).toHaveAttribute("data-size", `${gw}x${gh}`);
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+    }
+  });
+}
+
+test("T208: the resize dialog's buttons grow to hold their text (no overlap); one bin reads 'Update v1 (1 bin)'", async ({ page }, info) => {
+  await addTypes(page, [[2, 2]]);
+  await placeType(page, "2x2");
+  await page.locator("#grid g.bin").nth(0).click();
+  await grab(page, "back", 0, 1.1);
+  await page.mouse.up();
+  const dlg = page.locator("#gl-save");
+  await expect(dlg).toBeVisible();
+  await expect(page.locator("#gl-ch-update b")).toHaveText("Update v1 (1 bin)");
+  await expect(page.locator("#gl-ch-this")).toContainText("Only this bin changes; it is no longer linked to v1.");
+  const boxes = await dlg.locator(".gl-save-choices button").evaluateAll((bs) => bs.map((b) => {
+    const r = b.getBoundingClientRect(), kids = [...b.children].map((c) => c.getBoundingClientRect().bottom);
+    return { top: r.top, bottom: r.bottom, textBottom: Math.max(...kids), fits: b.scrollHeight <= b.clientHeight + 1 };
+  }));
+  expect(boxes).toHaveLength(3);
+  boxes.forEach((b, i) => { expect(b.fits, `button ${i} holds its text`).toBe(true); expect(b.textBottom, `button ${i} text inside`).toBeLessThanOrEqual(b.bottom + 0.5); if (i) expect(b.top, `button ${i} below the previous`).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom); });
+  await info.attach("resize-dialog", { body: await dlg.screenshot(), contentType: "image/png" });
 });
