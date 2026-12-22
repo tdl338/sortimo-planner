@@ -5,7 +5,7 @@ import { newPlacementId, type CaseInstance, type Placement } from "../model/proj
 import { libCardsHtml } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
-import { DEFAULT_BIN, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
+import { DEFAULT_BIN, DIVIDER_RANGE, WALL_RANGE, thicknessIn, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, specOf, tooTallFor, type Rot } from "../model/layout.ts";
@@ -224,6 +224,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="fp-pair">${stepper("footprintX", "Across (cells)", spec.footprintX)}${stepper("footprintY", "Front to back (cells)", spec.footprintY)}</div>
         <p class="size-line" id="size-line"><span id="size-mm"></span></p>
         <p class="muted ws-size-why" id="ws-size-why" hidden></p>
+        <label>Wall thickness (mm)<input name="wallThickness" type="number" min="${WALL_RANGE.min}" max="${WALL_RANGE.max}" step="0.1" value="${spec.wallThickness ?? DEFAULT_BIN.wallThickness}">
+          <small>The outside stays the same; thicker walls make the inside smaller.</small></label>
       </fieldset>
       <fieldset class="grp"><legend>Height</legend>
         <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="heightSel" value="${h}"${(custom ? "custom" : String(spec.height)) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
@@ -232,6 +234,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <fieldset class="grp grp-div"><legend>Dividers</legend>
         <div class="dv-blocks wide" id="dv-blocks">${dividerBlocksHtml(spec, (dv ??= openDivState(spec)))}</div>
         <label class="range-line" data-needs="dividers"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
+        <label data-needs="dividers">Divider thickness (mm)<input name="dividerThickness" type="number" min="${DIVIDER_RANGE.min}" max="${DIVIDER_RANGE.max}" step="0.1" value="${spec.dividerThickness ?? DEFAULT_BIN.dividerThickness}"></label>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
           <div class="zr-pair"><label>Across (ratios)<input name="zonesX" value="${escH(spec.zonesX)}"></label><label>Front to back (ratios)<input name="zonesY" value="${escH(spec.zonesY)}"></label></div>
           <label data-needs="divcode">Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
@@ -394,6 +397,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       labelStyle: (s("labelStyle") in LABEL_STYLE_NAME ? s("labelStyle") : "shelf") as LabelStyle,
       cardDepth: clamp(n("cardDepth"), 6, 10, DEFAULT_BIN.cardDepth),
       cardThickness: clamp(n("cardThickness"), 0.3, 1, DEFAULT_BIN.cardThickness),
+      wallThickness: thicknessIn(n("wallThickness"), WALL_RANGE),
+      dividerThickness: thicknessIn(n("dividerThickness"), DIVIDER_RANGE),
       dividerLabels: s("dividerLabels").trim(),
       scoopFront: f.has("scoopFront"), scoopBack: f.has("scoopBack"), scoopLeft: f.has("scoopLeft"), scoopRight: f.has("scoopRight"),
       scoopRadius: clamp(n("scoopRadius"), 5, 30, DEFAULT_BIN.scoopRadius),

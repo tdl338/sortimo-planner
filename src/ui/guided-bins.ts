@@ -4,7 +4,9 @@
 // A loose bin changes at once ("Next bin"; "Save as type…" opens O-08). A linked bin is a draft: "Save and next bin"
 // opens the three choices (three-choices.ts) when something changed.
 import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
-import { heightMm, type BinSpec, type Edge } from "../model/bin.ts";
+import { DIVIDER_RANGE, WALL_RANGE, heightMm, thicknessIn, withDefaults, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
+/** A38: divider thickness only shows when the bin has a divider. */
+const hasDividers = (s: BinSpec) => zoneRatios(s.zonesX).values.length > 1 || zoneRatios(s.zonesY).values.length > 1;
 import { caseLabel, halfStripSides, placed, placedSpec, rectOf, specOf, type Placed } from "../model/layout.ts";
 import { specChanges } from "../model/library.ts";
 import { withIds, type CaseInstance, type Placement, type Project } from "../model/project.ts";
@@ -151,6 +153,10 @@ function renderStep(el: HTMLElement) {
         <fieldset><legend>Height</legend>
           <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${(typeof spec.height === "number" ? "custom" : spec.height) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
           ${typeof spec.height === "number" ? `<label>Custom height (mm) <input name="hmm" type="number" min="15" max="150" step="0.5" value="${spec.height}"></label>` : ""}</fieldset>
+        <fieldset><legend>Walls</legend>
+          <label>Wall thickness (mm) <input name="wt" type="number" min="${WALL_RANGE.min}" max="${WALL_RANGE.max}" step="0.1" value="${withDefaults(spec).wallThickness}"></label>
+          <label${hasDividers(spec) ? "" : " hidden"}>Divider thickness (mm) <input name="dt" type="number" min="${DIVIDER_RANGE.min}" max="${DIVIDER_RANGE.max}" step="0.1" value="${withDefaults(spec).dividerThickness}"></label>
+          <small class="muted">The outside stays the same; thicker walls make the inside smaller.</small></fieldset>
       </form>
         <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, card holders</span></p>
         ${usedIn.length > 1 ? `<p class="notice" id="gb-multi">${esc(name)} is used in ${usedIn.length} cases (${usedIn.map((c) => esc(caseLabel(p, c))).join(", ")}). Saving asks which bins change.</p>` : ""}
@@ -168,6 +174,8 @@ function renderStep(el: HTMLElement) {
       ...spec,
       label: f.has("label"), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
       height: heightOf(f.get("h"), f.get("hmm"), spec.height),
+      wallThickness: thicknessIn(Number(f.get("wt")), WALL_RANGE),
+      dividerThickness: thicknessIn(Number(f.get("dt")), DIVIDER_RANGE),
     };
     commit(next);
   });

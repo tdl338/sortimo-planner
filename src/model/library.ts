@@ -35,6 +35,9 @@ export function specChanges(from: BinSpec, to: BinSpec): string[] {
   if (a.textSize !== b.textSize) out.push(`text size ${mm(a.textSize)} → ${mm(b.textSize)}`);
   if (a.cardDepth !== b.cardDepth) out.push(`card depth ${mm(a.cardDepth)} → ${mm(b.cardDepth)} mm`);
   if (a.cardThickness !== b.cardThickness) out.push(`card thickness ${mm(a.cardThickness)} → ${mm(b.cardThickness)} mm`);
+  const wt = (s: BinSpec) => s.wallThickness ?? 1.5, dt = (s: BinSpec) => s.dividerThickness ?? 1.5; // T138; older saves lack them
+  if (wt(a) !== wt(b)) out.push(`wall thickness ${mm(wt(a))} → ${mm(wt(b))} mm`);
+  if (dt(a) !== dt(b)) out.push(`divider thickness ${mm(dt(a))} → ${mm(dt(b))} mm`);
   if (a.magnets !== b.magnets) out.push(`magnets ${yn(a.magnets)} → ${yn(b.magnets)}`);
   const walls = (s: BinSpec) => (["Front", "Back", "Left", "Right"] as const).filter((w) => s[`scoop${w}`]).map((w) => w.toLowerCase()).join(", ") || "none";
   if (walls(a) !== walls(b)) out.push(`scoops ${walls(a)} → ${walls(b)}`);

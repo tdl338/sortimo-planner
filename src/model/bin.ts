@@ -56,9 +56,15 @@ export const DEFAULT_BIN: BinSpec = {
   scoopFront: false, scoopBack: false, scoopLeft: false, scoopRight: false, scoopRadius: 15,
   stackingLip: false, lipHeight: 2.5,
   labelStyle: "shelf", cardDepth: 8, cardThickness: 0.5, dividerLabels: "",
-  wallThickness: 1.5, dividerThickness: 1.5,
   holderTexts: [], cardText: "Label", cardTextSize: 4, cardsInExport: false,
+  wallThickness: 1.5, dividerThickness: 1.5, // T138: last, the share link's field order (share-bin.ts SPEC_KEYS)
 };
+
+/** T137 ranges (generator Customizer): wall_thickness [1:0.1:2.5], divider_thickness [0.8:0.1:2.5]. */
+export const WALL_RANGE = { min: 1, max: 2.5 } as const, DIVIDER_RANGE = { min: 0.8, max: 2.5 } as const;
+/** A thickness as the controls keep it: inside the range, on 0.1 mm; the default when it can't be read. */
+export const thicknessIn = (v: number, r: { min: number; max: number }, dflt = 1.5) =>
+  Number.isFinite(v) ? Math.round(Math.min(r.max, Math.max(r.min, v)) * 10) / 10 : dflt;
 
 export const PRESET_HEIGHT_MM = { H63: 63.5, H95: 95.5 } as const;
 export const BIN_FLOOR_MM = 4; // lib/dimensions.scad bin_floor
@@ -349,6 +355,12 @@ function checkGenerator(s: BinSpec): Issue[] {
   const block = (code: string, message: string) => out.push({ level: "block", code, message });
   const g = geometry(s);
   const edgeName = s.labelEdge;
+
+  // T137 Customizer ranges (a link or an old save could carry anything)
+  if (!(g.wall >= WALL_RANGE.min && g.wall <= WALL_RANGE.max))
+    block("wall-thickness", `Wall thickness must be ${WALL_RANGE.min} to ${WALL_RANGE.max} mm (now ${g.wall} mm).`);
+  if (!(g.divider >= DIVIDER_RANGE.min && g.divider <= DIVIDER_RANGE.max))
+    block("divider-thickness", `Divider thickness must be ${DIVIDER_RANGE.min} to ${DIVIDER_RANGE.max} mm (now ${g.divider} mm).`);
 
   // assert: label_text_facing must be auto, the label's edge or the side across from it
   if (s.labelTextFacing !== "auto" && s.labelTextFacing !== edgeName && s.labelTextFacing !== OPPOSITE[edgeName])
