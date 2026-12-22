@@ -19,7 +19,7 @@ import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
 import { createAutoRender, cachePut, renderKey } from "./auto-render.ts";
 import { PLAN_CODES, cardsFromPlan, entryKeys, issuesFrom, type CardNeedList } from "../model/plan.ts";
-import { planFor, planNow, planSoon } from "../render/plan-client.ts";
+import { onPlan, planFor, planNow, planSoon } from "../render/plan-client.ts";
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { issueText, labelPickerHtml, mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
@@ -316,11 +316,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   // I-13: the centre column shows the holder picker or the 3D preview. Both stay in the page (hidden), so
   // the picker keeps its selection and the preview keeps its size; the 3D view resizes itself when it shows.
   // N-04: Top is a flat drawing from planOf(), not the 3D camera.
-  let dvSel: { a: Axis; k: number } | null = null;
+  let dvSel: { a: Axis; k: number } | null = null, topWait: (() => void) | null = null;
   function drawTop(s: BinSpec = spec, o: Partial<TopOpts> = {}): number {
     const box = $("dv-top-box"), r = box.getBoundingClientRect();
     const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - (touchUi() ? 260 : 375))), modes: dv?.mode, sel: dvSel, ...o });
     box.innerHTML = t.html;
+    // T218: scoops, holders and the warnings wait for the generator's PLAN; draw again once it lands (not mid-drag:
+    // the release draws anyway).
+    if (t.checking && !o.drag && !topWait) topWait = onPlan(() => { topWait?.(); topWait = null; if (box.isConnected && wsView === "top") drawTop(); });
     const bar = $("dv-dbar"), h = dividerBarHtml(s, dvSel);
     if (!o.drag) { // N-05b: the bar and the warnings change only on release
       bar.innerHTML = h; bar.hidden = !h;

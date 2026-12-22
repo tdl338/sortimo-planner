@@ -284,11 +284,15 @@ form.bin.grouped input[type=range] { width:100%; }
 .lp-face.free.live:hover { fill:color-mix(in srgb, var(--accent) 35%, transparent); }
 .lp-face.held { fill:color-mix(in srgb, var(--accent) 30%, transparent); stroke:var(--accent); stroke-width:1; }
 .lp-face.nofit { stroke:var(--bad); stroke-width:1; }
+/* T218: the generator has not answered for this face yet */
+.lp-face.checking { fill:color-mix(in srgb, var(--muted) 10%, transparent); stroke:var(--muted); stroke-width:1; stroke-dasharray:2 3; animation:checking-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes checking-pulse { from { opacity:.45; } to { opacity:1; } }
 .lp-card { fill:var(--accent); pointer-events:none; }
 .lp-status { margin:6px 0; font-size:13px; min-height:1.4em; }
 .lp-list { list-style:none; margin:6px 0 0; padding:0; font-size:13px; }
 .lp-list li { display:flex; gap:8px; align-items:center; justify-content:space-between; padding:4px 0; border-top:1px solid var(--line); }
 .lp-list li.bad { color:var(--bad); }
+.lp-list li.checking, .lp-faces li.checking { color:var(--muted); }
 .lp-list li.none { border-top:0; }
 .lp-list button { font-size:12px; }
 .lp-list li { flex-wrap:wrap; }
@@ -1186,6 +1190,7 @@ dialog .row > button { height:40px; }
 .dv-top-svg .dv-shelf-t { font-weight:700; text-anchor:middle; dominant-baseline:central; }
 .dv-top-svg .dv-holder { fill:var(--panel); stroke:var(--ink); }
 .dv-top-svg .dv-holder.nofit { stroke:var(--bad); }
+.dv-top-svg .dv-holder.checking { fill:transparent; stroke:var(--muted); stroke-dasharray:2 2; animation:checking-pulse 1.2s ease-in-out infinite alternate; }
 .dv-top-svg .dv-holder-t { fill:var(--ink); text-anchor:middle; dominant-baseline:central; }
 /* A35: Share link reports at the button. Both labels share one cell, so the swap never changes the button's width. */
 .share-label { display:inline-grid; white-space:nowrap; }
@@ -1386,6 +1391,7 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .ld-spot { cursor:pointer; outline:none; }
 .ld-spot rect { fill:var(--accent-l); stroke:var(--accent); stroke-width:.8; }
 .ld-spot.bad rect { fill:transparent; stroke:var(--muted); stroke-dasharray:3 2; }
+.ld-spot.checking rect { fill:transparent; stroke:var(--muted); stroke-dasharray:1 2; animation:checking-pulse 1.2s ease-in-out infinite alternate; }
 .ld-spot.held rect { fill:var(--ok); stroke:var(--ok); }
 .ld-spot.chosen rect { fill:var(--accent); stroke:var(--accent); }
 .ld-spot:focus-visible rect { stroke-width:2; stroke:var(--ink); }
@@ -1421,3 +1427,5 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 .lp-plan .lp-cell.sel { stroke:var(--sel); }
 ::placeholder { color:var(--muted); opacity:1; }
 :where(input, select, textarea, button, a, summary, [tabindex]):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+/* T218: after every .checking rule, so it wins */
+@media (prefers-reduced-motion: reduce) { .lp-face.checking, .dv-top-svg .dv-holder.checking, .ld-spot.checking rect { animation:none; } }

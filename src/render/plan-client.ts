@@ -90,12 +90,14 @@ const answerOf = (s: Stored): PlanAnswer | undefined => {
 
 // ---- running the rules entry ----
 let own: RenderClient | null = null;
-const client = () => (own ??= new RenderClient());
+const client = () => (own ??= new RenderClient({ lazy: true }));
 const flight = new Map<string, Promise<PlanAnswer | undefined>>();
 const listeners = new Set<() => void>();
 /** Called whenever a new answer lands (from a run, IndexedDB or a render's logs). */
 export function onPlan(fn: () => void) { listeners.add(fn); return () => listeners.delete(fn); }
-const landed = () => listeners.forEach((fn) => fn());
+// A snapshot: a listener that subscribes again while it runs (the top view still waiting) is called on the next answer,
+// not again in this loop (Set.forEach visits added entries: an endless loop).
+const landed = () => [...listeners].forEach((fn) => fn());
 
 const errorOf = (logs: string[]) =>
   logs.find((l) => /^ERROR: Assertion/.test(l))?.replace(/^ERROR: Assertion '.*' failed: /, "").replace(/^"|"( in file .*)?$/g, "")

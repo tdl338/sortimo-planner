@@ -18,6 +18,7 @@ import { openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { GUIDED_HASH, setStepTail } from "./guided.ts";
 import { rotatedNote } from "./edge-picker.ts";
 import { askThree } from "./three-choices.ts";
+import { onPlan } from "../render/plan-client.ts";
 import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
 import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
 import type { Axis } from "../model/dividers.ts";
@@ -186,10 +187,13 @@ function renderStep(el: HTMLElement) {
     mountBinsStep(el);
   }
   // N-09: the Lane N control, as in the Workshop. Each change re-renders the step.
+  let topWait: (() => void) | null = null;
   const drawTop = (s: BinSpec = spec, o: Partial<TopOpts> = {}): number => {
     const box = $("#gdv-top-box"), w = box.getBoundingClientRect().width || 340;
     const t = topSvg(s, tint, { idp: "gdv", maxW: Math.max(240, w), maxH: Math.max(240, Math.min(440, window.innerHeight - 510)), modes: dv!.mode, sel: dvSel, ...o });
     box.innerHTML = t.html;
+    // T218: scoops, holders and the warnings wait for the generator's PLAN; draw again once it lands (not mid-drag).
+    if (t.checking && !o.drag && !topWait) topWait = onPlan(() => { topWait?.(); topWait = null; if (box.isConnected) drawTop(); });
     if (!o.drag) { // N-05b: the bar and the warnings change only on release
       const bar = $("#gdv-dbar"), h = dividerBarHtml(s, dvSel);
       bar.innerHTML = h; bar.hidden = !h;

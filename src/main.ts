@@ -24,10 +24,13 @@ import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
 import { addIcon, type IconName } from "./ui/icons.ts";
-import { planFor, planStats, probeFor, rulesOnPage } from "./render/plan-client.ts";
+import { planFor, planStats, preloadRules, probeFor, rulesOnPage } from "./render/plan-client.ts";
 
 initTheme();
 const client = new RenderClient();
+// T218 (lead): start the rules engine now, in its own worker, so the first check on any screen does not wait for the
+// worker, the WASM download and compile (the default bin's answer is kept for new bins).
+if (!(window as { __sortimoNoPreload?: boolean }).__sortimoNoPreload) preloadRules(DEFAULT_BIN); // the flag: tests/t218-rules.spec.ts A/B
 
 // J-03: the frames' tabs (Plan / Workshop / Assembly / Export). About and How it works are footer links, not tabs.
 const TABS: { id: string; label: string; tab?: false; mount: (el: HTMLElement) => void }[] = [

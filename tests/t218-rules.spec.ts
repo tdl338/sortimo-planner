@@ -6,19 +6,51 @@ import { goHash } from "./reload";
 
 const OUT = process.env.T218_OUT; // a folder for the numbers (the report); unset in normal runs
 
-test("cold page: the first answer from the rules entry, and the Workshop's checks land", async ({ page }, info) => {
-  test.skip(info.project.name === "phone", "desktop");
-  test.setTimeout(120_000);
-  await goHash(page, "#workshop");
-  await page.waitForFunction(() => (window as any).sortimo?.plan.stats.firstAnswerAt > 0, null, { timeout: 60_000 });
-  await expect(page.locator("#issues")).not.toHaveAttribute("data-checking", "1", { timeout: 60_000 });
-  const m = await page.evaluate(() => {
-    const s = (window as any).sortimo.plan, nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
-    return { firstAnswerAt: s.stats.firstAnswerAt, domContentLoaded: Math.round(nav.domContentLoadedEventEnd), runs: s.stats.runs, onPage: s.onPage() };
+for (const preload of [true, false]) {
+  test(`cold page${preload ? "" : " (no preload)"}: the first answer from the rules entry, and when the Workshop's checks land`, async ({ page }, info) => {
+    test.skip(info.project.name === "phone", "desktop");
+    test.setTimeout(120_000);
+    // When the Workshop's own checks land: #issues drops data-checking (the preload's answer is for the default bin, so
+    // firstAnswerAt alone could be the preload's).
+    await page.addInitScript((pre) => {
+      const w = window as any; let seen = false;
+      if (!pre) w.__sortimoNoPreload = true;
+      new MutationObserver(() => {
+        const el = document.getElementById("issues");
+        if (!el || w.__checksAt) return;
+        if (el.getAttribute("data-checking") === "1") { seen = true; w.__checkingAt ??= performance.now(); }
+        else if (seen) w.__checksAt = performance.now();
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-checking"] });
+    }, preload);
+    await goHash(page, "#workshop");
+    await page.waitForFunction(() => (window as any).sortimo?.plan.stats.firstAnswerAt > 0, null, { timeout: 60_000 });
+    await expect(page.locator("#issues")).not.toHaveAttribute("data-checking", "1", { timeout: 60_000 });
+    const m = await page.evaluate(() => {
+      const w = window as any, s = w.sortimo.plan, nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+      return { firstAnswerAt: s.stats.firstAnswerAt, checkingAt: Math.round(w.__checkingAt ?? -1), checksAt: Math.round(w.__checksAt ?? -1),
+        domContentLoaded: Math.round(nav.domContentLoadedEventEnd), runs: s.stats.runs, onPage: s.onPage() };
+    });
+    expect(m.onPage).toBe(false);
+    if (OUT) { mkdirSync(OUT, { recursive: true }); writeFileSync(`${OUT}/cold${preload ? "" : "-nopre"}-${info.project.name}-${Date.now()}.json`, JSON.stringify(m)); }
   });
-  expect(m.onPage).toBe(false);
-  if (OUT) { mkdirSync(OUT, { recursive: true }); writeFileSync(`${OUT}/cold-${info.project.name}-${Date.now()}.json`, JSON.stringify(m)); }
-});
+
+  // Why preload: a screen asked a while after load (the person starts on the Plan canvas, opens a bin 2 s later).
+  test(`later ask${preload ? "" : " (no preload)"}: Plan canvas, then a new spec 2 s after load`, async ({ page }, info) => {
+    test.skip(info.project.name === "phone", "desktop");
+    test.setTimeout(120_000);
+    await page.addInitScript((pre) => { if (!pre) (window as any).__sortimoNoPreload = true; }, preload);
+    await goHash(page, "#planner");
+    await page.waitForFunction(() => !!(window as any).sortimo?.plan, null, { timeout: 60_000 });
+    await page.waitForTimeout(2000);
+    const m = await page.evaluate(async () => {
+      const S = (window as any).sortimo, t0 = performance.now();
+      const a = await S.plan.planFor({ ...S.DEFAULT_BIN, footprintX: 3, footprintY: 2, zonesX: "1,1,1" });
+      return { wait: Math.round(performance.now() - t0), ok: !!a?.plan, runs: S.plan.stats.runs, onPage: S.plan.onPage() };
+    });
+    expect(m.ok).toBe(true);
+    if (OUT) { mkdirSync(OUT, { recursive: true }); writeFileSync(`${OUT}/later${preload ? "" : "-nopre"}-${info.project.name}-${Date.now()}.json`, JSON.stringify(m)); }
+  });
+}
 
 test("face probes in the rules worker: 2x3, 6x4, 8x6 (no page-thread fallback)", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "desktop");
