@@ -3,12 +3,12 @@
 // A card saves a new version of the bin with that label edge (every copy moves to it); a chip swaps the bin for one of that size.
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import { footprint, hasXStrip, inside, landsOk, overlaps, placedSpec, rectOf, specOf, tooTallFor, turnOrder, type Rot } from "../model/layout.ts";
-import { addSizeBin, addVersion, latest, specChanges, updatePlacements } from "../model/library.ts";
+import { addVersion, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { BinSpec, Edge } from "../model/bin.ts";
 import type { Project } from "../model/project.ts";
-import { newId, store } from "../state.ts";
+import { store } from "../state.ts";
 import { binSvg, binTint, type Tint } from "./bin-draw.ts";
-import { onPlannerRender, selection, SIZES } from "./planner.ts";
+import { looseOfSize, offerUndo, onPlannerRender, selection, SIZES, snapFor } from "./planner.ts";
 import { edgePickerHtml, rotatedNote } from "./edge-picker.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -70,15 +70,24 @@ export function mountStepEditor(box: HTMLElement) {
   box.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLElement>("[data-swap-size],[data-swap-bin]"), sel = selection();
     if (!b || !sel) return;
+    const pl0 = store.project.cases.find((c) => c.id === sel.caseId)?.placements[sel.index];
+    if (!pl0) return;
+    // O-05b: a loose bin is in no library; swapping it out offers Undo.
+    const sn = pl0.spec ? snapFor(store.project, sel.caseId, pl0.id) : null, f0 = pl0.spec && footprint(pl0.spec, pl0.rot);
+    let done = false;
     store.update((p) => {
       const inst = p.cases.find((c) => c.id === sel.caseId), pl = inst?.placements[sel.index];
       if (!inst || !pl) return;
-      let binId = b.dataset.swapBin;
-      if (!binId) { const [x, y] = b.dataset.swapSize!.split("x").map(Number); binId = addSizeBin(p, newId("bin"), x!, y!).id; }
-      const nb = p.library.find((l) => l.id === binId);
-      const rot = nb && fitAt(p, inst.id, sel.index, latest(nb).spec);
-      if (nb && rot !== null && rot !== undefined) Object.assign(pl, { binId, version: latest(nb).n, rot });
+      const binId = b.dataset.swapBin, nb = binId ? p.library.find((l) => l.id === binId) : undefined;
+      // O-03: a size swaps in a loose bin; a library bin a linked one at its newest version.
+      const spec = nb ? latest(nb).spec : (() => { const [x, y] = b.dataset.swapSize!.split("x").map(Number); return looseOfSize(x!, y!).spec; })();
+      const rot = fitAt(p, inst.id, sel.index, spec);
+      if (rot === null || rot === undefined) return;
+      const at = { id: pl.id, x: pl.x, y: pl.y, rot };
+      inst.placements[sel.index] = nb ? { ...at, binId: nb.id, version: latest(nb).n } : { ...at, ...looseOfSize(spec.footprintX, spec.footprintY) };
+      done = true;
     });
+    if (done && sn && f0) offerUndo(`Removed ${f0.w} × ${f0.h}.`, sel.caseId, pl0.id, sn);
   });
   const off = onPlannerRender(() => { if (!box.isConnected) return off(); render(); });
   render();

@@ -67,7 +67,7 @@ let bar: Bar | null = null;
 const barSig = (p: Project, id: string) => JSON.stringify({ l: p.library, c: p.cases.map((c) => ({ id: c.id, k: c.kind, l: c.lidSpots, q: c.placements.map((q) =>
   q.id === id ? { id, n: q.name, t: q.tint, sl: q.spec && { ...q.spec, footprintX: 0, footprintY: 0, labelEdge: 0, labelTextFacing: 0, zonesX: 0, zonesY: 0, dividerLabels: 0, holderTexts: 0, scoopFront: 0, scoopBack: 0, scoopLeft: 0, scoopRight: 0 } } : q) })) });
 /** Before the change: keep (or, for the same bin, extend) the snapshot. Returns the snapshot to pass to setBar after it. */
-function snapFor(p: Project, caseId: string, id: string): { at: number; snap: Placement | null } {
+export function snapFor(p: Project, caseId: string, id: string): { at: number; snap: Placement | null } {
   if (bar && bar.id === id && bar.caseId === caseId && bar.sig === barSig(p, id)) return { at: bar.at, snap: bar.snap };
   const c = p.cases.find((x) => x.id === caseId), at = c ? c.placements.findIndex((q) => q.id === id) : -1;
   return { at, snap: at >= 0 ? structuredClone(c!.placements[at]!) : null };
@@ -76,6 +76,8 @@ function setBar(text: string, caseId: string, id: string, s: { at: number; snap:
   bar = { text, caseId, id, ...s, sig: "" };
   bar.sig = barSig(store.project, id);
 }
+/** O-05b from other panels (step 2's swap): show the bar after a change made with store.update. */
+export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }) { setBar(text, caseId, id, sn); rerender?.(); }
 function undoBar() {
   const b = bar; bar = null;
   if (!b?.snap) return;
@@ -95,7 +97,7 @@ function trimmedLoose(p: Project, src: Placement | { binId: string }, fx: number
   return { spec: { ...structuredClone(r.spec), footprintX: fx, footprintY: fy }, name: r.name, tint: r.tint ?? binTint({ name: r.name }) };
 }
 /** O-03: a new loose bin of a preset or typed size; its color is the size's, kept through later resizes. */
-const looseOfSize = (x: number, y: number): Omit<LooseBin, "id" | "x" | "y" | "rot"> => ({ spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, tint: tintFor(`${x}x${y}`) });
+export const looseOfSize = (x: number, y: number): Omit<LooseBin, "id" | "x" | "y" | "rot"> => ({ spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, tint: tintFor(`${x}x${y}`) });
 
 function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
   const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;
@@ -152,7 +154,7 @@ export function mountPlanner(host: HTMLElement) {
           <input id="lib-search" type="search" placeholder="Search bins" aria-label="Search bins">
           <ul id="lib-list" class="lib-cards"></ul>
           <button class="ghost" id="lib-new">New bin in Workshop</button>
-          <p class="muted lib-foot">Each placed bin keeps its version. Saving a new version in the Workshop asks which copies move up.</p>
+          <p class="muted lib-foot">Linked bins keep their version. A new version asks which bins move up.</p>
         </section>
         <div id="sel"></div>
         <h3>Checks</h3>
@@ -210,7 +212,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     } else lid.innerHTML = "";
 
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
-    $("lib-title").textContent = `Library · ${p.library.length} bin${p.library.length === 1 ? "" : "s"}`;
+    $("lib-title").textContent = `Library · ${p.library.length}`; // O-06: counts types
+    $<HTMLInputElement>("lib-search").hidden = p.library.length === 0;
     $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 }) +
       (p.library.length ? `<li class="lib-none-fit muted">No saved bin fits the free cells.</li>` : ""); // M-04: shown on step 2 when every card is hidden
     $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders

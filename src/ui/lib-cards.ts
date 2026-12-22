@@ -24,6 +24,12 @@ export function usedIn(p: Project, binId: string): string {
   return where.length ? `in ${where.join(", ")}` : "not placed";
 }
 
+/** O-06: "3 linked", or "not placed". */
+export function linkedText(p: Project, binId: string): string {
+  const n = p.cases.reduce((t, c) => t + c.placements.filter((q) => q.binId === binId).length, 0);
+  return n ? `${n} linked` : "not placed";
+}
+
 export interface CardOpts {
   /** The open case: adds the fits-here chip and the Place button. */
   inst?: CaseInstance;
@@ -36,7 +42,8 @@ export interface CardOpts {
 }
 
 export function libCardsHtml(p: Project, o: CardOpts): string {
-  if (p.library.length === 0) return `<li class="muted">No bins yet.</li>`;
+  // O-06: the library holds saved types only; bins on the plan don't need one.
+  if (p.library.length === 0) return `<li class="lib-empty muted"><b>No saved types yet.</b><br>Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save as type.</li>`;
   return p.library.map((b) => {
     const v = latest(b), s = v.spec;
     // A too-tall bin is not placeable here, free spot or not.
@@ -51,7 +58,7 @@ export function libCardsHtml(p: Project, o: CardOpts): string {
       ${binThumb(b)}
       <div class="lib-body">
         <div class="lib-name">${esc(b.name)} <span class="chip ver">v${v.n}</span> ${chip}</div>
-        <div class="muted">${s.footprintX} × ${s.footprintY} · H${Math.floor(heightMm(s.height))} · ${esc(usedIn(p, b.id))}</div>
+        <div class="muted lib-sub">${s.footprintX} × ${s.footprintY} · H${Math.floor(heightMm(s.height))} · ${linkedText(p, b.id)}</div>
         ${acts}
       </div></li>`;
   }).join("");
