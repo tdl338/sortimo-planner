@@ -194,7 +194,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><div class="dv-dbar" id="dv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="dv-warn" data-testid="dv-warn" role="status" hidden></div><div class="dv-nofit" id="dv-nofit" data-testid="dv-nofit" role="status" hidden></div><p class="dv-note muted" id="dv-note" data-testid="dv-note" role="status"></p><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
       <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" || wsView === "top" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
-          <figcaption class="muted" id="bin-preview-cap">drawn in the browser, no render</figcaption></figure>
+          <figcaption class="muted" id="bin-preview-cap">outer size only · rendering the bin…</figcaption></figure>
         <div class="result" id="result" hidden>
           <strong id="result-title"></strong>
           <div class="viewer" id="viewer" hidden></div>
@@ -285,10 +285,17 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   (form.elements.namedItem("labelText") as HTMLInputElement).value = spec.labelText;
   (form.elements.namedItem("cardText") as HTMLInputElement).value = spec.cardText;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
-  // T113: the caption says which the 3D view shows: the live sketch or the generator's real render.
+  // T180 (Q56): the caption says what the 3D view shows: the real render, the last one dimmed while the next comes,
+  // or the plain first-view box.
+  let autoState = "idle";
   function previewCaption() {
     const cap = el.querySelector("#bin-preview-cap");
-    if (cap) cap.textContent = preview?.source() === "render" && staleRender ? "last real render · these settings cannot be made, see the notes" : preview?.source() === "render" ? "real render (OpenSCAD) · edit a field to go back to the live drawing" : "drawn in the browser, no render";
+    if (!cap || !preview) return;
+    const blocked = autoState === "blocked", failed = autoState === "failed";
+    cap.textContent = preview.source() === "box"
+      ? blocked ? "outer size only · these settings cannot be made, see the notes" : failed ? "outer size only · the render failed" : "outer size only · rendering the bin…"
+      : !preview.dimmed() ? "real render (OpenSCAD)"
+      : blocked ? "last real render · these settings cannot be made, see the notes" : failed ? "last real render · the new render failed" : "last real render · updating…";
   }
   const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
   const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
@@ -354,13 +361,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
   };
   // T160: the real render comes by itself when the form rests, while the 3D view shows.
-  let staleRender = false;
   const auto = createAutoRender(ENTRY, (r, asked, stale) => {
     if (!el.isConnected || !preview || (!stale && renderKey(asked) !== renderKey(spec))) return;
-    try { preview.showRender(r.data, asked, r.format); } catch { return; /* the sketch stays */ }
-    staleRender = stale;
+    if (stale) return previewCaption(); // T180: the last render already stays, dimmed
+    try { preview.showRender(r.data, asked, r.format); } catch { return; /* the last picture stays */ }
     previewCaption();
-  }, (st) => { const h = document.getElementById("bin-preview"); if (h) h.dataset.auto = st; });
+  }, (st) => { autoState = st; const h = document.getElementById("bin-preview"); if (h) h.dataset.auto = st; previewCaption(); });
   const autoWant = () => {
     if (!el.isConnected) return auto.stop();
     if (wsView === "holders" || wsView === "top") return auto.stop();
@@ -1000,12 +1006,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;
       download.hidden = false;
       // T113: the real render takes the 3D view's place (its own small viewer is no longer shown), unless the
-      // form changed while it rendered: then the sketch keeps showing the newer spec.
+      // form changed while it rendered: then the auto render brings the newer one.
       viewer?.dispose();
       viewer = null;
       if (preview && JSON.stringify(asked) === JSON.stringify(spec)) {
         if (wsView === "holders" || wsView === "top") showView("3d");
-        staleRender = false;
         try { preview.showRender(r.stl, asked); } catch (e) { status.textContent = `3D view could not show the render (${(e as Error).message}); the STL download still works.`; }
       }
       previewCaption();

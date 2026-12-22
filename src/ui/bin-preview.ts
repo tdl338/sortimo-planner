@@ -1,34 +1,29 @@
-// Live bin preview (WS-01): a three.js drawing of the bin being edited, redrawn on every
-// field change. Drawn in the browser from the form; no OpenSCAD render is involved.
-// K-06: the bin's own tint (walls `fr`, inner floor and rim `bg`), white dividers and label parts,
-// dark edges, a transparent canvas over a light gradient and an orthographic camera.
-// L-11: the tinted faces are unlit (MeshBasicMaterial), so the tint shows as is: walls facing ±y (the left
-// face from the default view) `fr`, walls facing ±x (the right face) halfway between `fr` and `bg`,
-// floor, rim and scoops `bg`. Curved corners blend between the two by their normal.
+// The Workshop's 3D view (WS-01, T180 / Q56 "real only, dimmed"): it shows only the generator's real render.
+// While a newer render is on its way, the last real render stays, dimmed. Before the first render it shows a plain
+// box of the bin's outer size (width x depth x height, nothing else), dimmed too. The view draws no shape of its own:
+// the generator is the only source of the bin's shape.
+// K-06: the bin's own tint, white dividers and label parts, dark edges, a transparent canvas over a light gradient and
+// an orthographic camera.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { readOff, Part } from "../render/off.ts";
-import { withDefaults, type BinSpec } from "../model/bin.ts";
+import { geometry, toDefines, TOP, withDefaults, type BinSpec } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
-import { binParts, type BinParts } from "./bin-preview-csg.ts";
-import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
 
 export type PreviewView = "3d" | "top" | "section";
 
 export interface BinPreview {
-  /** Redraw for this spec; `tint` is the bin's tint (binTint), gray if left out. */
+  /** The form's bin now; `tint` is the bin's tint (binTint), gray if left out. The view dims if its render is of another bin. */
   update(spec: BinSpec, tint?: Tint): void;
   /** Show the bin in 3D, from the top, or cut along its middle. */
   setView(v: PreviewView): void;
-  /**
-   * T113: show the generator's real STL for `spec` in place of the sketch. It stays while update() gets the
-   * same spec (a tint change keeps it) and gives way to the sketch on the first real change.
-   */
   /** T163: "off" carries part colors (shell in the tint, dividers clear white, shelf white, text dark); "stl" is one tint. */
   showRender(data: ArrayBuffer, spec: BinSpec, format?: "stl" | "off"): void;
-  /** What the view shows: the live sketch or the real render. */
-  source(): "sketch" | "render";
+  /** What the view shows: the first-view box or a real render. */
+  source(): "box" | "render";
+  /** True while what it shows is not the form's bin (the box, or the last render of an older bin). */
+  dimmed(): boolean;
   dispose(): void;
 }
 
@@ -37,156 +32,12 @@ const FILL_H = 0.65, FILL_W = 0.85;
 /** Same lights as the Assembly view, so the same top-up: an up-facing face shows at LIT_UP of its albedo (preview3d.ts). */
 const LIT_UP = 0.743;
 const EDGE_COLOR = 0x18202e;
-/** The color halfway between two hex colors, taken in sRGB as written (orange: #E8B57C + #FFE4C7 → #F4CDA2, the frame shows #F3CFA6). */
-const sRgbMid = (a: string, b: string) => {
-  const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
-  return "#" + [0, 1, 2].map((i) => Math.round((ch(a, i) + ch(b, i)) / 2).toString(16).padStart(2, "0")).join("");
-};
+/** Opacity of the view while it waits for the render of the form's bin. */
+export const DIM_OPACITY = 0.45;
 export const PREVIEW_BACKGROUND = "radial-gradient(circle at 50% 45%, #FFFFFF, #E9ECF1)";
 
-const poly = (pts: [number, number][]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-
-const box = (b: Box, mat: THREE.Material) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]), mat);
-  m.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-  return m;
-};
-
-/** A scoop fillet: the 2D profile (inward, up) extruded along the wall, then turned to the wall's edge. */
-function scoopMesh(c: Scoop, mat: THREE.Material): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.ExtrudeGeometry(poly(c.profile), { depth: c.len, bevelEnabled: false }), mat);
-  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-  const inward = c.edge === "front" ? Y : c.edge === "back" ? Y.clone().negate() : c.edge === "left" ? X : X.clone().negate();
-  const along = c.edge === "front" || c.edge === "back" ? X : Y;
-  m.applyMatrix4(new THREE.Matrix4().makeBasis(inward, Z, along).setPosition(c.origin[0], c.origin[1], 4));
-  return m;
-}
-
-interface Mats {
-  wall: THREE.MeshBasicMaterial;       // wall faces, unlit, colored per vertex from wallY / wallX (L-11)
-  inner: THREE.MeshBasicMaterial;      // tint bg, unlit: the inner floor, the rim and the scoops
-  wallY: THREE.Color;                  // tint fr: walls facing ±y
-  wallX: THREE.Color;                  // halfway between fr and bg: walls facing ±x
-  divider: THREE.Material;             // white, unlit, opacity 0.5 (M-03)
-  white: THREE.Material;               // label shelf and card frame
-  card: THREE.Material;
-  edge: THREE.LineBasicMaterial;
-}
-
-/** ExtrudeGeometry has two groups: 0 = the caps (top and bottom faces), 1 = the sides. */
-const capsAndSides = (caps: THREE.Material, sides: THREE.Material) => [caps, sides];
-
-/** L-11: a color per vertex from its normal: fr where the face looks along y, the x color where it looks along x. */
-// T113: `ceiling`, if given, colors faces that look down from above z = 0.05 (the base recesses' ceilings).
-function paintWalls(geo: THREE.BufferGeometry, mats: Mats, ceiling?: THREE.Color): THREE.BufferGeometry {
-  const n = geo.getAttribute("normal"), pos = geo.getAttribute("position"), col = new Float32Array(n.count * 3), c = new THREE.Color();
-  for (let i = 0; i < n.count; i++) {
-    const nx = n.getX(i), ny = n.getY(i), k = nx * nx + ny * ny;
-    if (ceiling && n.getZ(i) < -0.5 && pos.getZ(i) > 0.05) { ceiling.toArray(col, i * 3); continue; }
-    c.lerpColors(mats.wallY, mats.wallX, k > 1e-6 ? (nx * nx) / k : 0).toArray(col, i * 3);
-  }
-  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  return geo;
-}
-
-/** T113: a non-indexed geometry split into its up-facing triangles (the inner floor) and the rest. */
-function splitUp(geo: THREE.BufferGeometry): [THREE.BufferGeometry, THREE.BufferGeometry] {
-  const p = geo.getAttribute("position"), n = geo.getAttribute("normal"), up: number[] = [], upN: number[] = [], rest: number[] = [], restN: number[] = [];
-  for (let i = 0; i < p.count; i += 3) {
-    const isUp = (n.getZ(i) + n.getZ(i + 1) + n.getZ(i + 2)) / 3 > 0.5;
-    for (let k = i; k < i + 3; k++) {
-      (isUp ? up : rest).push(p.getX(k), p.getY(k), p.getZ(k));
-      (isUp ? upN : restN).push(n.getX(k), n.getY(k), n.getZ(k));
-    }
-  }
-  const mk = (a: number[], b: number[]) => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(a, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(b, 3));
-    return g;
-  };
-  return [mk(up, upN), mk(rest, restN)];
-}
-
-/**
- * T145 (A37): the label text on the shelf, as the generator embosses it (shelf style only; the slot style's text is
- * on its card). A flat canvas texture just above the shelf's top, sized text_size * 0.72 mm as in lib/sortimo_bin.scad,
- * upright for the reader: "auto" reads from the side across from the label edge, the label's own edge turns it 180°.
- */
-export function labelTextMesh(spec: BinSpec, shelf: THREE.BufferGeometry): THREE.Mesh | null {
-  const t = withDefaults(spec);
-  const text = t.labelText.trim();
-  if (!text || !t.label || t.labelStyle !== "shelf" || typeof document === "undefined") return null;
-  shelf.computeBoundingBox();
-  const bb = shelf.boundingBox!, along = t.labelEdge === "back" || t.labelEdge === "front";
-  const L = along ? bb.max.x - bb.min.x : bb.max.y - bb.min.y, D = along ? bb.max.y - bb.min.y : bb.max.x - bb.min.x;
-  const sizeMm = t.textSize * 0.72, pxmm = 24;
-  const cv = document.createElement("canvas");
-  cv.width = Math.max(2, Math.ceil(L * pxmm)); cv.height = Math.max(2, Math.ceil(D * pxmm));
-  const c = cv.getContext("2d");
-  if (!c) return null;
-  c.fillStyle = "#18202E"; c.textAlign = "center"; c.textBaseline = "middle";
-  // OpenSCAD's size is about the cap height; a canvas font size is the em, about 1.4 cap heights.
-  c.font = `${Math.round(sizeMm * 1.4 * pxmm)}px "Liberation Sans", Arial, sans-serif`;
-  c.fillText(text, cv.width / 2, cv.height / 2, cv.width * 0.98);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(L, D), mat);
-  // Up on the texture points to the label edge (away from the reader), turned 180° when it faces that edge.
-  const base = { back: 0, front: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[t.labelEdge as "back" | "front" | "left" | "right"];
-  const flip = t.labelTextFacing !== "auto" && t.labelTextFacing === t.labelEdge ? Math.PI : 0;
-  m.rotation.z = base + flip;
-  m.position.set((bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, bb.max.z + 0.05);
-  m.name = "label-text";
-  m.userData.label = text;
-  m.userData.ownMaterial = true;
-  m.renderOrder = 2;
-  return m;
-}
-
-function buildBin(s: BinShape, d: BinDetails, p: BinParts, mats: Mats, spec?: BinSpec): THREE.Group {
-  const g = new THREE.Group();
-  const outline = (m: THREE.Mesh) => {
-    const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), mats.edge);
-    e.applyMatrix4(m.matrix);
-    g.add(e);
-  };
-  const add = (m: THREE.Mesh, edges = true) => { m.updateMatrix(); g.add(m); if (edges) outline(m); return m; };
-  // Walls: outline with the cavity cut out, from the top of the floor to the rim (the lip stands above it).
-  // T113: they stand on the floor slab, so the base cut reaches the outer edge as in the generator.
-  const walls = poly(s.outer);
-  walls.holes.push(new THREE.Path(s.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
-  const wallGeo = paintWalls(new THREE.ExtrudeGeometry(walls, { depth: d.body - s.floor, bevelEnabled: false }).translate(0, 0, s.floor), mats);
-  g.add(new THREE.Mesh(wallGeo, capsAndSides(mats.inner, mats.wall)));
-  // M-03: the outline runs round the bottom of the walls too (the corner lines used to stop in mid-air above the base).
-  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(wallGeo, 30), mats.edge));
-  // T113: the floor with the base grid and magnet recesses cut in (bin-preview-csg.ts); the inner floor is bg.
-  // Flat like the walls (no edge lines on CSG output, which has T-junctions): the bottom face is fr, the recess
-  // ceilings bg so the grid and the magnet recesses read from below, their sides by facing as the walls.
-  const [upF, restF] = splitUp(p.floor);
-  p.floor.dispose();
-  g.add(new THREE.Mesh(upF, mats.inner));
-  g.add(new THREE.Mesh(paintWalls(restF, mats, mats.inner.color), mats.wall));
-  for (const b of d.dividers) add(box(b, mats.divider));
-  // T113: the label shelf as the generator's wedge, and the slot style's card frame with its pocket and window.
-  if (p.shelf) {
-    add(new THREE.Mesh(p.shelf, mats.white));
-    const lt = spec ? labelTextMesh(spec, p.shelf) : null;
-    if (lt) { lt.updateMatrix(); g.add(lt); }
-  }
-  if (p.frame) add(new THREE.Mesh(p.frame, mats.white));
-  if (p.card) add(new THREE.Mesh(p.card, mats.card));
-  for (const c of d.scoops) add(scoopMesh(c, mats.inner), false);
-  if (d.lip) {
-    const ring = poly(d.lip.outer);
-    ring.holes.push(new THREE.Path(d.lip.inner.map(([x, y]) => new THREE.Vector2(x, y)).reverse()));
-    const lm = new THREE.Mesh(paintWalls(new THREE.ExtrudeGeometry(ring, { depth: d.lip.z1 - d.lip.z0, bevelEnabled: false }), mats), capsAndSides(mats.inner, mats.wall));
-    lm.position.z = d.lip.z0;
-    add(lm);
-  }
-  return g;
-}
+/** The bin as the generator gets it: card texts and names do not change it, so they never dim the view. */
+const keyOf = (spec: BinSpec) => toDefines(spec).join("\n");
 
 export function createBinPreview(host: HTMLElement): BinPreview {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -194,6 +45,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   renderer.setClearColor(0x000000, 0);
   host.style.background = PREVIEW_BACKGROUND;
   host.appendChild(renderer.domElement);
+  renderer.domElement.style.transition = "opacity 0.15s";
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
@@ -208,52 +60,31 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     const col = new THREE.Color(c);
     return new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(1 - LIT_UP), roughness: 0.7, side: THREE.DoubleSide, ...extra });
   };
-  const mats: Mats = {
-    wall: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    inner: new THREE.MeshBasicMaterial({ color: tintColors("gray").bg, side: THREE.DoubleSide }),
-    wallY: new THREE.Color(),
-    wallX: new THREE.Color(),
-    // M-03: the dividers are clear white glass and the label shelf is white, both unlit (were gray: lit white).
-    divider: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }),
-    white: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-    card: lit(0xf2efe6),
-    edge: new THREE.LineBasicMaterial({ color: EDGE_COLOR }),
-  };
-  const setTint = (t: Tint) => {
-    // Read by paintWalls when the bin is built, which update() does right after this.
-    const c = tintColors(t);
-    mats.inner.color.set(c.bg);
-    mats.wallY.set(c.fr);
-    mats.wallX.set(sRgbMid(c.fr, c.bg));
-    host.dataset.tint = t;
-  };
-  let bin: THREE.Group | null = null;
-  // T113: the real render, lit so its shape reads (base grid, magnet recesses, wedge shelf), with the sketch's edges.
-  const renderMat = lit(tintColors("gray").fr);
-  // T163: the sketch's part tints on the real render, lit so the shape reads (M-03: dividers clear white, shelf white).
+  const shellMat = lit(tintColors("gray").fr);
+  // T163: part tints on the real render, lit so the shape reads (M-03: dividers clear white, shelf white).
   const partMats: Record<number, THREE.Material> = {
     [Part.Divider]: lit(0xffffff, { transparent: true, opacity: 0.5, depthWrite: false }),
     [Part.Shelf]: lit(0xffffff),
     [Part.Text]: lit(EDGE_COLOR),
   };
-  let rendered: { key: string; group: THREE.Group } | null = null;
-  let lastTint: Tint = "gray";
-  const specKey = (sp: BinSpec) => JSON.stringify(sp);
-  const dropRender = () => {
-    if (!rendered) return;
-    scene.remove(rendered.group);
-    dispose1(rendered.group);
-    rendered = null;
-    host.dataset.source = "sketch";
-    delete host.dataset.renderParts;
+  const edgeMat = new THREE.LineBasicMaterial({ color: EDGE_COLOR });
+  const setTint = (t: Tint) => {
+    const fr = tintColors(t).fr;
+    shellMat.color.set(fr);
+    shellMat.emissive.set(fr).multiplyScalar(1 - LIT_UP);
+    host.dataset.tint = t;
   };
-  let framedSize = "";  // the w × d × height last framed; a new size frames again so the bin keeps its ~65%
-  let shape: BinShape | null = null;
-  let height = 0;  // total height, the lip included
+
+  /** What is on screen: the box (before the first render) or the last render, and the bin it is of. */
+  let shown: { kind: "box" | "render"; key: string; group: THREE.Group } | null = null;
+  let current = "";      // key of the form's bin
+  let boxSize = "";      // the box's w x d x h, so a new size redraws it
+  let lastTint: Tint = "gray";
+  let framedSize = "";   // the size last framed; a new size frames again so the bin keeps its ~65%
+  let bounds = new THREE.Box3(new THREE.Vector3(-1, -1, 0), new THREE.Vector3(1, 1, 1));
   type View = "3d" | "top" | "section";
   let view: View = "3d";
-  // The framed bin's size on screen in world units (camera axes), so a resize keeps the same fill.
-  let ext = { w: 1, h: 1 };
+  let ext = { w: 1, h: 1 }; // the framed bin's size on screen in world units, so a resize keeps the same fill
 
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener("change", draw);
@@ -276,7 +107,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   const ro = new ResizeObserver(resize);
   ro.observe(host);
 
-  // Section: the bin cut along its middle (y = d/2), the near half removed, seen from the front.
+  // Section: the bin cut along its middle (y = 0, the generator centers the bin), the near half removed, seen from the front.
   const cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const DIRS: Record<View, THREE.Vector3> = {
     "3d": new THREE.Vector3(1, -1, 1).normalize(),
@@ -284,11 +115,10 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     section: new THREE.Vector3(0, -1, 0.15).normalize(),
   };
   // dir: where the camera looks from; a view switch uses the view's own, a size change keeps the person's orbit.
-  const frame = (s: BinShape, dir = DIRS[view]) => {
-    const center = new THREE.Vector3(s.w / 2, s.d / 2, height / 2);
-    const radius = Math.hypot(s.w, s.d, height) / 2;
-    const dist = radius * 4;
-    cut.constant = -s.d / 2;
+  const frame = (dir = DIRS[view]) => {
+    const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
+    const radius = size.length() / 2, dist = radius * 4;
+    cut.constant = -center.y;
     renderer.clippingPlanes = view === "section" ? [cut] : [];
     camera.zoom = 1;
     camera.position.copy(center).addScaledVector(dir, dist);
@@ -296,7 +126,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     camera.updateMatrixWorld();
     // The bin's box in camera space: its size sets the frustum, its middle becomes the view's middle.
     const lo = new THREE.Vector3(Infinity, Infinity, 0), hi = new THREE.Vector3(-Infinity, -Infinity, 0), p = new THREE.Vector3();
-    for (const x of [0, s.w]) for (const y of [0, s.d]) for (const z of [0, height]) {
+    for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
       p.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
       lo.min(p); hi.max(p);
     }
@@ -309,33 +139,59 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     fitFrustum();
     controls.update();
   };
-  // K-05: the 3D / Top / Section choice is part of the Workshop's one view segment; it calls setView.
+  const reframe = () => {
+    const sz = bounds.getSize(new THREE.Vector3()), size = `${sz.x.toFixed(2)}x${sz.y.toFixed(2)}x${sz.z.toFixed(2)}`;
+    if (!framedSize) { framedSize = size; resize(); frame(); }
+    else if (size !== framedSize) { framedSize = size; frame(camera.position.clone().sub(controls.target).normalize()); }
+  };
+  const dimmed = () => !shown || shown.kind === "box" || shown.key !== current;
+  const setDim = () => {
+    const d = dimmed();
+    host.dataset.dim = d ? "1" : "0";
+    renderer.domElement.style.opacity = d ? String(DIM_OPACITY) : "1";
+  };
+  const drop = () => {
+    if (!shown) return;
+    scene.remove(shown.group);
+    shown.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    shown = null;
+  };
+  const put = (g: THREE.Group, kind: "box" | "render", key: string) => {
+    drop();
+    shown = { kind, key, group: g };
+    scene.add(g);
+    bounds = new THREE.Box3().setFromObject(g);
+    host.dataset.source = kind;
+    reframe();
+    setDim();
+    draw();
+  };
+  const addMesh = (g: THREE.Group, geo: THREE.BufferGeometry, mat: THREE.Material) => {
+    g.add(new THREE.Mesh(geo, mat));
+    g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeMat));
+  };
+  // First view: a plain box of the outer size, centered as the generator centers the bin (bottom at z = 0).
+  const showBox = (spec: BinSpec) => {
+    const s = withDefaults(spec), w = TOP * s.footprintX, d = TOP * s.footprintY, h = geometry(s).total;
+    const size = `${w}x${d}x${h}`;
+    if (shown?.kind === "box" && size === boxSize) return;
+    boxSize = size;
+    const g = new THREE.Group();
+    addMesh(g, new THREE.BoxGeometry(w, d, h).translate(0, 0, h / 2), shellMat);
+    put(g, "box", "");
+  };
+
   host.style.position = "relative";
   host.dataset.view = view;
   host.dataset.camera = "ortho";
-  host.dataset.source = "sketch";
-  // Geometries belong to one drawing; the materials are shared and live as long as the preview.
-  const dispose1 = (g: THREE.Group) => g.traverse((o) => {
-    const m = o as THREE.Mesh;
-    m.geometry?.dispose();
-    if (m.userData?.ownMaterial) { const mt = m.material as THREE.MeshBasicMaterial; mt.map?.dispose(); mt.dispose(); }
-  });
+  host.dataset.source = "box";
+  host.dataset.dim = "1";
 
   return {
-    source: () => (rendered ? "render" : "sketch"),
+    source: () => (shown?.kind === "render" ? "render" : "box"),
+    dimmed,
     showRender(data, spec, format = "stl") {
-      dropRender();
-      // The generator's bin is centered on the origin; the sketch's origin is its front-left corner.
-      const s = binShape(spec);
       const g = new THREE.Group();
-      const put = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(s.w / 2, s.d / 2, 0);
-        g.add(mesh);
-        const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), mats.edge);
-        e.position.copy(mesh.position);
-        g.add(e);
-      };
       let parts = "";
       if (format === "off") {
         const m = readOff(data);
@@ -346,68 +202,40 @@ export function createBinPreview(host: HTMLElement): BinPreview {
           const geo = new THREE.BufferGeometry();
           geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
           geo.computeVertexNormals();
-          put(geo, Number(k) === Part.Shell ? renderMat : partMats[Number(k)]!);
+          addMesh(g, geo, Number(k) === Part.Shell ? shellMat : partMats[Number(k)]!);
         }
         parts = m.colored ? Object.keys(tri).map((k) => ["shell", "divider", "shelf", "text"][Number(k)]).join(" ") : "";
-      } else put(new STLLoader().parse(data), renderMat);
+      } else addMesh(g, new STLLoader().parse(data), shellMat);
       host.dataset.renderParts = parts;
-      rendered = { key: specKey(spec), group: g };
-      if (bin) bin.visible = false;
-      scene.add(g);
-      host.dataset.source = "render";
-      renderMat.color.set(tintColors(lastTint).fr);
-      renderMat.emissive.set(tintColors(lastTint).fr).multiplyScalar(1 - LIT_UP);
-      draw();
+      put(g, "render", keyOf(spec));
     },
     setView(v) {
       if (v === view) return;
       view = v;
       host.dataset.view = view;
-      if (shape) frame(shape);
+      frame();
       draw();
     },
     update(spec, tint = "gray") {
       lastTint = tint;
-      // T113: the real render stays for the spec it was made from; any real change goes back to the sketch.
-      if (rendered && rendered.key !== specKey(spec)) dropRender();
-      renderMat.color.set(tintColors(tint).fr);
-      renderMat.emissive.set(tintColors(tint).fr).multiplyScalar(1 - LIT_UP);
-      const s = binShape(spec);
-      shape = s;
-      cut.constant = -s.d / 2;
-      setTint(tint);
-      if (bin) { scene.remove(bin); dispose1(bin); }
-      const det = binDetails(spec);
-      height = Math.max(s.h, det.total);
-      bin = buildBin(s, det, binParts(spec), mats, spec);
-      bin.visible = !rendered;
-      scene.add(bin);
-      host.dataset.w = s.w.toFixed(2);
-      host.dataset.d = s.d.toFixed(2);
-      host.dataset.h = String(s.h);
-      host.dataset.chamfer = String(s.chamfer);
-      host.dataset.wall = String(s.wall);
-      host.dataset.dividers = String(det.dividers.length);
-      host.dataset.label = det.card ? (det.shelf ? "slot" : "vslot") : det.shelf ? "shelf" : "none";
-      // T145: what the sketch writes on the shelf ("" when nothing), for tests and checks.
-      let lt = ""; bin.traverse((o) => { if (o.name === "label-text") lt = String(o.userData.label); });
-      host.dataset.labelText = lt;
-      host.dataset.scoops = det.scoops.map((c) => c.edge).join(",");
-      host.dataset.lip = det.lip ? String(+(det.total - det.body).toFixed(2)) : "0";
+      setTint(lastTint);
+      current = keyOf(spec);
+      const s = withDefaults(spec);
+      host.dataset.w = (TOP * s.footprintX).toFixed(2);
+      host.dataset.d = (TOP * s.footprintY).toFixed(2);
+      host.dataset.h = String(geometry(s).total);
+      if (shown?.kind !== "render") showBox(spec);
       host.dataset.draws = String(Number(host.dataset.draws ?? 0) + 1);
-      const size = `${s.w}x${s.d}x${height}`;
-      if (!framedSize) { framedSize = size; resize(); frame(s); }
-      else if (size !== framedSize) { framedSize = size; frame(s, camera.position.clone().sub(controls.target).normalize()); }
+      setDim();
       draw();
     },
     dispose() {
       ro.disconnect();
       controls.dispose();
-      if (bin) dispose1(bin);
-      dropRender();
-      renderMat.dispose();
+      drop();
+      shellMat.dispose();
       for (const m of Object.values(partMats)) m.dispose();
-      for (const m of [mats.wall, mats.inner, mats.divider, mats.white, mats.card, mats.edge]) m.dispose();
+      edgeMat.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       host.style.background = "";

@@ -23,7 +23,7 @@ test("vertical slot: fields, minimum height, render and save", async ({ page }) 
   await expect(f("labelTextFacing")).toBeHidden();
   await expect(page.locator("#card-form")).toBeVisible();
   await expect(page.locator("#cards-n")).toHaveText("1 card");
-  await expect(page.locator("#bin-preview")).toHaveAttribute("data-label", "vslot");
+  await expect(page.locator("#cards-list")).toContainText("(label slot)");
 
   await pick(form.locator('input[name="heightSel"][value="custom"]'));
   await f("customHeight").fill("20");

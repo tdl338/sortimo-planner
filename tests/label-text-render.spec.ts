@@ -44,24 +44,3 @@ test("the Workshop's Render STL carries the typed label text", async ({ page }) 
   expect(text).toBeGreaterThan(none + 50);
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
 });
-
-test("the Workshop sketch writes the label text on the shelf (T145)", async ({ page }) => {
-  await goHash(page, "#workshop");
-  const host = page.locator("#bin-preview");
-  await expect(host).toHaveAttribute("data-source", "sketch");
-  const shot = async () => host.locator("canvas").screenshot();
-  await page.fill('input[name="labelText"]', "");
-  await expect(host).toHaveAttribute("data-label-text", "");
-  const none = await shot();
-  await page.fill('input[name="labelText"]', "Tools");
-  await expect(host).toHaveAttribute("data-label-text", "Tools");
-  await page.waitForTimeout(300);
-  const text = await shot();
-  await page.screenshot({ path: test.info().outputPath("sketch-label.png") });
-  expect(Buffer.compare(none, text)).not.toBe(0);
-  // The slot style puts the text on its card, not the shelf.
-  await page.locator('select[name="labelStyle"], input[name="labelStyle"][value="slot"]').first().evaluate((el) => {
-    if (el instanceof HTMLSelectElement) { el.value = "slot"; el.dispatchEvent(new Event("change", { bubbles: true })); } else (el as HTMLInputElement).click();
-  });
-  await expect(host).toHaveAttribute("data-label-text", "");
-});

@@ -158,7 +158,9 @@ export interface CheckContext { caseKind?: CaseKind; bedX?: number; bedY?: numbe
 // ---- A port of the generator's own checks (lib/sortimo_bin.scad, lib/divider_layout.scad) ----
 // Every block below stands for an assert or a WARNING there. The arithmetic keeps the generator's
 // operand order so the edge cases (a card exactly at its limit) land on the same side.
-const TAPER = 2.5, TOP = 51.75, FLOOR = BIN_FLOOR_MM;
+const TAPER = 2.5, FLOOR = BIN_FLOOR_MM;
+/** A grid unit's outer size at the rim, mm (dimensions.scad `top`). */
+export const TOP = 51.75;
 const OPPOSITE: Record<Edge, Edge> = { back: "front", front: "back", left: "right", right: "left" };
 const EDGES: Edge[] = ["front", "back", "left", "right"];
 const strip = (t: string) => t.replace(/^ +| +$/g, ""); // str_strip(t, " ") only strips spaces

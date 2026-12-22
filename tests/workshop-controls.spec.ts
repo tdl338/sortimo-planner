@@ -94,10 +94,10 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   expect(seen.status).toMatch(/^(Queued…|Rendering… (page may pause )?[0-9]+ s)$/);
 });
 
-test("live 3D bin preview redraws on field change, no render, with caption (WS-01)", async ({ page }) => {
+test("3D view follows the form: the outer-size box or the last render, dimmed, then the real render (WS-01, T180)", async ({ page }) => {
   await goHash(page, "#workshop");
   const host = page.locator("#bin-preview");
-  await expect(page.getByText("drawn in the browser, no render")).toBeAttached(); // K-05 hides the caption; it stays in the page
+  await expect(page.locator("#bin-preview-cap")).toHaveText(/^(outer size only · rendering the bin…|real render \(OpenSCAD\))$/); // K-05 hides the caption; it stays in the page
   await expect(host.locator("canvas")).toBeVisible();
   await expect(host).toHaveAttribute("data-h", "63.5");
   const w0 = Number(await host.getAttribute("data-w"));
@@ -105,28 +105,14 @@ test("live 3D bin preview redraws on field change, no render, with caption (WS-0
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("3");
   await expect(host).not.toHaveAttribute("data-w", String(w0));
+  await expect(host).toHaveAttribute("data-dim", "1");
   await pick(form.locator('input[name="heightSel"][value="H95"]'));
   await expect(host).toHaveAttribute("data-h", "95.5");
   expect(Number(await host.getAttribute("data-draws"))).toBeGreaterThan(draws);
-  await expect(host).toHaveAttribute("data-chamfer", "7");
-  await expect(page.locator("#result")).toBeHidden(); // nothing was rendered
-});
-
-test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({ page }) => {
-  await goHash(page, "#workshop");
-  const host = page.locator("#bin-preview");
-  const form = page.locator("#bin-form");
-  await expect(host).toHaveAttribute("data-dividers", "0");
-  await expect(host).toHaveAttribute("data-label", "shelf");
-  await expect(host).toHaveAttribute("data-lip", "0");
-  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
-  await form.locator('input[name="zonesX"]').fill("1,2");
-  await form.locator('input[name="zonesY"]').fill("1,1,1");
-  await expect(host).toHaveAttribute("data-dividers", "3");
-  await pick(form.locator('input[name="scoopFront"]'));
-  await expect(host).toHaveAttribute("data-scoops", "front");
-  await form.locator('input[name="stackingLip"]').check();
-  await expect(host).not.toHaveAttribute("data-lip", "0");
+  await expect(host).toHaveAttribute("data-source", "render", { timeout: 60_000 });
+  await expect(host).toHaveAttribute("data-dim", "0", { timeout: 60_000 });
+  await expect(page.locator("#bin-preview-cap")).toHaveText("real render (OpenSCAD)");
+  await expect(page.locator("#result")).toBeHidden(); // Render STL was not used
 });
 
 test("preview toggles between 3D, Top and Section views in the one view segment (WS-03, K-05)", async ({ page }) => {
