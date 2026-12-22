@@ -37,7 +37,7 @@ export function setThemeChoice(c: ThemeChoice) {
 export function initTheme() {
   apply();
   matchMedia(DARK_QUERY).addEventListener("change", apply);
-  addEventListener("storage", (ev) => {
+  window.addEventListener("storage", (ev: StorageEvent) => {
     if (ev.key !== null && ev.key !== THEME_KEY) return;
     chosen = stored();
     apply();
