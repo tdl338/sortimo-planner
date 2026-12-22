@@ -83,11 +83,11 @@ export function packShare(p: Project): unknown {
   const cases = new Map(p.cases.map((c, i) => [c.id, String(i)]));
   return {
     schemaVersion: p.schemaVersion, name: p.name, settings: p.settings,
-    library: p.library.map((b) => ({ ...b, id: types.get(b.id), versions: b.versions.map((v) => ({ ...v, spec: packSpec(v.spec), createdAt: v.createdAt.slice(0, 10) })) })),
+    library: p.library.map((b) => ({ ...b, id: types.get(b.id), versions: b.versions.map((v) => ({ ...v, bin: { ...v.bin, spec: packSpec(v.bin.spec) }, createdAt: v.createdAt.slice(0, 10) })) })),
     cases: p.cases.map((c) => ({
       ...c, id: cases.get(c.id),
       ...(c.lidSpots ? { lidSpots: c.lidSpots.map((s) => (s === null ? null : cases.get(s) ?? null)) } : {}),
-      placements: c.placements.map(({ id: _id, ...q }) => (q.spec ? { ...q, spec: packSpec(q.spec) } : { ...q, binId: types.get(q.binId!) ?? q.binId })),
+      placements: c.placements.map(({ id: _id, ...q }) => (q.bin ? { ...q, bin: { ...q.bin, spec: packSpec(q.bin.spec) } } : { ...q, ref: { ...q.ref, id: types.get(q.ref!.id) ?? q.ref!.id } })),
     })),
   };
 }

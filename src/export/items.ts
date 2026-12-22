@@ -2,7 +2,7 @@
 // first (checked, with how many are placed); unplaced library bins follow so
 // they can be picked too. Versions with identical specs render once.
 import { DEFAULT_BIN, cardDefines, cardsOf, checkBin, toDefines, type BinSpec } from "../model/bin.ts";
-import type { Placement, Project } from "../model/project.ts";
+import { binOf, designBin, type Placement, type Project } from "../model/project.ts";
 import { caseLabel, placed as resolve, placedSpec, rectOf, turnedToFit } from "../model/layout.ts";
 import { planPlace, type CaseKind } from "../model/cases.ts";
 import { safeName } from "./zip.ts";
@@ -12,10 +12,10 @@ export const sameBin = (a: BinSpec, b: BinSpec) => JSON.stringify(toDefines(a)) 
 
 /** J-05: the row key a placed copy renders under. A bin turned to fit the 120's half column is its own STL (its label
  * edge turns back so the label stays on the set edge as placed), keyed binId@version@turn<rot>. */
-export function placementKey(kind: CaseKind, spec: BinSpec | undefined, q: Pick<Placement, "binId" | "version" | "rot" | "id">): string {
+export function placementKey(kind: CaseKind, spec: BinSpec | undefined, q: Pick<Placement, "bin" | "ref" | "rot" | "id">): string {
   // O-13: a loose bin has no type; it keys by `loose` + its generator arguments, so a finished file survives a reorder
   // and identical loose bins share a row.
-  return `${q.binId ? `${q.binId}@${q.version}` : `loose|${spec ? JSON.stringify(toDefines(spec)) : q.id}`}${spec && turnedToFit(kind, spec, q.rot) ? `@turn${q.rot}` : ""}`;
+  return `${q.ref ? `${q.ref.id}@${q.ref.version}` : `loose|${spec ? JSON.stringify(toDefines(spec)) : q.id}`}${spec && turnedToFit(kind, spec, q.rot) ? `@turn${q.rot}` : ""}`;
 }
 
 export interface ExportItem {
@@ -38,9 +38,8 @@ export function exportItems(p: Project): ExportItem[] {
   const placed = new Map<string, number>();
   const inCases = new Map<string, string[]>();
   const firstAt = new Map<string, string>();
-  const specAt = (binId: string, n: number) => p.library.find((b) => b.id === binId)?.versions.find((v) => v.n === n)?.spec;
-  for (const c of p.cases) for (const q of c.placements) {
-    const k = placementKey(c.kind, q.spec ?? (q.binId ? specAt(q.binId, q.version) : undefined), q);
+    for (const c of p.cases) for (const q of c.placements) {
+    const k = placementKey(c.kind, binOf(p, q)?.spec, q);
     placed.set(k, (placed.get(k) ?? 0) + 1);
     const ids = inCases.get(k) ?? [];
     if (!ids.includes(c.id)) inCases.set(k, [...ids, c.id]);
@@ -79,24 +78,24 @@ export function exportItems(p: Project): ExportItem[] {
   };
   for (const b of p.library) for (const v of b.versions) {
     const k = `${b.id}@${v.n}`;
-    if (placed.has(k)) add(b.name, k, v.n, v.spec, placed.get(k)!);
+    if (placed.has(k)) add(designBin(b).name, k, v.n, v.bin.spec, placed.get(k)!);
     // J-05: copies turned to fit render from the spec with the label edge turned back (any 120 does: same rule).
     for (const rot of [90, 180, 270] as const)
-      if (placed.has(`${k}@turn${rot}`)) add(b.name, `${k}@turn${rot}`, v.n, placedSpec("120", v.spec, rot), placed.get(`${k}@turn${rot}`)!, true);
+      if (placed.has(`${k}@turn${rot}`)) add(designBin(b).name, `${k}@turn${rot}`, v.n, placedSpec("120", v.bin.spec, rot), placed.get(`${k}@turn${rot}`)!, true);
   }
   // O-01: loose bins, in case order; each is its own spec (n 0 = no version).
   const seen = new Set<string>();
   for (const c of p.cases) for (const q of c.placements) {
-    if (!q.spec) continue;
-    const k = placementKey(c.kind, q.spec, q), r = resolve(p, q)!;
+    if (!q.bin) continue;
+    const k = placementKey(c.kind, q.bin.spec, q), r = resolve(p, q)!;
     if (seen.has(k)) continue; // the same arguments: one row, counted once
     seen.add(k);
     const turned = k.includes("@turn");
-    add(r.name, k, 0, turned ? placedSpec("120", q.spec, q.rot) : q.spec, placed.get(k)!, turned);
+    add(r.title, k, 0, turned ? placedSpec("120", q.bin.spec, q.rot) : q.bin.spec, placed.get(k)!, turned);
   }
   for (const b of p.library) {
     const v = b.versions[b.versions.length - 1];
-    if (v && !placed.has(`${b.id}@${v.n}`) && ![...placed.keys()].some((k) => k.startsWith(b.id + "@"))) add(b.name, `${b.id}@${v.n}`, v.n, v.spec, 0);
+    if (v && !placed.has(`${b.id}@${v.n}`) && ![...placed.keys()].some((k) => k.startsWith(b.id + "@"))) add(designBin(b).name, `${b.id}@${v.n}`, v.n, v.bin.spec, 0);
   }
   // O-13: a file name already used in this export gets _2, _3.
   const used = new Map<string, number>();

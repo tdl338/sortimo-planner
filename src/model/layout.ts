@@ -206,7 +206,7 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
     const s = specOf(lib, p);
     const name = nameOf(project, p);
     const at = { placement: i, caseId: inst.id };
-    if (!s) return out.push({ level: "block", message: `${name} v${p.version} is not in the library.`, ...at });
+    if (!s) return out.push({ level: "block", message: `${name} v${p.ref?.version ?? 0} is not in the library.`, ...at });
     const r = rects[i]!;
     if (!onHalfGrid(p.x) || !onHalfGrid(p.y)) out.push({ level: "block", message: `${name} is not on the half-cell grid.`, ...at });
     else if (LANDING_RULE === "nodes" && !halfStripInColumn(inst.kind, s, p.rot, p.x))

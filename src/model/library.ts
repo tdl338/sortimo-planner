@@ -3,7 +3,7 @@
 import { DEFAULT_BIN, EDGE_LABEL, heightMm, withDefaults, type BinSpec, LABEL_STYLE_NAME } from "./bin.ts";
 import { CASES, planPlace, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
-import { designBin, type Bin, type LibraryBin, type Project } from "./project.ts";
+import { designBin, type LibraryBin, type Project } from "./project.ts";
 
 export const latest = (b: LibraryBin) => b.versions[b.versions.length - 1]!;
 /** The design's name and tint are its latest version's. */
