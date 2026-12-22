@@ -10,9 +10,13 @@ test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async (
   await expect(page.locator("#issues")).toContainText("About 312 x 208 mm does not fit the 256 x 256 mm print bed.");
   await expect(page.locator("#size-mm")).toHaveText("312 × 208 mm · does not fit print bed 256 × 256");
 
-  await page.click("#ws-bed-edit"); // K-05: the bed fields open from the size line's Edit bed link
-  await page.locator('#ws-bed input[data-bed="x"]').fill("320");
-  await page.locator('#ws-bed input[data-bed="x"]').dispatchEvent("change");
+  // T157 O-5: the Workshop has no bed fields (no Edit bed link, no Case select); the bed is set in Export.
+  await expect(page.locator("#ws-bed-edit, #bin-form select[name=caseKind]")).toHaveCount(0);
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { p.settings.bedX = 320; }));
+  await goHash(page, "#export");
+  await goHash(page, "#workshop");
+  await form.locator('input[name="footprintX"]').fill("6");
+  await form.locator('input[name="footprintY"]').fill("4");
   await expect(page.locator("#size-mm")).toHaveText("312 × 208 mm · fits print bed 320 × 256");
   await expect(page.locator("#issues")).not.toContainText("print bed");
 

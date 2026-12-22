@@ -94,7 +94,8 @@ a.button.primary { background:var(--accent); color:#fff; display:inline-flex; al
 .planner-cols > .board { grid-area:board; }
 .planner-cols > .library { grid-area:library; }
 @media (min-width: 1400px) { .planner-cols { grid-template-columns: 220px minmax(0,1fr) 260px; grid-template-areas: "cases board library"; grid-template-rows: auto; } }
-@media (max-width: 900px) { .planner-cols { grid-template-columns: 1fr; grid-template-areas: "cases" "board" "library"; grid-template-rows: auto; } }
+/* O-11: on a phone the plan comes first, above the fold. */
+@media (max-width: 900px) { .planner-cols { grid-template-columns: 1fr; grid-template-areas: "board" "cases" "library"; grid-template-rows: auto; } }
 .lidmap { display:block; width:100%; max-width:240px; margin:2px 0 6px; }
 .planner h3 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 6px; }
 .planner ul { list-style:none; padding:0; margin:0; }
@@ -471,7 +472,9 @@ li.lib-card[hidden] { display:none; }
 .step-layout .gl-case { cursor:pointer; padding:2px 10px; border:1px solid var(--line); border-radius:14px; background:var(--bg); }
 .step-layout .gl-case.done { border-color:var(--ok); color:var(--ok); }
 .step-layout .gl-case.current { border-color:var(--accent); background:var(--accent); color:#fff; }
-.step-layout section.planner > h2, .step-layout .planner-cols > .cases, .step-layout .size-palette li.nospot, .step-layout .lib-card.nofit { display:none; }
+.step-layout section.planner > h2, .step-layout .planner-cols > .cases, .step-layout .lib-card.nofit { display:none; }
+/* O-8: in step 2 the whole size grid shows; a size with no free spot is greyed. */
+.step-layout .size-palette li.nospot button { opacity:.4; cursor:not-allowed; }
 .step-layout .planner-cols { grid-template-areas: "board library"; grid-template-columns: minmax(0,1fr) minmax(220px,260px); grid-template-rows:auto; }
 @media (max-width: 900px) { .step-layout .planner-cols { grid-template-columns: 1fr; grid-template-areas: "board" "library"; } }
 /* GU-04 label-edge picture picker */
@@ -1238,7 +1241,6 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .dv-top-svg .dv-knob-hit { fill:transparent; touch-action:none; cursor:grab; }
 @media (max-width: 900px), (pointer: coarse) {
   .dv-dbar .btn.sm { min-height:44px; min-width:44px; }
-  .dv-dbar .dv-mm { display:none; }
 }
 /* N-10: on a phone or touch screen, the divider bar, the warnings and the Dividers group come right under the drawing. */
 @media (max-width: 900px), (pointer: coarse) {
@@ -1259,3 +1261,10 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .dv-nofit { width:100%; max-width:520px; box-sizing:border-box; background:var(--bad-l); border:1px solid var(--bad); border-radius:10px; padding:8px 12px; font-size:13px; color:var(--bad); }
 .dv-nofit[hidden] { display:none; }
 .dv-nofit p { margin:0; }
+/* T157 (frame n-7): in the one-column Workshop, the place/Advanced footer comes after the settings, not between the drawing and Dividers. */
+@media (max-width: 999px) {
+  .ws-cols { display:flex; flex-direction:column; }
+  .ws-cols > .ws-main { display:contents; }
+  .ws-cols > .ws-side { order:1; }
+  .ws-cols .ws-foot { order:2; }
+}

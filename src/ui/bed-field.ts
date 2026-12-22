@@ -1,5 +1,5 @@
 // Print bed size (G-07): one project setting, edited from the workshop size
-// line and the export panel. Saved with the project, so the file and the share
+// export panel (T157: no longer in the Workshop). Saved with the project, so the file and the share
 // link carry it.
 import { store } from "../state.ts";
 

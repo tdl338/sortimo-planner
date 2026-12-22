@@ -3,7 +3,6 @@
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
 import { libCardsHtml } from "./lib-cards.ts";
-import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
 import { DEFAULT_BIN, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
@@ -32,7 +31,16 @@ const HARMLESS = [/^Could not initialize localization/];
 const ENTRY = "sortimo_bin_v1.3.scad";
 const EDGES: Edge[] = ["back", "front", "left", "right"];
 let spec: BinSpec = { ...DEFAULT_BIN };
-let caseKind: CaseKind = "320";
+/** T157 O-5 (lead R18): no Case select. The case is the open loose bin's; for a type, the shortest case it sits in,
+ * else the shortest case in the project (320 if none), so "fits" is never wrong. */
+function wsCaseKind(): CaseKind {
+  const cs = store.project.cases;
+  const loc = loose ? cs.find((c) => c.id === loose!.caseId) : null;
+  if (loc) return loc.kind;
+  const short = (list: typeof cs) => list.map((c) => c.kind).sort((a, b) => CASES[a].maxBinHeightMm - CASES[b].maxBinHeightMm)[0];
+  const id = editing?.binId;
+  return (id && short(cs.filter((c) => c.placements.some((q) => q.binId === id)))) || short(cs) || "320";
+}
 /** The library bin + version loaded in the form, or null for a new, unsaved bin. */
 let editing: { binId: string; version: number } | null = null;
 /** O-07: the loose placed bin open in the form. Every change applies to it at once; there is no Save.
@@ -79,7 +87,6 @@ export function openLooseInWorkshop(caseId: string, id: string, opts?: { save?: 
   editing = null;
   from = null;
   spec = withDefaults(q.spec);
-  caseKind = c.kind;
   loose = { caseId, id, start: { spec: structuredClone(spec), x: q.x, y: q.y, rot: q.rot, name: q.name } };
   wsView = spec.dividerLabels.trim() ? "holders" : "3d";
   dv = null;
@@ -213,9 +220,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     </div><div class="ws-side">
     <form class="bin grouped" id="bin-form">
       <fieldset class="grp"><legend>Size <span class="muted size-hint">up to 6 × 8</span></legend>
-        <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
         <div class="fp-pair">${stepper("footprintX", "Across (cells)", spec.footprintX)}${stepper("footprintY", "Front to back (cells)", spec.footprintY)}</div>
-        <p class="size-line" id="size-line"><span id="size-mm"></span> · <button type="button" class="ghost link-btn" id="ws-bed-edit" aria-expanded="false" aria-controls="ws-bed">Edit bed</button> ${bedFieldHtml("ws-bed").replace("<span ", "<span hidden ")}</p>
+        <p class="size-line" id="size-line"><span id="size-mm"></span></p>
         <p class="muted ws-size-why" id="ws-size-why" hidden></p>
       </fieldset>
       <fieldset class="grp"><legend>Height</legend>
@@ -360,7 +366,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     // Read from the element: FormData skips disabled fields (scoop radius, lip height).
     const n = (k: string) => Number((form.elements.namedItem(k) as HTMLInputElement | null)?.value ?? f.get(k));
     const s = (k: string) => String(f.get(k) ?? "");
-    caseKind = s("caseKind") as CaseKind;
     const hs = s("heightSel");
     spec = {
       ...spec,
@@ -403,7 +408,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     };
     form.querySelectorAll<HTMLElement>("[data-needs]").forEach((e) => (e.hidden = !e.dataset.needs!.split(" ").every((k) => applies[k])));
     const { bedX, bedY } = store.project.settings;
-    const issues = checkBin(spec, { caseKind, bedX, bedY });
+    const issues = checkBin(spec, { caseKind: wsCaseKind(), bedX, bedY });
     const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM;
     const fitsBed = (fx <= bedX && fy <= bedY) || (fy <= bedX && fx <= bedY);
     $("size-mm").textContent = `${fx} × ${fy} mm · ${fitsBed ? "fits" : "does not fit"} print bed ${bedX} × ${bedY}`;
@@ -504,12 +509,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     btn.title = !eb || saved ? "" : "Save the changes first";
     if (target) { btn.textContent = `Place in ${caseLabel(p, target)}`; btn.dataset.case = target.id; }
   }
-  $("ws-bed-edit").onclick = () => {
-    const f = $("ws-bed"), open = f.hidden;
-    f.hidden = !open;
-    $("ws-bed-edit").setAttribute("aria-expanded", String(open));
-    if (open) f.querySelector<HTMLInputElement>("input")?.focus();
-  };
   $<HTMLButtonElement>("place-btn").onclick = () => {
     const caseId = $("place-btn").dataset.case;
     if (!eb) {
@@ -807,7 +806,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     }
     svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : svMode() === "update" ? `Update v${opened!.n}` : svMode() === "this" ? "Save this bin" : changes.length ? `Save v${next}` : "Save name";
     $("sv-title").textContent = eb ? (changes.length ? `Save changes to ${eb.name}` : `Save ${eb.name}`) : "Save to the library";
-    const warn: string[] = checkBin(spec, { caseKind }).filter((i) => i.code === "too-tall").map((i) => i.message);
+    const warn: string[] = checkBin(spec, { caseKind: wsCaseKind() }).filter((i) => i.code === "too-tall").map((i) => i.message);
     if (eb && mode === "version") {
       const over = store.project.cases.filter((c) => heightMm(spec.height) > CASES[c.kind].maxBinHeightMm + 1e-6 && c.placements.some((q) => q.binId === eb.id));
       for (const c of over) {
@@ -931,7 +930,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     inp.value = String(Math.min(8, Math.max(0.5, Number(inp.value) + Number(b.dataset.d))));
     read();
   });
-  wireBedField(el, read);
   preview?.dispose();
   preview = null;
   try { preview = createBinPreview($("bin-preview")); if (wsView === "3d" || wsView === "section") preview.setView(wsView); }
