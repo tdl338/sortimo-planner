@@ -1,8 +1,10 @@
 // T202 (A52): the defaults layer. Node has no localStorage, which is also the "storage blocked" case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIN, checkBin } from "../../src/model/bin.ts";
-import { DEFAULT_RULES, SLOT_CARD_DEPTH_MAX, currentDefaults, newBinSpec, sanitizeDefaults, saveDefaults, type DefaultKey, type Defaults } from "../../src/model/defaults.ts";
+import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
+import { issuesFrom } from "../../src/model/plan.ts";
+import { answerOf, fitOfSpec } from "./answers.ts";
+import { DEFAULT_RULES, currentDefaults, fitSpec, newBinFits, newBinSpec, sanitizeDefaults, saveDefaults, setRulesSource, slotCardDepthMax, whenFitKnown, type DefaultKey, type Defaults } from "../../src/model/defaults.ts";
 import { addSizeBin } from "../../src/model/library.ts";
 import { designBin, newProject } from "../../src/model/project.ts";
 
@@ -44,8 +46,12 @@ test("stored values: unreadable or unknown give standard, numbers come into rang
   assert.deepEqual(sanitizeDefaults({ wallThickness: 1.5, magnets: true }), {}, "standard values are not stored");
 });
 
+/** The generator's blocking verdicts for a spec (its recorded PLAN or refusal). */
+const blocks = (s: BinSpec) => (issuesFrom(s, {}, answerOf(s)) ?? []).filter((i) => i.level === "block");
+
 test("a horizontal slot caps the card depth at label height - 1.3; other styles keep it", () => {
-  assert.equal(SLOT_CARD_DEPTH_MAX, 8.5);
+  assert.equal(slotCardDepthMax(), 8.5); // T218: label height 10 less the generator's card depth margin (LIMITS)
+  assert.equal(slotCardDepthMax(null), undefined);
   assert.equal(sanitizeDefaults({ labelStyle: "slot", cardDepth: 10 }).cardDepth, 8.5);
   assert.equal(sanitizeDefaults({ labelStyle: "vslot", cardDepth: 10 }).cardDepth, 10);
   assert.equal(sanitizeDefaults({ cardDepth: 10 }).cardDepth, 10);
@@ -54,7 +60,7 @@ test("a horizontal slot caps the card depth at label height - 1.3; other styles 
   saveDefaults({ labelStyle: "slot" }); // chosen after the depth
   const s = newBinSpec(2, 1);
   assert.equal(s.labelStyle, "slot");
-  assert.deepEqual(checkBin(s).filter((i) => i.level === "block"), []);
+  assert.deepEqual(blocks(s), []);
   reset();
 });
 
@@ -65,7 +71,7 @@ test("a slot style with no card fit on the new bin's label edge starts as shelf"
     for (const [x, y] of [[0.5, 1], [0.5, 0.5]] as const) {
       const s = newBinSpec(x, y);
       assert.equal(s.labelStyle, "shelf", `${style} ${x}x${y} hinge`);
-      assert.deepEqual(checkBin(s).filter((i) => i.level === "block"), []);
+      assert.deepEqual(blocks(s), []);
     }
     assert.equal(newBinSpec(2, 1).labelStyle, style);
     saveDefaults({ labelEdge: "left" }); // the left edge runs front to back
@@ -75,6 +81,30 @@ test("a slot style with no card fit on the new bin's label edge starts as shelf"
     assert.equal(newBinSpec(0.5, 1).labelStyle, "shelf", "label off: turning it on later must not block");
   }
   reset();
+});
+
+test("T218 (Q64, C): before the FIT table is in, a new bin keeps the saved style; once in, an untouched one is told to take the shelf", async () => {
+  reset();
+  saveDefaults({ labelStyle: "slot" });
+  let table: ReturnType<typeof fitOfSpec> | undefined;
+  setRulesSource({ fit: () => table, askFit: async (spec) => { table = fitOfSpec(spec); } });
+  try {
+    const s = newBinSpec(0.5, 1);
+    assert.equal(newBinFits(s), undefined);
+    assert.equal(s.labelStyle, "slot", "no table yet: the saved style");
+    const told = await new Promise<BinSpec>((ok) => whenFitKnown(s, ok));
+    assert.equal(told.labelStyle, "shelf");
+    assert.deepEqual({ ...told, labelStyle: "slot" }, s, "only the style changes");
+    assert.equal(newBinSpec(0.5, 1).labelStyle, "shelf", "the table is in now");
+    let called = false;
+    whenFitKnown(newBinSpec(2, 1), () => { called = true; });
+    await new Promise((ok) => setTimeout(ok, 0));
+    assert.equal(called, false, "a known answer needs no switch");
+  } finally {
+    setRulesSource({ fit: fitOfSpec });
+    reset();
+  }
+  assert.equal(fitSpec().label, true);
 });
 
 test("addSizeBin starts from the defaults", () => {

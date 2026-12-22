@@ -6,7 +6,12 @@
 // Env, for trying another generator without touching public/ or the fixture:
 //   GOLDEN_ASSETS (default public), GOLDEN_OUT (default tests/unit/fixtures/golden.json),
 //   GOLDEN_GENERATOR_COMMIT (full sha; needed when SORTIMO_GENERATOR_DIR is an export without git)
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// T218: it also writes tests/unit/fixtures/rules-answers.json, the rules entry's answers (PLAN + PROBE lines) for every
+// spec the unit tests ask beyond the golden cases (tests/unit/answers.ts). A unit test that asks a new spec fails with
+// "no recorded answer"; to add it:
+//   RULES_ASKS=<empty dir> npm run test:unit      (each test process writes the specs it missed into the dir)
+//   RULES_ASKS=<that dir> npm run golden -- --rules-only   (adds them to rules-asks.json, answers them; golden.json untouched)
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DEFAULT_BIN, toDefines } from "../src/model/bin.ts";
@@ -14,6 +19,8 @@ import { DEFAULT_BIN, toDefines } from "../src/model/bin.ts";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ASSETS = resolve(ROOT, process.env.GOLDEN_ASSETS || "public");
 const OUT = resolve(ROOT, process.env.GOLDEN_OUT || "tests/unit/fixtures/golden.json");
+const ASKS = resolve(ROOT, "tests/unit/fixtures/rules-asks.json"), ANSWERS = resolve(ROOT, "tests/unit/fixtures/rules-answers.json");
+const rulesOnly = process.argv.includes("--rules-only");
 
 // ---- the specs: BinSpec fields that differ from DEFAULT_BIN; `extra` = defines BinSpec has no field for ----
 const CASES = [];
@@ -119,7 +126,20 @@ for (const [name, spec] of Object.entries({
 })) add("faces", `faces: ${name}`, spec, { faces: true });
 
 // ---- the run ----
-const entry = "sortimo_bin_v1.3.scad";
+const entry = "sortimo_bin_v1.3.scad", RULES = "sortimo_rules.scad";
+// T218: the rules entry is asked with face probes and the FIT table at once (two echoes, one run); every run echoes LIMITS.
+const RULES_FLAGS = ["-D", "probe_faces=true", "-D", "fit_table=true"];
+let limits = null;
+function rulesAnswer(rr, what) {
+  const line = (k) => rr.lines.find((l) => l.startsWith(k + " = ")) ?? null;
+  const lim = line("LIMITS");
+  if (!lim) throw new Error(`${what}: the rules entry echoed no LIMITS`);
+  if (limits && limits !== lim) throw new Error(`${what}: LIMITS differs between runs`);
+  limits = lim;
+  if (rr.assert) return { error: rr.assert };
+  if (!line("PLAN") || !line("PROBE") || !line("FIT")) throw new Error(`${what}: the rules entry echoed no PLAN, PROBE or FIT`);
+  return { plan: "ECHO: " + line("PLAN"), probe: "ECHO: " + line("PROBE"), fit: "ECHO: " + line("FIT") };
+}
 const manifest = JSON.parse(readFileSync(join(ASSETS, "scad/manifest.json"), "utf8"));
 const generator = process.env.GOLDEN_GENERATOR_COMMIT || manifest.generator.commit;
 if (!/^[0-9a-f]{40}$/.test(generator)) throw new Error(`generator commit is "${generator}": set GOLDEN_GENERATOR_COMMIT to the full sha`);
@@ -140,17 +160,17 @@ if (text.split(ANCHOR).length !== 2) throw new Error(`${entry}: expected one "${
 const wrapped = new TextEncoder().encode(text.replace(ANCHOR, GOLDEN + ANCHOR));
 
 /** One echo-only run: the ECHO lines (without "ECHO: ") and the assert message, if one failed. */
-async function run(defines) {
+async function run(defines, ent = entry) {
   const log = [];
   const inst = await factory({ noInitialRun: true, wasmBinary, print: (l) => log.push(l), printErr: (l) => log.push(l) });
   const dirs = new Set();
   for (const [f, bytes] of files) {
     let p = "";
     for (const d of f.split("/").slice(0, -1)) { p += "/" + d; if (!dirs.has(p)) { inst.FS.mkdir(p); dirs.add(p); } }
-    inst.FS.writeFile("/" + f, f === entry ? wrapped : bytes);
+    inst.FS.writeFile("/" + f, f === entry && ent === entry ? wrapped : bytes);
   }
   let exit;
-  try { exit = inst.callMain(["/" + entry, "-o", "/x.echo", ...defines, "-D", "dl_debug=true"]); } catch (e) { exit = String(e); }
+  try { exit = inst.callMain(["/" + ent, "-o", "/x.echo", ...defines, ...(ent === entry ? ["-D", "dl_debug=true"] : [])]); } catch (e) { exit = String(e); }
   let echo = "";
   try { echo = new TextDecoder().decode(inst.FS.readFile("/x.echo")); } catch { /* no file: the log says why */ }
   const lines = [...new Set([...echo.split("\n"), ...log])];
@@ -185,7 +205,7 @@ function parse({ lines, assert }) {
 const cases = [];
 let runs = 0;
 const t0 = performance.now();
-for (const c of CASES) {
+for (const c of rulesOnly ? [] : CASES) {
   const spec = { ...DEFAULT_BIN, ...c.spec };
   const extra = Object.entries(c.extra ?? {}).flatMap(([k, v]) => ["-D", `${k}=${v}`]);
   const ask = async (s, more = []) => { runs++; return parse(await run([...toDefines(s), ...extra, ...more])); };
@@ -209,6 +229,12 @@ for (const c of CASES) {
         out.faces[key] = { ok: h.ok, reason: h.reason, ...(h.ok ? { cardLength: h.cardLength } : {}) };
       }
     }
+    // T218: the rules entry's own answer for the same spec, as the planner asks it (plan-client probeFor): its PLAN and
+    // PROBE lines verbatim (Q64: and its FIT table, same run). Unit tests feed these to the model in place of the
+    // worker; golden.test checks they agree with the bin entry's answers above (holders, faces, heights).
+    runs++;
+    const rr = await run([...toDefines(spec), ...extra, ...RULES_FLAGS], RULES);
+    out.rules = rulesAnswer(rr, c.name);
     cases.push({ group: c.group, name: c.name, spec: c.spec, ...(c.extra ? { extra: c.extra } : {}), defines: toDefines(spec), out });
   } catch (e) { throw new Error(`${c.name}: ${e.message}`); }
 }
@@ -216,5 +242,20 @@ if (new Set(cases.map((c) => c.name)).size !== cases.length) throw new Error("tw
 
 const head = { generator, bosl2: manifest.bosl2.commit, openscad: readFileSync(join(ASSETS, "vendor/openscad/SOURCE.txt"), "utf8").split("\n")[0] };
 mkdirSync(dirname(OUT), { recursive: true });
+
+// The unit tests' own asks: the defines of each spec (as toDefines gives them), answered with probe_faces=true.
+const asks = new Map((existsSync(ASKS) ? JSON.parse(readFileSync(ASKS, "utf8")) : []).map((d) => [JSON.stringify(d), d]));
+if (process.env.RULES_ASKS) for (const f of readdirSync(process.env.RULES_ASKS).filter((f) => f.endsWith(".json")))
+  for (const d of JSON.parse(readFileSync(join(process.env.RULES_ASKS, f), "utf8"))) asks.set(JSON.stringify(d), d);
+const sorted = [...asks.keys()].sort(), answers = {};
+for (const k of sorted) {
+  const d = asks.get(k), rr = await run([...d, ...RULES_FLAGS], RULES);
+  runs++;
+  answers[d.join(" ")] = rulesAnswer(rr, k);
+}
+writeFileSync(ASKS, "[\n" + sorted.join(",\n") + "\n]\n");
+writeFileSync(ANSWERS, JSON.stringify({ ...head, limits: "ECHO: " + limits }, null, 1).slice(0, -2) + ',\n "answers": {\n' + Object.entries(answers).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n") + "\n }\n}\n");
+console.log(`golden-fixtures: ${sorted.length} rules asks -> ${ANSWERS}`);
+if (rulesOnly) process.exit(0);
 writeFileSync(OUT, JSON.stringify(head, null, 1).slice(0, -2) + ',\n "cases": [\n' + cases.map((c) => "  " + JSON.stringify(c)).join(",\n") + "\n ]\n}\n");
 console.log(`golden-fixtures: ${cases.length} cases, ${runs} runs in ${Math.round((performance.now() - t0) / 1000)} s, generator ${generator.slice(0, 7)} -> ${OUT}`);

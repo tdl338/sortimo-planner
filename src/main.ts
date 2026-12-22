@@ -22,11 +22,21 @@ import { mountExportPill } from "./ui/export-pill.ts";
 import { watchButtonIcons } from "./ui/button-icons.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
-import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
+import { DEFAULT_BIN, cardDefines, setLimitsSource, toDefines } from "./model/bin.ts";
 import { addIcon, type IconName } from "./ui/icons.ts";
+import { fitFor, fitNow, limitsNow, onPlan, planFor, planStats, preloadRules, probeFor, rulesOnPage } from "./render/plan-client.ts";
+import { fitSpec, onDefaults, relimitDefaults, setRulesSource } from "./model/defaults.ts";
 
 initTheme();
 const client = new RenderClient();
+// T218 (lead): start the rules engine now, in its own worker, so the first check on any screen does not wait for the
+// worker, the WASM download and compile (the default bin's answer is kept for new bins).
+// T218 (Q64): new bins read the generator's FIT table for the saved defaults, forms its LIMITS; both from the rules worker.
+setRulesSource({ fit: fitNow, askFit: fitFor });
+setLimitsSource(limitsNow);
+if (!(window as { __sortimoNoPreload?: boolean }).__sortimoNoPreload) preloadRules(fitSpec()); // the flag: tests/t218-rules.spec.ts A/B
+onDefaults(() => preloadRules(fitSpec()));
+onPlan(() => relimitDefaults()); // stored values come into the LIMITS range when it lands
 
 // J-03: the frames' tabs (Plan / Workshop / Assembly / Export). About and How it works are footer links, not tabs.
 const TABS: { id: string; label: string; tab?: false; mount: (el: HTMLElement) => void }[] = [
@@ -170,4 +180,5 @@ const poll = setInterval(() => {
 }, 250);
 
 // Test hook for the Playwright smoke test (tests/smoke.spec.ts).
-(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store, canStack, autoCache: { size: cacheSize } };
+(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store, canStack, autoCache: { size: cacheSize },
+  plan: { stats: planStats, onPage: rulesOnPage, planFor, probeFor, fitNow, fitFor, limitsNow, fitSpec } };

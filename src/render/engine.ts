@@ -19,16 +19,23 @@ const bytes = async (url: string) => {
   return new Uint8Array(await r.arrayBuffer());
 };
 
-export function createEngine(post: Post) {
+/** `lazy` (T218, the rules worker): fetch a scad file or the fonts only when a run first needs them, so a worker that
+ *  runs the rules entry (5 small files, echo only) does not download BOSL2 and the fonts. Otherwise all of them are
+ *  fetched before "ready", as before. */
+export function createEngine(post: Post, lazy = false) {
+const fileP = new Map<string, Promise<Uint8Array>>();
+const fileOf = (f: string) => { let p = fileP.get(f); if (!p) { p = bytes(assetUrl("scad/" + f)); fileP.set(f, p); p.catch(() => fileP.delete(f)); } return p; };
+let fontsP: Promise<(readonly [string, Uint8Array])[]> | null = null;
+const fontsOf = () => (fontsP ??= Promise.all(["LiberationSans-Regular.ttf", "fonts.conf"].map(async (n) => [n, await bytes(assetUrl("fonts/" + n))] as const))
+  .catch((e) => { fontsP = null; throw e; }));
 const setup = (async () => {
   const manifest: Manifest = await (await fetch(assetUrl("scad/manifest.json"))).json();
-  const [factory, wasmBinary, files, fonts] = await Promise.all([
+  const [factory, wasmBinary] = await Promise.all([
     import(/* @vite-ignore */ assetUrl("vendor/openscad/openscad.js")).then((m) => m.default as OpenSCADFactory),
     bytes(assetUrl("vendor/openscad/openscad.wasm")),
-    Promise.all(manifest.files.map(async (f) => [f, await bytes(assetUrl("scad/" + f))] as const)),
-    Promise.all(["LiberationSans-Regular.ttf", "fonts.conf"].map(async (n) => [n, await bytes(assetUrl("fonts/" + n))] as const)),
+    lazy ? null : Promise.all([...manifest.files.map(fileOf), fontsOf()]),
   ]);
-  return { manifest, factory, wasmBinary, files, fonts };
+  return { manifest, factory, wasmBinary };
 })();
 
 setup.then(
@@ -43,7 +50,10 @@ return async (data: RenderRequest) => {
   const log = (line: string) => { logs.push(line); post({ type: "log", id, line }); };
   const t0 = performance.now();
   try {
-    const { factory, wasmBinary, files, fonts } = await setup;
+    const { manifest, factory, wasmBinary } = await setup;
+    const names = only ? manifest.files.filter((f) => only.includes(f)) : manifest.files;
+    // Echo-only runs of a file subset (the rules entry) draw no text: no fonts.
+    const [files, fonts] = await Promise.all([Promise.all(names.map(async (f) => [f, await fileOf(f)] as const)), only && format === "echo" ? [] : fontsOf()]);
     const inst = await factory({
       noInitialRun: true,
       wasmBinary,
@@ -62,7 +72,7 @@ return async (data: RenderRequest) => {
         if (!dirs.has(p)) { inst.FS.mkdir(p); dirs.add(p); }
       }
     };
-    for (const [f, b] of files) if (!only || only.includes(f)) { mkdirs(f); inst.FS.writeFile("/" + f, b); }
+    for (const [f, b] of files) { mkdirs(f); inst.FS.writeFile("/" + f, b); }
     inst.FS.mkdir("/fonts");
     for (const [n, b] of fonts) inst.FS.writeFile("/fonts/" + n, b);
     const setupMs = performance.now() - t0;

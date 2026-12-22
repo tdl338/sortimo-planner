@@ -1,7 +1,7 @@
 // BinSpec mirrors the customizer header of sortimo_bin_v1.3.scad on the
 // generator branch pinned in vendor/sortimo. See docs/architecture.md §3.
 import { CASES, CELL_MM, type CaseKind } from "./cases.ts";
-import { dividerHolders, dividerTops, parseEntries, type Holder } from "./holders.ts";
+import type { Limits } from "./plan.ts";
 
 export type Edge = "back" | "front" | "left" | "right";
 /** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
@@ -61,11 +61,12 @@ export const DEFAULT_BIN: BinSpec = {
   wallThickness: 1.5, dividerThickness: 1.5, // T138: last, the share link's field order (share-bin.ts SPEC_KEYS)
 };
 
-/** T137 ranges (generator Customizer): wall_thickness [1:0.1:2.5], divider_thickness [0.8:0.1:2.5]. */
-export const WALL_RANGE = { min: 1, max: 2.5 } as const, DIVIDER_RANGE = { min: 0.8, max: 2.5 } as const;
-/** A thickness as the controls keep it: inside the range, on 0.1 mm; the default when it can't be read. */
-export const thicknessIn = (v: number, r: { min: number; max: number }, dflt = 1.5) =>
-  Number.isFinite(v) ? Math.round(Math.min(r.max, Math.max(r.min, v)) * 10) / 10 : dflt;
+/**
+ * A thickness as the controls keep it: on 0.1 mm, inside the generator's range (its LIMITS, T218) when that is known;
+ * the default when it can't be read.
+ */
+export const thicknessIn = (v: number, r: { min: number; max: number } | null | undefined, dflt = 1.5) =>
+  Number.isFinite(v) ? Math.round((r ? Math.min(r.max, Math.max(r.min, v)) : v) * 10) / 10 : dflt;
 
 export const PRESET_HEIGHT_MM = { H63: 63.5, H95: 95.5 } as const;
 export const BIN_FLOOR_MM = 4; // lib/dimensions.scad bin_floor
@@ -159,7 +160,14 @@ export function cardDefines(text: string, length: CardLength, textSize: number, 
 
 export interface Issue { level: "block" | "warn"; code: string; message: string }
 
-export interface CheckContext { caseKind?: CaseKind; bedX?: number; bedY?: number }
+/** `limits`: the generator's LIMITS (T218, Q64) for the form checks; left out, the page's (currentLimits). */
+export interface CheckContext { caseKind?: CaseKind; bedX?: number; bedY?: number; limits?: Limits | null }
+
+let limitsSource: () => Limits | null = () => null;
+/** T218 (Q64): the page sets where the generator's LIMITS come from (plan-client limitsNow); Node tests set their own. */
+export function setLimitsSource(f: () => Limits | null) { limitsSource = f; }
+/** The generator's LIMITS if known now, else null (its form checks then wait for the PLAN refusal). */
+export const currentLimits = (): Limits | null => limitsSource();
 
 // ---- A port of the generator's own checks (lib/sortimo_bin.scad, lib/divider_layout.scad) ----
 // Every block below stands for an assert or a WARNING there. The arithmetic keeps the generator's
@@ -167,8 +175,6 @@ export interface CheckContext { caseKind?: CaseKind; bedX?: number; bedY?: numbe
 const TAPER = 2.5, FLOOR = BIN_FLOOR_MM;
 /** A grid unit's outer size at the rim, mm (dimensions.scad `top`). */
 export const TOP = 51.75;
-const OPPOSITE: Record<Edge, Edge> = { back: "front", front: "back", left: "right", right: "left" };
-const EDGES: Edge[] = ["front", "back", "left", "right"];
 const strip = (t: string) => t.replace(/^ +| +$/g, ""); // str_strip(t, " ") only strips spaces
 
 /** BOSL2 parse_num for the shapes a zone ratio can take: "2", "1.5", "3/4", "1e1". NaN when it can't be read. */
@@ -237,30 +243,6 @@ export function geometry(s: BinSpec): Geometry {
   };
 }
 
-/** One divider label entry as the generator handles it (holders.ts): ok with the holder's place, or skipped with the reason. */
-export type DividerLabelResult = Holder;
-
-const r1 = (x: number) => Math.round(x * 10) / 10;
-
-/**
- * _divider_holders: what the generator does with each divider label entry. An entry it skips
- * (it only WARNs and renders the bin without that holder) comes back with ok = false and the reason.
- */
-export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
-  const s = withDefaults(spec);
-  const g = geometry(s);
-  const scoops = EDGES.filter((e) => ({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]);
-  const fp: [number, number] = [s.footprintX, s.footprintY];
-  const tops = dividerTops({ footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop,
-    label: s.label, labelEdge: s.labelEdge, labelH: s.labelHeight, drop: g.drop,
-    vslot: g.vslot, wt: g.wall, dt: g.divider });
-  return dividerHolders({
-    footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop, wallTop: s.label ? g.body - 1 : g.body, // T230
-    lens: [...CARD_LENGTHS].sort((a, b) => b - a), cardDepth: s.cardDepth, cardThickness: s.cardThickness,
-    labelEdge: s.label ? s.labelEdge : "", labelH: s.labelHeight, scoops, scoopR: s.scoopRadius, lip: s.stackingLip, tops,
-    vslot: g.vslot, wt: g.wall, dt: g.divider,
-  }, parseEntries(s.dividerLabels));
-}
 
 /** Checks the generator can't do (it doesn't know the case or the printer), plus its own asserts and WARNINGs. */
 /** Largest bin is 8 x 6 cells (G-05): the short side may be at most 6. */
@@ -271,7 +253,12 @@ export const MAX_SHORT_CELLS = 6;
  * fit, scoop room, divider labels). Given, the copies of those rules below are not used; only the app's rules (case,
  * printer, footprint) and the form checks for the generator's asserts (thickness ranges, text facing, card depth) run here.
  */
-export function checkBin(spec: BinSpec, ctx: CheckContext = {}, fromGenerator?: Issue[]): Issue[] {
+/**
+ * A bin's issues: the app's own rules (footprint, case height, print bed, zone text), the form checks read from the
+ * generator's LIMITS (ctx.limits), then `fromGenerator`: planIssues of its PLAN (issuesFrom), or [] while that is asked.
+ * T218 (Q64): no copy of a generator rule is kept here; a refusal or WARNING comes from the generator's answer.
+ */
+export function checkBin(spec: BinSpec, ctx: CheckContext = {}, fromGenerator: Issue[] = []): Issue[] {
   const s = withDefaults(spec);
   const out: Issue[] = [];
   const half = (n: number) => Number.isInteger(n * 2);
@@ -282,9 +269,6 @@ export function checkBin(spec: BinSpec, ctx: CheckContext = {}, fromGenerator?: 
   if (Math.min(s.footprintX, s.footprintY) > MAX_SHORT_CELLS)
     out.push({ level: "block", code: "footprint-cap", message: `Footprint ${s.footprintX} x ${s.footprintY} is too big: one side must be ${MAX_SHORT_CELLS} cells or less; the largest bin is 8 x 6.` });
   const hmm = heightMm(s.height);
-  const min = Math.round(minHeightMm(s) * 1e6) / 1e6; // 23.2, not 23.200000000000003: a typed height at the minimum passes
-  if (!fromGenerator && hmm < min)
-    out.push({ level: "block", code: "min-height", message: `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.label && s.labelStyle !== "shelf" ? `, ${LABEL_STYLE_NAME[s.labelStyle].toLowerCase()}` : ""}${s.stackingLip ? " and stacking lip" : ""}.` });
   if (ctx.caseKind) {
     const c = CASES[ctx.caseKind];
     if (hmm > c.maxBinHeightMm)
@@ -296,64 +280,32 @@ export function checkBin(spec: BinSpec, ctx: CheckContext = {}, fromGenerator?: 
     if (!fits)
       out.push({ level: "warn", code: "bed", message: `About ${x} x ${y} mm does not fit the ${ctx.bedX} x ${ctx.bedY} mm print bed.` });
   }
-  return fromGenerator ? out.concat(checkGenerator(s, true), fromGenerator) : out.concat(checkGenerator(s));
+  return out.concat(formChecks(s, ctx.limits !== undefined ? ctx.limits : currentLimits()), fromGenerator);
 }
 
-/** formOnly: just the generator's asserts (its run stops on them, so there is no PLAN to ask) and the zone text warning. */
-function checkGenerator(s: BinSpec, formOnly = false): Issue[] {
+/**
+ * The generator's asserts that a form can check before any run (its run stops on them: there is no PLAN), with the
+ * values from its LIMITS echo; none while LIMITS is not known (the PLAN refusal says it then). Plus the zone text
+ * warning, an app rule since v1.3 (the generator reads a bad ratio as 1).
+ */
+function formChecks(s: BinSpec, lim: Limits | null): Issue[] {
   const out: Issue[] = [];
   const block = (code: string, message: string) => out.push({ level: "block", code, message });
-  const g = geometry(s);
-  const edgeName = s.labelEdge;
-
-  // T137 Customizer ranges (a link or an old save could carry anything)
-  if (!(g.wall >= WALL_RANGE.min && g.wall <= WALL_RANGE.max))
-    block("wall-thickness", `Wall thickness must be ${WALL_RANGE.min} to ${WALL_RANGE.max} mm (now ${g.wall} mm).`);
-  if (!(g.divider >= DIVIDER_RANGE.min && g.divider <= DIVIDER_RANGE.max))
-    block("divider-thickness", `Divider thickness must be ${DIVIDER_RANGE.min} to ${DIVIDER_RANGE.max} mm (now ${g.divider} mm).`);
-
-  // assert: label_text_facing must be auto, the label's edge or the side across from it
-  if (s.labelTextFacing !== "auto" && s.labelTextFacing !== edgeName && s.labelTextFacing !== OPPOSITE[edgeName])
-    block("text-facing", `Label text can't face the ${EDGE_LABEL[s.labelTextFacing]} side on a ${EDGE_LABEL[edgeName]} label: choose auto, ${EDGE_LABEL[edgeName]} or ${EDGE_LABEL[OPPOSITE[edgeName]]}.`);
-
-  // label_style slot and vslot: WARNING "no label card fits the edge" (the generator falls back to the shelf);
-  // slot only: assert on card depth
-  if (s.label && s.labelStyle !== "shelf") {
-    if (!g.slot && !g.vslot) {
-      if (!formOnly) block("slot-no-fit", `No label card fits the ${EDGE_LABEL[edgeName]} edge: it leaves ${g.cardMax} mm and the shortest card is ${Math.min(...CARD_LENGTHS)} mm. Put the label on a longer edge or use the shelf style.`);
-    } else if (g.slot && !(s.cardDepth + 0.3 + 1 <= s.labelHeight))
-      block("card-depth", `A ${s.cardDepth} mm deep card needs a label height of at least ${r1(s.cardDepth + 1.3)} mm (now ${s.labelHeight} mm).`);
+  if (lim) {
+    const wall = s.wallThickness ?? 1.5, divider = s.dividerThickness ?? 1.5;
+    if (!(wall >= lim.wall.min && wall <= lim.wall.max))
+      block("wall-thickness", `Wall thickness must be ${lim.wall.min} to ${lim.wall.max} mm (now ${wall} mm).`);
+    if (!(divider >= lim.divider.min && divider <= lim.divider.max))
+      block("divider-thickness", `Divider thickness must be ${lim.divider.min} to ${lim.divider.max} mm (now ${divider} mm).`);
+    const facings = lim.textFacing.get(s.labelEdge);
+    if (facings && !facings.includes(s.labelTextFacing)) {
+      const sides = facings.filter((f) => f !== "auto").sort((a, b) => Number(b === s.labelEdge) - Number(a === s.labelEdge)).map((f) => EDGE_LABEL[f as Edge]);
+      block("text-facing", `Label text can't face the ${EDGE_LABEL[s.labelTextFacing as Edge] ?? s.labelTextFacing} side on a ${EDGE_LABEL[s.labelEdge]} label: choose auto, ${sides.join(" or ")}.`);
+    }
   }
-
-  // scoops: WARNING "no room for a scoop" when the radius, capped by the height, falls under 3 mm
-  for (const e of formOnly ? [] : EDGES) {
-    if (!({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]) continue;
-    const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (e === edgeName ? g.labelRoom : 0));
-    if (!(r >= 3))
-      block("scoop-room", `No room for a scoop on the ${EDGE_LABEL[e as Edge]} wall: at this height its radius would be ${r1(r)} mm (3 mm is the least). Make the bin taller${s.label && e === edgeName ? ", move the label" : ""} or drop that scoop.`);
-  }
-
-  // divider labels: each entry the generator would skip with a WARNING
-  for (const r of formOnly ? [] : checkDividerLabels(s))
-    if (!r.ok) block("divider-label", `Divider label "${r.entry}" can't be placed: ${r.reason}.`);
-
-  // Warnings that exist since v1.3 and still render: they stay warnings here so saved bins stay exportable.
   for (const [axis, text] of [["X", s.zonesX], ["Y", s.zonesY]] as const) {
     const { bad } = zoneRatios(text);
     if (bad.length) out.push({ level: "warn", code: "zones", message: `Zones ${axis}: ${bad.map((b) => `"${b}"`).join(", ")} ${bad.length > 1 ? "are" : "is"} not a positive number; the generator uses 1.` });
-  }
-  if (s.label && !formOnly) {
-    const alongX = edgeName === "back" || edgeName === "front";
-    const side = alongX ? 1 : 0;
-    const sgn = edgeName === "back" || edgeName === "right" ? 1 : -1;
-    const fpY = alongX ? s.footprintY : s.footprintX;
-    const shelfY0 = (TOP * fpY) / 2 - g.wall;
-    const c0 = g.cavityAt(FLOOR);
-    const ds = dividerCenters(side === 1 ? s.zonesY : s.zonesX, c0[side]!, g.divider);
-    if (ds.some((d) => sgn * d + g.divider / 2 > shelfY0 - s.labelHeight))
-      out.push({ level: "warn", code: "divider-under-label", message: g.vslot
-        ? `A divider stands in front of the ${edgeName} label card and can hide part of it; use fewer or smaller zones on that side.`
-        : `A divider sits under the ${edgeName} label shelf and leaves a sliver zone; use fewer or smaller zones on that side.` });
   }
   return out;
 }
@@ -372,18 +324,3 @@ export const holderCardText = (s: BinSpec, key: string): string => holderTextOf(
 
 export interface CardNeed { text: string; length: CardLength; size: number; count: number; source: "holder" | "slot" }
 
-/**
- * The printed cards this bin needs: one per divider holder the generator builds (the longest card that fits,
- * as checkDividerLabels says), plus one for the label slot. Same text and length are one entry with a count.
- */
-export function cardsOf(spec: BinSpec): CardNeed[] {
-  const s = withDefaults(spec), out: CardNeed[] = [];
-  const add = (text: string, length: CardLength, source: CardNeed["source"]) => {
-    const hit = out.find((c) => c.text === text && c.length === length && c.source === source);
-    if (hit) hit.count++; else out.push({ text, length, size: s.cardTextSize, count: 1, source });
-  };
-  const g = geometry(s);
-  if (g.slot || g.vslot) add(s.labelText.trim() || s.cardText.trim() || "Label", ([...CARD_LENGTHS].sort((a, b) => b - a).find((l) => l <= g.cardMax) ?? 20) as CardLength, "slot");
-  for (const r of checkDividerLabels(s)) if (r.ok && r.cardLength) add(holderCardText(s, r.entry), r.cardLength as CardLength, "holder");
-  return out;
-}

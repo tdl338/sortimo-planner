@@ -1,7 +1,10 @@
 // Divider-label picker (WS-07): the plan of a bin's compartments and the edits to the
-// "col,row,face; ..." code. What fits is never decided here: every answer comes from
-// checkDividerLabels() in bin.ts, which mirrors the generator.
-import { BIN_FLOOR_MM, checkDividerLabels, dividerCenters, geometry, withDefaults, type BinSpec, type DividerLabelResult } from "./bin.ts";
+// "col,row,face; ..." code. What fits is never decided here: every answer comes from the generator itself (T218:
+// its PLAN for the placed holders, its PROBE for the free faces; see plan.ts). planOf below is drawing geometry only
+// (cavity and divider centers, the drag copy kept under the golden fixtures).
+import { BIN_FLOOR_MM, dividerCenters, geometry, withDefaults, type BinSpec } from "./bin.ts";
+import type { Holder } from "./holders.ts";
+import { entryKeys, holdersOf, type PlanAnswer } from "./plan.ts";
 
 export type Face = "left" | "right" | "front" | "back";
 /** Every side of a compartment takes a holder: a divider or an outer wall (T184). */
@@ -69,26 +72,37 @@ export interface FaceStatus {
   /** A placed or fitting holder's center, as the generator puts it (mm, bin center origin, y toward the back). */
   x?: number;
   y?: number;
+  /** T218: the generator has not answered for this face yet (ok is false meanwhile; show "checking"). */
+  checking?: boolean;
 }
+/** One divider label entry, as the generator placed it or refused it; `checking` while its answer is not in. */
+export type EntryResult = Holder & { checking?: boolean };
 
 /**
- * Per face: is a holder there, and does a card fit? For an empty face this asks the
- * real check with the face added, so the corner rule (a front/back holder takes room from a
- * left/right one) shows as it would in the generator.
+ * Per face: is a holder there, and does a card fit? From the generator's answer for this bin with probes
+ * (plan-client probeFor): placed faces from its PLAN, free faces from its PROBE (each checked with that face added
+ * after the entries, so the corner rule shows as it will be built). While the answer is not in, every face and entry
+ * is `checking`; a bin the generator refused gives every face its reason.
  */
-export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">): { results: DividerLabelResult[]; faces: Map<string, FaceStatus> } {
+export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">, answer: PlanAnswer | undefined): { results: EntryResult[]; faces: Map<string, FaceStatus>; checking: boolean } {
   const s = withDefaults(spec);
-  const results = checkDividerLabels(s);
-  const placed = new Map<string, DividerLabelResult>();
+  const refused = answer?.error !== undefined ? `the generator refused this bin: ${answer.error}` : "";
+  const results: EntryResult[] = answer?.plan ? holdersOf(s, answer.plan)
+    : entryKeys(s).map((entry) => (refused ? { entry, ok: false, reason: refused } : { entry, ok: false, reason: "", checking: true }));
+  const placed = new Map<string, EntryResult>();
   for (const r of results) if (!placed.has(r.entry)) placed.set(r.entry, r);
+  const probes = answer?.probes;
   const faces = new Map<string, FaceStatus>();
+  let checking = !answer;
   for (let j = 0; j < plan.ny; j++)
     for (let i = 0; i < plan.nx; i++)
       for (const f of FACES) {
         const k = faceKey(i, j, f), p = placed.get(k);
-        if (p) { faces.set(k, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y }); continue; }
-        const probe = checkDividerLabels({ ...s, dividerLabels: join([...kept(s.dividerLabels), k]) }).find((r) => r.entry === k);
-        faces.set(k, { placed: false, ok: !!probe?.ok, reason: probe?.reason ?? "", cardLength: probe?.cardLength, x: probe?.x, y: probe?.y });
+        if (p) { faces.set(k, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y, ...(p.checking ? { checking: true } : {}) }); continue; }
+        const pr = probes?.get(k);
+        if (pr) faces.set(k, { placed: false, ok: pr.ok, reason: pr.reason, cardLength: pr.cardLength });
+        else if (refused) faces.set(k, { placed: false, ok: false, reason: refused });
+        else { faces.set(k, { placed: false, ok: false, reason: "", checking: true }); checking = true; }
       }
-  return { results, faces };
+  return { results, faces, checking };
 }

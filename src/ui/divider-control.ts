@@ -2,8 +2,10 @@
 // "Across" (zonesX) and "Front to back" (zonesY): an Equal · Custom switch and a stepper that counts spaces,
 // plus the flat Top drawing from planOf(). Nothing here keeps state of its own: the caller holds a DivState
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
-import { CARD_LENGTHS, BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
+import { holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { FACES, faceStatuses, planOf } from "../model/label-picker.ts";
+import { scoopRadiusOf, shelfOverlap, type PlanAnswer } from "../model/plan.ts";
+import { answers, planNow, probeNow } from "../render/plan-client.ts";
 import { FINGER, add, cavityOf, faceAt, fractions, thickOf, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 
@@ -128,14 +130,11 @@ export function wireDividerBlocks(root: HTMLElement, io: { spec: () => BinSpec; 
 // ---- the Top drawing (N-04) ---------------------------------------------------------------------------
 const n2 = (x: number) => String(Math.round(x * 100) / 100);
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const FLOOR = BIN_FLOOR_MM;
 const TEXT_PX = 13, CHAR_EM = 0.6;
 
-/** A scoop's radius after the generator's height cap (as checkBin works it out). */
-const scoopR = (s: BinSpec, edge: "front" | "back" | "left" | "right") => {
-  const g = geometry(s);
-  return Math.max(0, Math.min(s.scoopRadius, g.body - FLOOR - 2 - (s.labelEdge === edge ? g.labelRoom : 0)));
-};
+/** T218: the generator's answer for the drawing. While a divider is dragged, only one already in memory (no ask per
+ *  frame); otherwise asked, and undefined until it lands (the caller redraws on onPlan when `checking`). */
+const answerFor = (s: BinSpec, dragging: boolean): PlanAnswer | undefined => (dragging ? planNow(s) ?? probeNow(s) : answers.plan(s));
 
 export interface TopOpts {
   /** The largest size the drawing may take, in px. */
@@ -162,8 +161,9 @@ export const touchUi = () => typeof matchMedia === "function" && matchMedia("(ma
 const cross = (x: number, y: number, k: number) => [[4 * k, 0], [0, 4 * k]].map(([dx, dy]) => `<line class="dv-cross" x1="${n2(x - dx!)}" y1="${n2(y - dy!)}" x2="${n2(x + dx!)}" y2="${n2(y + dy!)}" stroke-width="${n2(2 * k)}"/>`).join("");
 
 /** N-04: the flat top view, hinge at the top, handle at the bottom. Returns the SVG and the px-per-mm it used. */
-export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: string; scale: number } {
+export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: string; scale: number; checking: boolean } {
   const s = withDefaults(spec), plan = planOf(s), c = tintColors(tint), idp = o.idp ?? "dv";
+  const ans = answerFor(s, !!o.drag), gp = ans?.plan;
   const rim = s.wallThickness + 2; // the wall plus a little of the rim, as in the frame
   const touch = o.touch ?? touchUi();
   // T193: the add strip (24px, 44px with a finger) sits against the wall and the edge captions sit outside it,
@@ -188,12 +188,12 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     const band = (e: string, x0: number, y0: number, w: number, h: number) => `<rect class="dv-addband" data-edge="${e}" x="${n2(x0)}" y="${n2(y0)}" width="${n2(w)}" height="${n2(h)}" rx="${n2(4 * k)}" stroke-width="${n2(1 * k)}" stroke-dasharray="${n2(3 * k)} ${n2(2 * k)}"/>`;
     out.push(band("back", -hw, -oh / 2 - sw, plan.w, sw), band("front", -hw, oh / 2, plan.w, sw), band("left", -ow / 2 - sw, -hh, sw, plan.h), band("right", ow / 2, -hh, sw, plan.h));
   }
-  const nw = narrowWarnings(s), narrow = (i: number, j: number) => nw.cols.includes(i) || nw.rows.includes(j);
+  const nw = narrowWarnings(s, ans), narrow = (i: number, j: number) => nw.cols.includes(i) || nw.rows.includes(j);
   for (const cell of plan.cells) out.push(`<rect class="dv-cell${narrow(cell.i, cell.j) ? " narrow" : ""}" data-cell="${cell.i},${cell.j}" ${rect(cell.x0, cell.y0, cell.x1, cell.y1)} style="fill:${narrow(cell.i, cell.j) ? "var(--warn-l)" : c.bg}"/>`);
   // Scoops: a soft ramp on their wall, as deep as the real radius.
   for (const e of ["front", "back", "left", "right"] as const) {
     if (!({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]) continue;
-    const r = Math.min(scoopR(s, e), e === "left" || e === "right" ? plan.w : plan.h);
+    const r = Math.min(gp ? scoopRadiusOf(s, gp, e) : 0, e === "left" || e === "right" ? plan.w : plan.h); // none drawn until the generator says
     if (r <= 0) continue;
     const hw = plan.w / 2, hh = plan.h / 2;
     const [x0, y0, x1, y1, rot] = e === "left" ? [-hw, -hh, -hw + r, hh, 0] : e === "right" ? [hw - r, -hh, hw, hh, 180] : e === "front" ? [-hw, -hh, hw, -hh + r, 270] : [-hw, hh - r, hw, hh, 90];
@@ -218,13 +218,14 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   }
   // The label shelf, over the spaces at its real depth, fr at 75%. A vertical slot has no shelf: only its thin
   // holder on the label wall, as long as its card + 3.
-  if (s.label && geometry(s).vslot) {
-    const e = s.labelEdge, sd = s.cardThickness + 1.1, len = Math.max(...CARD_LENGTHS.filter((l) => l <= geometry(s).cardMax)) + 3;
+  if (s.label && gp?.vslot) {
+    // The vertical slot's holder: its card (the generator's vcard) + 3, card thickness + 1.1 deep (drawing only).
+    const e = s.labelEdge, sd = s.cardThickness + 1.1, len = gp.vcard[0]! + 3;
     const along = e === "back" || e === "front", wall = (along ? plan.h : plan.w) / 2;
     const near = e === "back" || e === "right" ? wall - sd : -wall;
     const [x0, y0, x1, y1] = along ? [-len / 2, near, len / 2, near + sd] : [near, -len / 2, near + sd, len / 2];
     out.push(`<rect class="dv-shelf" data-edge="${e}" ${rect(x0, y0, x1, y1)} style="fill:${c.fr}" fill-opacity=".75"/>`);
-  } else if (s.label) {
+  } else if (s.label && (gp || s.labelStyle !== "vslot")) { // a vslot that does not fit falls back to the shelf
     const sd = s.labelHeight, hw = plan.w / 2, hh = plan.h / 2;
     const e = s.labelEdge;
     const [x0, y0, x1, y1] = e === "back" ? [-hw, hh - sd, hw, hh] : e === "front" ? [-hw, -hh, hw, -hh + sd] : e === "left" ? [-hw, -hh, -hw + sd, hh] : [hw - sd, -hh, hw, hh];
@@ -236,7 +237,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     }
   }
   // N-04a: card holders at their real place, shown only.
-  const { faces } = faceStatuses(s, plan);
+  const { faces } = faceStatuses(s, plan, ans);
   out.push(`<defs><pattern id="${idp}-hatch" patternUnits="userSpaceOnUse" width="${n2(4 * k)}" height="${n2(4 * k)}" patternTransform="rotate(45)"><rect width="${n2(4 * k)}" height="${n2(4 * k)}" style="fill:var(--bad-l)"/><rect width="${n2(1.5 * k)}" height="${n2(4 * k)}" style="fill:var(--bad)"/></pattern></defs>`);
   for (const cell of plan.cells) for (const f of FACES) {
     const key = `${cell.i},${cell.j},${f}`, st = faces.get(key);
@@ -248,7 +249,8 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     const [x0, y0, x1, y1] = vert
       ? (f === "left" ? [cell.x0, mid - len / 2, cell.x0 + dep, mid + len / 2] : [cell.x1 - dep, mid - len / 2, cell.x1, mid + len / 2])
       : (f === "front" ? [mid - len / 2, cell.y0, mid + len / 2, cell.y0 + dep] : [mid - len / 2, cell.y1 - dep, mid + len / 2, cell.y1]);
-    out.push(`<rect class="dv-holder${st.ok ? "" : " nofit"}" data-holder="${key}"${st.ok ? "" : ` fill="url(#${idp}-hatch)"`} ${rect(x0, y0, x1, y1)} rx="${n2(dep * 0.2)}" stroke-width="${n2(1.25 * k)}"/>`);
+    const bad = !st.ok && !st.checking; // checking: drawn plain mid-face until the generator places it
+    out.push(`<rect class="dv-holder${st.checking ? " checking" : bad ? " nofit" : ""}" data-holder="${key}"${bad ? ` fill="url(#${idp}-hatch)"` : ""} ${rect(x0, y0, x1, y1)} rx="${n2(dep * 0.2)}" stroke-width="${n2(1.25 * k)}"/>`);
     const txt = holderTextOf(s, key) || s.cardText.trim();
     const fs = Math.min(dep * 0.8, 9 * k), cx = (x0 + x1) / 2, cy = Y((y0 + y1) / 2);
     if (txt && st.ok && txt.length * fs * CHAR_EM < len) out.push(`<text class="dv-holder-t" x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}"${vert ? ` transform="rotate(-90 ${n2(cx)} ${n2(cy)})"` : ""}>${esc(txt)}</text>`);
@@ -339,7 +341,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   const g2 = (stripPx + 9) * k; // T193: the name's middle, in a 16px band outside the add strip
   out.push(cap(0, -oh / 2 - g2, "HINGE"), cap(0, oh / 2 + g2, "HANDLE"), cap(-ow / 2 - g2, 0, "LEFT", -90), cap(ow / 2 + g2, 0, "RIGHT", 90));
   const html = `<svg class="dv-top-svg" style="--dv-ink:${c.ink}" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${plan.nx} × ${plan.ny} spaces" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
-  return { html: (o.modes ? `<p class="dv-hint" data-testid="dv-hint">${topHint(s, touch)}</p>` : "") + html, scale };
+  return { html: (o.modes ? `<p class="dv-hint" data-testid="dv-hint">${topHint(s, touch)}</p>` : "") + html, scale, checking: !ans };
 }
 
 /** T193: the one-line hint above the Top drawing. */
@@ -375,8 +377,8 @@ export function dividerBarHtml(spec: BinSpec, sel: { a: Axis; k: number } | null
  * the space along its wall leaves no flat floor.
  */
 /** N-07a: one line per placed card holder with no room for a card, named as Card holders names spaces. */
-export function noFitLines(spec: BinSpec): string[] {
-  const s = withDefaults(spec), plan = planOf(s), { results } = faceStatuses(s, plan);
+export function noFitLines(spec: BinSpec, ans: PlanAnswer | undefined = answers.plan(spec)): string[] {
+  const s = withDefaults(spec), plan = planOf(s), { results } = faceStatuses(s, plan, ans);
   const colName = (i: number, n: number) => (i === 0 ? "Left column" : i === n - 1 ? "Right column" : n === 3 ? "Middle column" : `Column ${i + 1}`);
   const rowName = (j: number, n: number) => (j === 0 ? "Handle row" : j === n - 1 ? "Hinge row" : n === 3 ? "Middle row" : `Row ${j + 1}`);
   return results.flatMap((r) => {
@@ -388,8 +390,8 @@ export function noFitLines(spec: BinSpec): string[] {
   });
 }
 
-export function narrowWarnings(spec: BinSpec): { lines: string[]; cols: number[]; rows: number[] } {
-  const s = withDefaults(spec), plan = planOf(s);
+export function narrowWarnings(spec: BinSpec, ans: PlanAnswer | undefined = answers.plan(spec)): { lines: string[]; cols: number[]; rows: number[] } {
+  const s = withDefaults(spec), plan = planOf(s), gp = ans?.plan; // scoop radius and the shelf come from the generator
   const colW = Array.from({ length: plan.nx }, (_, i) => { const c = plan.cells.find((q) => q.i === i && q.j === 0)!; return c.x1 - c.x0; });
   const rowH = Array.from({ length: plan.ny }, (_, j) => { const c = plan.cells.find((q) => q.i === 0 && q.j === j)!; return c.y1 - c.y0; });
   const colName = (i: number, n: number) => (i === 0 ? "Left column" : i === n - 1 ? "Right column" : n === 3 ? "Middle column" : `Column ${i + 1}`);
@@ -400,8 +402,9 @@ export function narrowWarnings(spec: BinSpec): { lines: string[]; cols: number[]
     sizes.map((w, k, a) => {
       if (a.length === 1) return null;
       const n = a.length, edge = k === 0 ? lo : k === n - 1 ? hi : null;
-      if (edge && scoopOn[edge]) { const r = scoopR(s, edge); if (w < r) return { line: `${name(k, n)} is ${mm(w)} mm ${word}: the ${mm(r)} mm scoop fills it, with no flat floor.`, finger: false }; }
-      const atLabel = !!s.label && edge === s.labelEdge && !geometry(s).vslot, op = atLabel ? w - (s.labelHeight - 1.25) : w; // no shelf on a vertical slot
+      if (edge && scoopOn[edge] && gp) { const r = scoopRadiusOf(s, gp, edge); if (w < r) return { line: `${name(k, n)} is ${mm(w)} mm ${word}: the ${mm(r)} mm scoop fills it, with no flat floor.`, finger: false }; }
+      // Under the label shelf: the part the shelf leaves open (a vertical slot has no shelf). Unknown until the answer.
+      const atLabel = !!s.label && edge === s.labelEdge && !!gp && !gp.vslot, op = atLabel ? w - shelfOverlap(gp, edge === "left" || edge === "right" ? plan.w : plan.h) : w;
       if (op < FINGER) return { line: atLabel ? `${name(k, n)} opens ${mm(op)} mm under the label shelf. A finger needs about 20 mm.` : `${name(k, n)} is ${mm(w)} mm ${word}. A finger needs about 20 mm.`, finger: true };
       return null;
     });

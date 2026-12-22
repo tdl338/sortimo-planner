@@ -1,6 +1,7 @@
 // T202 (A52): the Settings page: starting values for new bins, saved in this browser on every change.
 import { DEFAULT_BIN, EDGE_LABEL, LABEL_STYLE_NAME, type Edge, type LabelStyle } from "../model/bin.ts";
-import { DEFAULT_RULES, SLOT_CARD_DEPTH_MAX, currentDefaults, newBinSpec, saveDefaults, type DefaultKey, type Defaults } from "../model/defaults.ts";
+import { DEFAULT_RULES, currentDefaults, onDefaults, newBinSpec, numberRule, saveDefaults, slotCardDepthMax, type DefaultKey, type Defaults } from "../model/defaults.ts";
+import { onPlan } from "../render/plan-client.ts";
 import { refreshDraft } from "./workshop.ts";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../theme.ts";
 
@@ -9,9 +10,12 @@ export const SETTINGS_HASH = "settings";
 const EDGES: Edge[] = ["back", "front", "left", "right"];
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-const num = (k: DefaultKey, label: string, help = "") => {
-  const r = DEFAULT_RULES[k] as { min: number; max: number; step: number };
-  return `<label>${label}<input name="${k}" type="number" min="${r.min}" max="${r.max}" step="${r.step}">${help ? `<small>${help}</small>` : ""}</label>`;
+// T218 (Q64): wall and divider ranges are the generator's (LIMITS); fill() sets min/max once they are known.
+const num = (k: DefaultKey, label: string, help = "") =>
+  `<label>${label}<input name="${k}" type="number" step="${(DEFAULT_RULES[k] as { step: number }).step}">${help ? `<small>${help}</small>` : ""}</label>`;
+const setRange = (input: HTMLInputElement, r: { min?: number; max?: number }) => {
+  if (r.min === undefined) input.removeAttribute("min"); else input.min = String(r.min);
+  if (r.max === undefined) input.removeAttribute("max"); else input.max = String(r.max);
 };
 const check = (k: DefaultKey, label: string) => `<label class="check wide"><input name="${k}" type="checkbox"> ${label}</label>`;
 const seg = (k: DefaultKey, label: string, options: [value: string, text: string][]) =>
@@ -45,7 +49,7 @@ export function mountSettings(el: HTMLElement, done: () => void) {
         ${num("cardDepth", "Card depth (mm)")}
         ${num("cardThickness", "Card thickness (mm)")}
         ${num("cardTextSize", "Card text size (mm)")}
-        <small class="wide" id="set-depth-note">With a horizontal slot the card depth is at most ${SLOT_CARD_DEPTH_MAX} mm (label height ${DEFAULT_BIN.labelHeight} mm).</small>
+        <small class="wide" id="set-depth-note" hidden></small>
       </fieldset>
       <fieldset class="grp"><legend>Scoops <span class="muted size-hint">finger scoops, per wall</span></legend>
         <div class="wide chips" role="group" aria-label="Scoop walls">${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="chip-check"><input name="scoop${w}" type="checkbox" aria-label="Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall"><span>${cap(EDGE_LABEL[w.toLowerCase() as Edge])}</span></label>`).join("")}</div>
@@ -73,11 +77,22 @@ export function mountSettings(el: HTMLElement, done: () => void) {
       else if (input.type === "radio") input.checked = input.value === v;
       else input.value = String(v);
     }
-    const slot = d.labelStyle === "slot";
-    (form.elements.namedItem("cardDepth") as HTMLInputElement).max = String(slot ? SLOT_CARD_DEPTH_MAX : DEFAULT_RULES.cardDepth.max);
-    el.querySelector<HTMLElement>("#set-depth-note")!.hidden = !slot;
+    ranges();
+  };
+  /** Min/max and the slot depth note: the generator's (LIMITS), so they can change after the page opens. */
+  const ranges = () => {
+    for (const [k, r] of Object.entries(DEFAULT_RULES)) if (typeof r === "object" && "step" in r) setRange(form.elements.namedItem(k) as HTMLInputElement, numberRule(r));
+    const slot = currentDefaults().labelStyle === "slot", depthMax = slotCardDepthMax();
+    if (slot && depthMax !== undefined) (form.elements.namedItem("cardDepth") as HTMLInputElement).max = String(depthMax);
+    const note = el.querySelector<HTMLElement>("#set-depth-note")!;
+    note.textContent = depthMax === undefined ? "" : `With a horizontal slot the card depth is at most ${depthMax} mm (label height ${DEFAULT_BIN.labelHeight} mm).`;
+    note.hidden = !slot || depthMax === undefined;
   };
   fill();
+  // LIMITS may land after the page opens (a cold start): the ranges and the note follow. Stops with the page.
+  const unwatch = onPlan(() => { if (!form.isConnected) unwatch(); else ranges(); });
+  // ...and stored values brought into that range then (relimitDefaults) show here.
+  const unfollow = onDefaults(() => { if (!form.isConnected) unfollow(); else fill(); });
 
   form.addEventListener("change", (ev) => {
     const input = ev.target as HTMLInputElement, k = input.name as DefaultKey;

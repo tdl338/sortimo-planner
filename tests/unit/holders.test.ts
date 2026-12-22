@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkDividerLabels, DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
+import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
+import { holdersOf } from "../../src/model/plan.ts";
+import { answerOf } from "./answers.ts";
+
+// T218 (Q64): the planner's holder port is gone. These cases now check that the rules entry's PLAN (what the planner
+// reads) gives the same holders as the bin entry's own debug echoes did.
 
 // Generator echoes (dl_debug DLH, WARNING, lip channel) from spikes/scad/t199_fixture.py on the Sortimo generator.
 interface Want { entry: string; ok: boolean; reason?: string; x?: number; y?: number; angle?: number; top?: number; cardLength?: number; outer?: boolean; channel?: number }
@@ -12,8 +17,8 @@ const near = (a: number | undefined, b: number, what: string) =>
   assert.ok(a !== undefined && Math.abs(a - b) <= 0.1, `${what}: planner ${a}, generator ${b}`);
 
 for (const c of fx.cases) {
-  test(`holders match the generator (${fx.generator}): ${c.name}`, () => {
-    const got = checkDividerLabels({ ...DEFAULT_BIN, ...c.spec });
+  test(`PLAN holders match the bin entry (${fx.generator}): ${c.name}`, () => {
+    const s = { ...DEFAULT_BIN, ...c.spec }, got = holdersOf(s, answerOf(s).plan!);
     assert.deepEqual(got.map((g) => g.entry), c.holders.map((h) => h.entry));
     c.holders.forEach((w, k) => {
       const g = got[k]!, at = `${c.name} [${w.entry}]`;

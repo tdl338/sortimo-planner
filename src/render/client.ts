@@ -40,7 +40,9 @@ export class RenderClient {
   private pageRender: ((req: RenderRequest) => Promise<void>) | null = null;
   private pageBusy = false;
 
-  constructor() { this.spawn(); }
+  /** `lazy` (T218): a worker for small echo-only runs (the rules entry): it fetches only the files a run names. */
+  private readonly opts: { lazy?: boolean };
+  constructor(opts: { lazy?: boolean } = {}) { this.opts = opts; this.spawn(); }
 
   onChange(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
@@ -80,7 +82,7 @@ export class RenderClient {
   }
 
   private spawn() {
-    this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: this.opts.lazy ? "rules" : "render" });
     this.worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => this.onMessage(data);
     this.worker.onerror = (e) => {
       const p = this.running;
@@ -118,7 +120,7 @@ export class RenderClient {
     try {
       if (!this.pageRender) {
         const { createEngine } = await import("./engine.ts");
-        this.pageRender = createEngine((m) => this.onMessage(m));
+        this.pageRender = createEngine((m) => this.onMessage(m), !!this.opts.lazy);
       }
       // Let the browser paint "Rendering…" before callMain blocks the thread.
       await new Promise((r) => setTimeout(r, 50));

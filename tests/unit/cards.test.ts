@@ -1,12 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIN, cardsOf, holderCardText, toDefines, withDefaults, withHolderText } from "../../src/model/bin.ts";
+import { DEFAULT_BIN, holderCardText, toDefines, withDefaults, withHolderText } from "../../src/model/bin.ts";
 import { sameSpec, specChanges } from "../../src/model/library.ts";
 import { exportItems, sameBin } from "../../src/export/items.ts";
 import { addBin } from "../../src/model/library.ts";
 import { newProject } from "../../src/model/project.ts";
 import { readFileSync } from "node:fs";
-import { planFromLogs } from "../../src/model/plan.ts";
+import { cardsFromPlan, planFromLogs, type CardNeed } from "../../src/model/plan.ts";
+import { answerOf } from "./answers.ts";
+
+/** T218: the cards from the generator's recorded PLAN (the planner's own card rule is gone). */
+const cardsOf = (s: typeof DEFAULT_BIN): CardNeed[] => cardsFromPlan(s, answerOf(s).plan!);
 
 const three = { ...DEFAULT_BIN, footprintX: 3, footprintY: 2, zonesX: "1,2,1", zonesY: "1,1", dividerLabels: "0,0,right; 1,0,right" };
 
@@ -16,7 +20,7 @@ test("card texts never reach the generator", () => {
   assert.ok(sameBin(three, { ...three, cardText: "Z" }));
 });
 
-test("cardsOf: one card per holder plus the label slot; own text, else the default", () => {
+test("cards from PLAN: one card per holder plus the label slot; own text, else the default", () => {
   const s = { ...three, labelStyle: "slot" as const, labelText: "Bits", holderTexts: withHolderText([], "0,0,right", "M5") };
   assert.deepEqual(cardsOf(s).map((c) => [c.source, c.text, c.length, c.count]), [["slot", "Bits", 30, 1], ["holder", "M5", 30, 1], ["holder", "Label", 30, 1]]);
   assert.equal(holderCardText(s, "1,0,right"), "Label");

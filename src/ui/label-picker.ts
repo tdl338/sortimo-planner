@@ -6,9 +6,11 @@
 // read() takes them like any other field. This file never rebuilds them.
 import { openLabelDialog, type Preset } from "./label-dialog.ts";
 import { placeName, shortReason } from "../model/label-draft.ts";
-import { checkBin, checkDividerLabels, EDGE_LABEL, holderTextOf, LABEL_STYLE_NAME, type BinSpec, type Edge, type LabelStyle } from "../model/bin.ts";
+import { currentLimits, EDGE_LABEL, holderTextOf, LABEL_STYLE_NAME, type BinSpec, type Edge, type LabelStyle } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 import { FACES, faceKey, faceStatuses, planOf, removeEntry, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
+import { entryKeys, planIssues, refusalIssue, type Limits } from "../model/plan.ts";
+import { answers, onPlan } from "../render/plan-client.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n1 = (x: number) => String(Math.round(x * 100) / 100);
@@ -17,7 +19,6 @@ let uid = 0;
 
 /** Hinge (back) first: the radios' Tab and arrow order. */
 const SIDES: readonly Edge[] = ["back", "front", "left", "right"];
-const OPPOSITE: Record<Edge, Edge> = { back: "front", front: "back", left: "right", right: "left" };
 
 /** The screen says hinge and handle; the model keeps the generator's words (back, front). "in front of" stays. */
 export const uiWords = (t: string) => t.replace(/\bback\b/g, "hinge").replace(/\bfront\b(?! of\b)/g, "handle");
@@ -44,7 +45,6 @@ export function issueText(spec: BinSpec, message: string): string {
 }
 
 /** The label text faces the edge allows (the generator asserts on the two others). */
-export const facingFits = (facing: BinSpec["labelTextFacing"], edge: Edge) => facing === "auto" || facing === edge || facing === OPPOSITE[edge];
 
 export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): string {
   const id = `lp-hatch-${++uid}`;
@@ -85,7 +85,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
         <div data-needs="label"><span class="lbl">Label style</span><div class="seg lp-style" role="radiogroup" aria-label="Label style">${style}</div><p class="lp-reason lp-style-why" hidden></p></div>
         <label data-needs="label">Label text<input name="labelText" form="bin-form" maxlength="40"></label>
         ${num("textSize", "Text size", "label shelf", `min="3" max="15" step="0.5"`)}
-        <label data-needs="label shelf">Label text faces<select name="labelTextFacing" form="bin-form">${facingOptions(spec.labelTextFacing, spec.labelEdge)}</select></label>
+        <label data-needs="label shelf">Label text faces<select name="labelTextFacing" form="bin-form">${facingOptions(spec.labelTextFacing, spec.labelEdge, currentLimits())}</select></label>
         ${num("labelHeight", "Label height (mm)", "label", `min="7" max="15"`)}
         <div data-needs="depth" class="lp-card-dims">
           <label>Card depth (mm)<input name="cardDepth" form="bin-form" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
@@ -106,10 +106,17 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
 }
 
 /** auto, the label's side and the one across; a saved value that no longer fits stays listed, so it shows as chosen. */
-function facingOptions(value: BinSpec["labelTextFacing"], edge: Edge): string {
-  const list: BinSpec["labelTextFacing"][] = ["auto", edge, OPPOSITE[edge], ...(facingFits(value, edge) ? [] : [value])];
+/**
+ * T218 (Q64): the text facings the generator takes for this edge (its LIMITS): auto, the edge's own side, then the
+ * side across. Until LIMITS is known only auto and the current value; the list fills in when they land. A value the
+ * generator does not take stays listed (selected), and its refusal says why.
+ */
+function facingOptions(value: BinSpec["labelTextFacing"], edge: Edge, lim: Limits | null): string {
+  const takes = (lim?.textFacing.get(edge) ?? ["auto"]).slice().sort((a, b) => rank(a, edge) - rank(b, edge)) as BinSpec["labelTextFacing"][];
+  const list = takes.includes(value) ? takes : [...takes, value];
   return list.map((v) => `<option value="${v}"${v === value ? " selected" : ""}>${v === "auto" ? "auto" : EDGE_LABEL[v]}</option>`).join("");
 }
+const rank = (f: string, edge: Edge) => (f === "auto" ? 0 : f === edge ? 1 : 2);
 
 export interface LabelPicker { update(spec: BinSpec): void }
 
@@ -146,19 +153,30 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   let noSide = new Map<Edge, string>();
   let facingEdge = "";
 
-  const faceText = (s: FaceStatus) => (s.ok ? (s.placed ? `holder added, ${s.cardLength} mm card` : `a ${s.cardLength} mm card fits`) : `no card fits: ${uiWords(s.reason)}`);
+  /** T218: a face whose answer is not in yet is "checking" (neither free nor "no card fits"). */
+  const stateOf = (st: FaceStatus) => (st.checking ? "checking" : st.ok ? (st.placed ? "held" : "free") : "nofit");
+  const faceText = (s: FaceStatus) => s.checking ? "checking with the generator…" : (s.ok ? (s.placed ? `holder added, ${s.cardLength} mm card` : `a ${s.cardLength} mm card fits`) : `no card fits: ${uiWords(s.reason)}`);
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-  const slotWhy = (s: BinSpec) => checkBin(s).find((x) => x.code === "slot-no-fit")?.message ?? "";
+  /** Why no label card fits this edge, from the generator's PLAN ("" = it fits; undefined while it is asked). */
+  const slotWhy = (s: BinSpec): string | undefined => {
+    const a = answers.plan(s);
+    return !a ? undefined : a.plan ? planIssues(s, a.plan).find((x) => x.code === "slot-no-fit")?.message ?? "" : "";
+  };
+  /** Holders that do not fit, once the generator has answered for `b` (null while it is asked). */
+  const badCount = (b: BinSpec): number | null => {
+    const st = faceStatuses(b, planOf(b), answers.plan(b));
+    return st.results.some((r) => r.checking) ? null : st.results.filter((r) => !r.ok).length;
+  };
+  let waiting = false; // the last render showed something as checking
+  let movedBefore: number | null = null; // the bad count before the dialog's apply, until the new bin's answer lands
 
   // --- the bin-edge label ---------------------------------------------------------
   /** Open the Add label dialog; Edit when the preset names what is already there. The spec is read when it opens. */
   function openDialog(preset: Preset, opener?: Element | null) {
     if (!spec) return;
     openLabelDialog({ spec: () => spec!, apply: (next) => {
-      const bad = (b: BinSpec) => faceStatuses(b, planOf(b)).results.filter((r) => !r.ok).length, before = bad(spec!);
-      note = ""; io.apply(next);
-      const now = spec ? bad(spec) : 0; // the host's read() has refreshed `spec` through update()
-      moved = now > before ? `${now} holder${now === 1 ? "" : "s"} no longer fit${now === 1 ? "s" : ""}: see the list.` : "";
+      const before = badCount(spec!);
+      note = ""; moved = ""; movedBefore = before; io.apply(next); // the host's read() refreshes `spec` through update()
       render();
     } }, preset, opener ?? document.activeElement);
   }
@@ -169,7 +187,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
       const here = spec!.label && spec!.labelEdge === target.side;
       openDialog(here ? { edit: { edge: true } } : { side: target.side }, opener);
     } else if (target.face) {
-      const held = new Set(checkDividerLabels(spec!).map((r) => r.entry));
+      const held = new Set(entryKeys(spec!));
       openDialog(held.has(target.face) ? { edit: { entry: target.face } } : { at: atOf(target.face) }, opener);
     }
   }
@@ -188,7 +206,8 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   /** Sides, styles, text faces and card depth: what fits, and why not. */
   function renderEdge(s: BinSpec) {
     noSide = new Map();
-    for (const e of SIDES) { const why = slotWhy({ ...s, label: true, labelEdge: e }); if (why) noSide.set(e, why); }
+    let asking = false;
+    for (const e of SIDES) { const why = slotWhy({ ...s, label: true, labelEdge: e }); if (why === undefined) asking = true; else if (why) noSide.set(e, why); }
     for (const e of SIDES) {
       const radio = radios[SIDES.indexOf(e)]!, band = radio.closest<HTMLElement>(".lp-band")!;
       // The radios follow the spec (a remount or a restored draft); never disabled: FormData would skip it.
@@ -203,6 +222,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const styleWhy: string[] = [];
     for (const l of host.querySelectorAll<HTMLElement>(".lp-style label")) {
       const v = l.dataset.style as LabelStyle, why = slotWhy({ ...s, label: true, labelStyle: v });
+      if (why === undefined) asking = true;
       l.classList.toggle("nofit", !!why);
       if (why) styleWhy.push(why);
     }
@@ -210,13 +230,18 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     sw.textContent = [...new Set(styleWhy)].map(uiWords).join(" ");
     sw.hidden = !styleWhy.length;
 
-    if (facingEdge !== `${s.labelEdge},${s.labelTextFacing}`) {
-      facingEdge = `${s.labelEdge},${s.labelTextFacing}`;
-      field<HTMLSelectElement>("labelTextFacing").innerHTML = facingOptions(s.labelTextFacing, s.labelEdge);
+    const lim = currentLimits();
+    if (facingEdge !== `${s.labelEdge},${s.labelTextFacing},${!!lim}`) {
+      facingEdge = `${s.labelEdge},${s.labelTextFacing},${!!lim}`;
+      field<HTMLSelectElement>("labelTextFacing").innerHTML = facingOptions(s.labelTextFacing, s.labelEdge, lim);
     }
-    const dw = q(".lp-depth-why"), depth = checkBin(s).find((x) => x.code === "card-depth")?.message ?? "";
+    // Card depth: the generator's assert stops its run (no PLAN): its refusal, said here by the field.
+    const ans = answers.plan(s), refused = ans?.error !== undefined ? refusalIssue(s, ans.error) : null;
+    if (!ans) asking = true;
+    const dw = q(".lp-depth-why"), depth = refused?.code === "card-depth" ? refused.message : "";
     dw.textContent = depth;
     dw.hidden = !depth;
+    host.toggleAttribute("data-edge-checking", asking);
   }
 
   // --- the drawing ----------------------------------------------------------------
@@ -265,12 +290,12 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
       for (const f of FACES) {
         const key = faceKey(c.i, c.j, f), st = faces.get(key)!;
         // Unpicked compartments show holders and dividers with no room; a wall with no room shows only when picked.
-        if (coarse() && !on && !st.placed && (st.ok || isOuter(plan, c.i, c.j, f))) continue;
+        if (coarse() && !on && !st.placed && (st.ok || st.checking || isOuter(plan, c.i, c.j, f))) continue;
         const r = strip(c, f);
-        const cls = `lp-face ${st.ok ? (st.placed ? "held" : "free") : "nofit"}${on ? " live" : ""}`;
-        const fill = st.ok ? "" : ` fill="url(#${id})"`;
+        const cls = `lp-face ${stateOf(st)}${on ? " live" : ""}`;
+        const fill = st.ok || st.checking ? "" : ` fill="url(#${id})"`;
         const label = `${cellName(plan, c.i, c.j)} · ${faceName(plan, c.i, c.j, f)}: ${faceText(st)}`;
-        out.push(`<rect class="${cls}" data-face="${key}" data-state="${st.ok ? (st.placed ? "held" : "free") : "nofit"}"${fill} ${rect(r)}${on ? ` tabindex="0" role="button" aria-label="${esc(label)}"` : ""}><title>${esc(label)}</title></rect>`);
+        out.push(`<rect class="${cls}" data-face="${key}" data-state="${stateOf(st)}"${fill} ${rect(r)}${on ? ` tabindex="0" role="button" aria-label="${esc(label)}"` : ""}><title>${esc(label)}</title></rect>`);
         if (st.ok && st.placed && st.cardLength) {
           // The card, to scale, where the generator puts its holder (not always the middle of the face).
           const side = f === "left" || f === "right", len = Math.min(st.cardLength, side ? c.y1 - c.y0 : c.x1 - c.x0);
@@ -296,8 +321,8 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     q(".lp-picked-name").textContent = cellName(plan, i, j);
     facesEl.innerHTML = FACES.map((f) => {
       const key = faceKey(i, j, f), st = faces.get(key)!, name = faceName(plan, i, j, f);
-      const state = st.ok ? (st.placed ? "held" : "free") : "nofit";
-      const what = state === "held" ? "Holder added" : state === "free" ? `a ${st.cardLength} mm card fits` : `no card fits: ${uiWords(st.reason)}`;
+      const state = stateOf(st);
+      const what = state === "held" ? "Holder added" : state === "free" ? `a ${st.cardLength} mm card fits` : state === "checking" ? "checking with the generator…" : `no card fits: ${uiWords(st.reason)}`;
       const btn = state === "held" ? `<button type="button" class="ghost" data-edit="${key}" aria-label="Edit text of the holder on the ${esc(name.toLowerCase())}">Edit text</button>`
         : state === "free" ? `<button type="button" class="primary" data-add="${key}" aria-label="Add a holder on the ${esc(name.toLowerCase())}">Add</button>` : "";
       const lip = s.stackingLip && st.ok && isOuter(plan, i, j, f) ? `<small class="lp-lip">The lip is cut over the card so it drops in.</small>` : "";
@@ -309,7 +334,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   function drawList(s: BinSpec, plan: Plan, results: ReturnType<typeof faceStatuses>["results"]) {
     const rows: string[] = [];
     if (s.label) {
-      const name = LABEL_STYLE_NAME[s.labelStyle], bad = slotWhy(s);
+      const name = LABEL_STYLE_NAME[s.labelStyle], bad = slotWhy(s) ?? "";
       rows.push(`<li class="${bad ? "bad" : "ok"}" data-row="edge"><span class="lp-where"><strong>${esc(cap(uiWords(EDGE_LABEL[s.labelEdge])))} side · ${esc(name)}</strong><small>${esc(s.labelText || (s.labelStyle === "shelf" ? "no text" : s.cardText || "Label"))}</small>${bad ? `<small class="lp-bad-why">${esc(shortReason(bad))}</small>` : ""}</span>`
         + `<button type="button" class="ghost" data-edit-edge aria-label="Edit the edge label">Edit</button><button type="button" class="x" data-remove-edge aria-label="Remove the edge label" title="Remove label">×</button></li>`);
     }
@@ -317,8 +342,8 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
       const m = /^(-?\d+),(-?\d+),(\w+)$/.exec(r.entry);
       const where = m ? placeName(s, { i: Number(m[1]), j: Number(m[2]), f: m[3] as Face }) : r.entry.trim();
       const txt = holderTextOf(s, r.entry) || s.cardText.trim() || "Label";
-      rows.push(`<li class="${r.ok ? "ok" : "bad"}" data-row="${esc(r.entry)}" data-entry="${esc(r.entry)}"><span class="lp-where"><strong>${esc(where)}</strong>`
-        + (r.ok ? `<small>${esc(txt)} · ${r.cardLength} mm card</small>` : `<small class="lp-bad-why">${esc(shortReason(r.reason))}</small>`) + `</span>`
+      rows.push(`<li class="${r.checking ? "checking" : r.ok ? "ok" : "bad"}" data-row="${esc(r.entry)}" data-entry="${esc(r.entry)}"><span class="lp-where"><strong>${esc(where)}</strong>`
+        + (r.checking ? `<small>${esc(txt)} · checking…</small>` : r.ok ? `<small>${esc(txt)} · ${r.cardLength} mm card</small>` : `<small class="lp-bad-why">${esc(shortReason(r.reason))}</small>`) + `</span>`
         + `<button type="button" class="ghost" data-edit="${esc(r.entry)}" aria-label="Edit the holder: ${esc(where)}">Edit</button><button type="button" class="x" data-remove="${n}" aria-label="Remove the holder: ${esc(where)}" title="Remove holder">×</button></li>`);
     });
     listEl.innerHTML = rows.join("") || `<li class="muted none">No labels yet.</li>`;
@@ -332,8 +357,17 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     // One compartment is always picked; that pick ends when dividers split it.
     if (plan.cells.length === 1) { sel = { i: 0, j: 0 }; autoPicked = true; }
     else if (autoPicked) { sel = null; autoPicked = false; }
-    const { results, faces } = faceStatuses(spec, plan);
+    const { results, faces, checking } = faceStatuses(spec, plan, answers.probe(spec));
+    waiting = checking;
+    host.toggleAttribute("data-checking", checking);
+    // The dialog's apply: "N holders no longer fit", once the generator has answered for the new bin.
+    if (movedBefore !== null && !results.some((r) => r.checking)) {
+      const now = results.filter((r) => !r.ok).length;
+      moved = now > movedBefore ? `${now} holder${now === 1 ? "" : "s"} no longer fit${now === 1 ? "s" : ""}: see the list.` : "";
+      movedBefore = null;
+    }
     renderEdge(spec);
+    waiting ||= host.hasAttribute("data-edge-checking");
     drawPlan(spec, plan, faces);
     drawPicked(spec, plan, faces);
     statusEl.textContent = note;
@@ -399,6 +433,15 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const t = e.target as HTMLInputElement;
     // The side radios are handled on click: their input event would wipe what chooseSide() just said.
     if (t.form === io.form && t.name !== "labelEdge") { moved = ""; io.read(); }
+  });
+
+  // T218: answers land from the rules worker; redraw while something is still checking (and the view is shown).
+  // LIMITS landing (the text facings) repaints too.
+  let limSeen = currentLimits();
+  const off = onPlan(() => {
+    if (!host.isConnected) { off(); return; }
+    const lim = currentLimits();
+    if ((waiting || lim !== limSeen) && spec) { limSeen = lim; render(); }
   });
 
   return { update(s) { spec = s; render(); } };
