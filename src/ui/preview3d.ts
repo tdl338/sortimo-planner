@@ -43,7 +43,7 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
   const g = new THREE.Group();
   const s = withDefaults(spec); // an older save may lack newer fields (card thickness, label style)
   const geo = geometry(s);
-  const w0 = s.footprintX * CELL_MM - GAP, d0 = s.footprintY * CELL_MM - GAP, bh = geo.total, T = 1.5;
+  const w0 = s.footprintX * CELL_MM - GAP, d0 = s.footprintY * CELL_MM - GAP, bh = geo.total, T = geo.wall, D = geo.divider; // T138: walls grow inward
   const part = (name: string, w: number, d: number, h: number, x: number, y: number, z: number, m: THREE.Material | THREE.Material[]) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), m);
     mesh.position.set(x, y, z + h / 2);
@@ -65,8 +65,8 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
   const dh = Math.max(0, geo.divTop - BIN_FLOOR_MM);
   let k = 0;
   if (dh > 0) {
-    for (const at of dividerCenters(s.zonesX, cx)) part(`divider-${k++}`, T, d0 - 2 * T, dh, at, 0, BIN_FLOOR_MM, tint.divider);
-    for (const at of dividerCenters(s.zonesY, cy)) part(`divider-${k++}`, w0 - 2 * T, T, dh, 0, at, BIN_FLOOR_MM, tint.divider);
+    for (const at of dividerCenters(s.zonesX, cx, D)) part(`divider-${k++}`, D, d0 - 2 * T, dh, at, 0, BIN_FLOOR_MM, tint.divider);
+    for (const at of dividerCenters(s.zonesY, cy, D)) part(`divider-${k++}`, w0 - 2 * T, D, dh, 0, at, BIN_FLOOR_MM, tint.divider);
   }
   // Label shelf, from the generator's own numbers (geometry(): depth = label_height, top face 1 mm under the rim,
   // lowered by the card frame for a slot). It is the generator's wedge: full depth at its top face, a sliver at the bottom.

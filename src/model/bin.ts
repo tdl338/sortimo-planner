@@ -37,6 +37,9 @@ export interface BinSpec {
   cardDepth: number;         // mm, 6..10
   cardThickness: number;     // mm, 0.3..1
   dividerLabels: string;     // "col,row,face; ..." as the generator parses it
+  // T137/T138: the walls grow inward only (footprint and outside stay), dividers are D thick. 1.5 is v1.3's output.
+  wallThickness: number;     // mm, 1..2.5, generator wall_thickness
+  dividerThickness: number;  // mm, 0.8..2.5, generator divider_thickness
   // Label cards (I-14, I-15). App-only: the generator draws no text on a holder or slot (card_text is read only for
   // part = "card"), so none of these reach toDefines and the bin's STL does not depend on them.
   holderTexts: [face: string, text: string][]; // card text per divider holder, keyed "col,row,face", sorted by key; never mutate, replace
@@ -53,6 +56,7 @@ export const DEFAULT_BIN: BinSpec = {
   scoopFront: false, scoopBack: false, scoopLeft: false, scoopRight: false, scoopRadius: 15,
   stackingLip: false, lipHeight: 2.5,
   labelStyle: "shelf", cardDepth: 8, cardThickness: 0.5, dividerLabels: "",
+  wallThickness: 1.5, dividerThickness: 1.5,
   holderTexts: [], cardText: "Label", cardTextSize: 4, cardsInExport: false,
 };
 
@@ -90,6 +94,7 @@ const EXTRA_DEFINES: [define: string, key: keyof BinSpec, quote?: true][] = [
   ["stacking_lip", "stackingLip"], ["lip_height", "lipHeight"],
   ["label_style", "labelStyle", true], ["card_depth", "cardDepth"], ["card_thickness", "cardThickness"],
   ["divider_labels", "dividerLabels", true],
+  ["wall_thickness", "wallThickness"], ["divider_thickness", "dividerThickness"],
 ];
 
 /**
@@ -147,7 +152,7 @@ export interface CheckContext { caseKind?: CaseKind; bedX?: number; bedY?: numbe
 // ---- A port of the generator's own checks (lib/sortimo_bin.scad, lib/divider_layout.scad) ----
 // Every block below stands for an assert or a WARNING there. The arithmetic keeps the generator's
 // operand order so the edge cases (a card exactly at its limit) land on the same side.
-const WALL = 1.5, WALLS = 3, TAPER = 2.5, TOP = 51.75, FLOOR = BIN_FLOOR_MM;
+const TAPER = 2.5, TOP = 51.75, FLOOR = BIN_FLOOR_MM;
 const OPPOSITE: Record<Edge, Edge> = { back: "front", front: "back", left: "right", right: "left" };
 const EDGES: Edge[] = ["front", "back", "left", "right"];
 const strip = (t: string) => t.replace(/^ +| +$/g, ""); // str_strip(t, " ") only strips spaces
@@ -168,11 +173,11 @@ export function zoneRatios(s: string): { values: number[]; bad: string[] } {
 }
 
 /** _divider_centers: divider positions along one axis of the cavity (weights are max(1, ratio), as in the generator). */
-export function dividerCenters(zones: string, cavity: number): number[] {
+export function dividerCenters(zones: string, cavity: number, D = DEFAULT_BIN.dividerThickness): number[] {
   const w = zoneRatios(zones).values.map((r) => Math.max(1, r));
   if (w.length < 2) return [];
-  const clear = cavity - (w.length - 1) * WALL, total = w.reduce((a, b) => a + b, 0);
-  return w.slice(1).map((_, k) => -cavity / 2 + (clear * w.slice(0, k + 1).reduce((a, b) => a + b, 0)) / total + (k + 0.5) * WALL);
+  const clear = cavity - (w.length - 1) * D, total = w.reduce((a, b) => a + b, 0);
+  return w.slice(1).map((_, k) => -cavity / 2 + (clear * w.slice(0, k + 1).reduce((a, b) => a + b, 0)) / total + (k + 0.5) * D);
 }
 
 export interface Geometry {
@@ -187,10 +192,13 @@ export interface Geometry {
   shelfDepth: number; // label shelf: how far it reaches in from the label wall (generator label_height; 0 without a label)
   shelfTop: number;   // label shelf: z of its top face, 1 mm under the rim (and lowered by drop for a slot); the generator's height - 1 - drop
   divTop: number;
+  wall: number;       // wall_thickness (the wall grows inward)
+  divider: number;    // divider_thickness
 }
 
 export function geometry(s: BinSpec): Geometry {
   const total = Math.max(heightMm(s.height), minHeightMm(s));
+  const W = s.wallThickness ?? DEFAULT_BIN.wallThickness, WALLS = 2 * W; // old specs may lack the T138 fields
   const body = s.stackingLip ? total - s.lipHeight : total;
   const along = s.labelEdge === "back" || s.labelEdge === "front" ? s.footprintX : s.footprintY;
   // vslot: the card must clear the corner chamfers at the pocket floor, 1 mm + card depth + 0.3 under the body top.
@@ -202,7 +210,7 @@ export function geometry(s: BinSpec): Geometry {
   const slot = fits && s.labelStyle === "slot", vslot = fits && s.labelStyle === "vslot";
   const drop = slot ? s.cardThickness + 0.3 + 0.8 : 0;
   return {
-    total, body, cardMax, slot, vslot,
+    total, body, cardMax, slot, vslot, wall: W, divider: s.dividerThickness ?? DEFAULT_BIN.dividerThickness,
     drop,
     labelRoom: s.label ? (vslot ? s.cardDepth + s.cardThickness + 3.4 : s.labelHeight + 1 + drop) : 0,
     shelfDepth: s.label ? s.labelHeight : 0,
@@ -245,14 +253,17 @@ export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
   const lens = [...CARD_LENGTHS].sort((a, b) => b - a);
   const entries = parseDividerLabels(s.dividerLabels);
   const c0 = g.cavityAt(FLOOR);
-  const dx = dividerCenters(s.zonesX, c0[0]), dy = dividerCenters(s.zonesY, c0[1]);
+  const W = g.wall, D = g.divider;
+  const dx = dividerCenters(s.zonesX, c0[0], D), dy = dividerCenters(s.zonesY, c0[1], D);
   const nx = dx.length + 1, ny = dy.length + 1;
   const T = s.cardThickness + 0.3 + 0.8;
   const zbot = g.divTop - s.cardDepth - 0.3 - 1.0 - T;
   const cz = g.cavityAt(Math.max(FLOOR, zbot));
   const labelEdge = s.label ? s.labelEdge : "";
-  const m = 0.2 + (s.stackingLip ? Math.max(0, Math.min(1.5, (g.divTop - 2 - (g.body - 2.5)) * 0.75) - 1.2) : 0);
-  const stripX = (TOP * s.footprintX) / 2 - WALL - s.labelHeight, stripY = (TOP * s.footprintY) / 2 - WALL - s.labelHeight;
+  // Lip margin (T137 ledge B): the ledge reaches 3 - W past the inner wall and starts lower below 1.09 mm (<= 45 deg).
+  const ledge = 3 - W, lo = Math.max(0, 1.09 - W);
+  const m = 0.2 + (s.stackingLip ? Math.max(0, Math.min(ledge, (g.divTop - 2 - (g.body - 2.5 - lo)) * (ledge / (2 + lo))) - 1.2) : 0);
+  const stripX = (TOP * s.footprintX) / 2 - W - s.labelHeight, stripY = (TOP * s.footprintY) / 2 - W - s.labelHeight;
   const same = (a: Entry, b: Entry) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
   const place = (list: Entry[]): DividerLabelResult[] => list.map((e) => {
@@ -262,13 +273,13 @@ export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
     const xd = okIdx && (f === "left" || f === "right");
     const ii = i as number, jj = j as number;
     const div = !okIdx ? undefined
-      : f === "right" ? (ii < nx - 1 ? dx[ii]! - WALL / 2 : undefined)
-      : f === "left" ? (ii > 0 ? dx[ii - 1]! + WALL / 2 : undefined)
-      : f === "back" ? (jj < ny - 1 ? dy[jj]! - WALL / 2 : undefined)
-      : f === "front" ? (jj > 0 ? dy[jj - 1]! + WALL / 2 : undefined) : undefined;
+      : f === "right" ? (ii < nx - 1 ? dx[ii]! - D / 2 : undefined)
+      : f === "left" ? (ii > 0 ? dx[ii - 1]! + D / 2 : undefined)
+      : f === "back" ? (jj < ny - 1 ? dy[jj]! - D / 2 : undefined)
+      : f === "front" ? (jj > 0 ? dy[jj - 1]! + D / 2 : undefined) : undefined;
     const v = div !== undefined;
-    const lo0 = !v ? 0 : xd ? (jj === 0 ? -cz[1] / 2 + m : dy[jj - 1]! + WALL / 2) : (ii === 0 ? -cz[0] / 2 + m : dx[ii - 1]! + WALL / 2);
-    const hi0 = !v ? 0 : xd ? (jj === ny - 1 ? cz[1] / 2 - m : dy[jj]! - WALL / 2) : (ii === nx - 1 ? cz[0] / 2 - m : dx[ii]! - WALL / 2);
+    const lo0 = !v ? 0 : xd ? (jj === 0 ? -cz[1] / 2 + m : dy[jj - 1]! + D / 2) : (ii === 0 ? -cz[0] / 2 + m : dx[ii - 1]! + D / 2);
+    const hi0 = !v ? 0 : xd ? (jj === ny - 1 ? cz[1] / 2 - m : dy[jj]! - D / 2) : (ii === nx - 1 ? cz[0] / 2 - m : dx[ii]! - D / 2);
     const lo1 = Math.max(lo0, xd ? (labelEdge === "front" ? -stripY : -1e9) : (labelEdge === "left" ? -stripX : -1e9));
     const hi1 = Math.min(hi0, xd ? (labelEdge === "back" ? stripY : 1e9) : (labelEdge === "right" ? stripX : 1e9));
     // Two holders in one compartment corner: the left/right one yields to a placed back/front one.
@@ -374,10 +385,10 @@ function checkGenerator(s: BinSpec): Issue[] {
     const side = alongX ? 1 : 0;
     const sgn = edgeName === "back" || edgeName === "right" ? 1 : -1;
     const fpY = alongX ? s.footprintY : s.footprintX;
-    const shelfY0 = (TOP * fpY) / 2 - WALL;
+    const shelfY0 = (TOP * fpY) / 2 - g.wall;
     const c0 = g.cavityAt(FLOOR);
-    const ds = dividerCenters(side === 1 ? s.zonesY : s.zonesX, c0[side]!);
-    if (ds.some((d) => sgn * d + WALL / 2 > shelfY0 - s.labelHeight))
+    const ds = dividerCenters(side === 1 ? s.zonesY : s.zonesX, c0[side]!, g.divider);
+    if (ds.some((d) => sgn * d + g.divider / 2 > shelfY0 - s.labelHeight))
       out.push({ level: "warn", code: "divider-under-label", message: g.vslot
         ? `A divider stands in front of the ${edgeName} label card and can hide part of it; use fewer or smaller zones on that side.`
         : `A divider sits under the ${edgeName} label shelf and leaves a sliver zone; use fewer or smaller zones on that side.` });

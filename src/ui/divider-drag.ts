@@ -3,7 +3,7 @@
 // side. While dragging only the SVG is redrawn, at the scale frozen at the press (N-05b), with pointer
 // capture on the box (which is never replaced). Esc puts it back. More than 48px outside the bin removes it.
 import type { BinSpec } from "../model/bin.ts";
-import { add, cavityOf, faceAt, mm, move, nudge, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis } from "../model/dividers.ts";
+import { add, cavityOf, faceAt, thickOf, mm, move, nudge, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis } from "../model/dividers.ts";
 import type { DivChange, TopOpts } from "./divider-control.ts";
 
 export interface DragIO {
@@ -47,7 +47,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
   let hovering = false;
   const addAt = (a: Axis, cx: number, cy: number) => {
     const spec = io.spec(), w = widthsOf(spec, a), C = cavityOf(spec, a), at = toMm(a, cx, cy, C);
-    return { spec, w, at, r: add(w, at, C) };
+    return { spec, w, at, r: add(w, at, C, thickOf(spec)) };
   };
   const end = () => { if (g && box.hasPointerCapture(g.id)) box.releasePointerCapture(g.id); g = null; };
 
@@ -69,7 +69,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     io.select?.({ a, k });
     const scale = io.draw(spec, { sel: { a, k } });
     const at = toMm(a, e.clientX, e.clientY, C);
-    g = { a, k, id: e.pointerId, x0: e.clientX, y0: e.clientY, w0, C, grab: at - faceAt(w0, k), scale, live: false, w: w0, tag: "", removing: false, spec0: spec, touch: e.pointerType === "touch" };
+    g = { a, k, id: e.pointerId, x0: e.clientX, y0: e.clientY, w0, C, grab: at - faceAt(w0, k, thickOf(spec)), scale, live: false, w: w0, tag: "", removing: false, spec0: spec, touch: e.pointerType === "touch" };
     box.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
@@ -79,7 +79,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
       if (strip) {
         const a = strip.dataset.edgeAdd as Axis, h = addAt(a, e.clientX, e.clientY);
         const bubble = h.r ? `${mm(h.r.w[h.r.k]!)} · ${mm(h.r.w[h.r.k + 1]!)} mm${h.r.tag ? ` · ${h.r.tag}` : ""}` : "No room: each space needs 10 mm";
-        const mid = h.r ? faceAt(h.r.w, h.r.k) + 0.75 : h.at;
+        const mid = h.r ? faceAt(h.r.w, h.r.k, thickOf(h.spec)) + thickOf(h.spec) / 2 : h.at;
         io.draw(h.spec, { hover: { a, at: mid, ok: !!h.r, bubble } });
         hovering = true;
       } else if (hovering) { hovering = false; io.draw(io.spec(), {}); }
@@ -92,11 +92,11 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     const finger = g.touch ? at(e.clientX, e.clientY) : undefined;
     const key = zonesKey(g.a);
     if (g.removing) {
-      const j = remove(g.w0, g.k);
+      const j = remove(g.w0, g.k, thickOf(g.spec0));
       io.draw(g.spec0, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: "", removing: true, bubble: `Let go to remove · ${mm(j[g.k]!)} mm`, finger } });
       return;
     }
-    const r = move(g.w0, g.k, toMm(g.a, e.clientX, e.clientY, g.C) - g.grab, g.C);
+    const r = move(g.w0, g.k, toMm(g.a, e.clientX, e.clientY, g.C) - g.grab, g.C, true, thickOf(g.spec0));
     g.w = r.w; g.tag = r.tag;
     io.draw({ ...g.spec0, [key]: toRatios(r.w) }, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: r.tag, removing: false, bubble: bubbleOf(r.w, g.k, r.tag), finger } });
   });
@@ -107,7 +107,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     const key = zonesKey(d.a);
     if (d.removing) {
       io.select?.(null);
-      io.apply({ [key]: toRatios(remove(d.w0, d.k)), holders: renumberHolders(d.spec0, d.a, { remove: d.k }) });
+      io.apply({ [key]: toRatios(remove(d.w0, d.k, thickOf(d.spec0))), holders: renumberHolders(d.spec0, d.a, { remove: d.k }) });
     } else io.apply({ [key]: toRatios(d.w) });
   };
   box.addEventListener("pointerup", up);
@@ -124,7 +124,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     if (d) { e.preventDefault(); io.apply({ [key]: toRatios(nudge(w, k, d)) }); focus(k); return; }
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault(); io.select?.(null);
-      io.apply({ [key]: toRatios(remove(w, k)), holders: renumberHolders(spec, a, { remove: k }) });
+      io.apply({ [key]: toRatios(remove(w, k, thickOf(spec))), holders: renumberHolders(spec, a, { remove: k }) });
       focus(Math.min(k, w.length - 3));
     }
   });
@@ -142,7 +142,7 @@ export function wireDividerBar(bar: HTMLElement, io: { spec: () => BinSpec; sel:
     const b = (e.target as Element).closest<HTMLButtonElement>("[data-dvbar]"), sel = io.sel();
     if (!b || !sel) return;
     const spec = io.spec(), w = widthsOf(spec, sel.a), key = zonesKey(sel.a);
-    if (b.dataset.dvbar === "remove") { io.select(null); io.apply({ [key]: toRatios(remove(w, sel.k)), holders: renumberHolders(spec, sel.a, { remove: sel.k }) }); }
+    if (b.dataset.dvbar === "remove") { io.select(null); io.apply({ [key]: toRatios(remove(w, sel.k, thickOf(spec))), holders: renumberHolders(spec, sel.a, { remove: sel.k }) }); }
     else io.apply({ [key]: toRatios(nudge(w, sel.k, Number(b.dataset.dvbar))) });
   });
   bar.addEventListener("keydown", (e) => e.stopPropagation());

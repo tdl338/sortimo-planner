@@ -4,7 +4,7 @@
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
 import { CARD_LENGTHS, BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { faceStatuses, innerFaces, planOf } from "../model/label-picker.ts";
-import { FINGER, T, fractions, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
+import { FINGER, fractions, thickOf, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 
 export interface DivState {
@@ -31,7 +31,7 @@ const ones = (n: number) => Array.from({ length: n }, () => "1").join(",");
 /** Can − / + act? (N-03: − is off at 1, + is off at the most; Custom + needs a space of 21.5 mm.) */
 export function canStep(spec: BinSpec, st: DivState, a: Axis): { minus: boolean; plus: boolean } {
   const w = widthsOf(spec, a), n = w.length;
-  return { minus: n > 1, plus: st.mode[a] === "equal" ? n < maxOf(spec, a) : !!plus(w) };
+  return { minus: n > 1, plus: st.mode[a] === "equal" ? n < maxOf(spec, a) : !!plus(w, thickOf(spec)) };
 }
 
 /** N-03a: − and +. Null when the button is off. */
@@ -43,11 +43,11 @@ export function stepDivider(spec: BinSpec, st: DivState, a: Axis, dir: 1 | -1): 
     return { [key]: ones(n - 1), holders: renumberHolders(s, a, { remove: n - 2 }) };
   }
   if (dir > 0) {
-    const r = plus(w)!;
+    const r = plus(w, thickOf(s))!;
     return { [key]: toRatios(r.w), holders: renumberHolders(s, a, { add: r.k, w: r.w }) };
   }
   const k = minusPick(w);
-  return { [key]: toRatios(remove(w, k)), holders: renumberHolders(s, a, { remove: k }) };
+  return { [key]: toRatios(remove(w, k, thickOf(s))), holders: renumberHolders(s, a, { remove: k }) };
 }
 
 /**
@@ -129,8 +129,6 @@ export function wireDividerBlocks(root: HTMLElement, io: { spec: () => BinSpec; 
 const n2 = (x: number) => String(Math.round(x * 100) / 100);
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const FLOOR = BIN_FLOOR_MM;
-/** Wall at the floor: the cavity is the outside minus 2 × 1.5 mm. */
-const WALL = 1.5;
 const TEXT_PX = 13, CHAR_EM = 0.6;
 
 /** A scoop's radius after the generator's height cap (as checkBin works it out). */
@@ -163,7 +161,7 @@ export const touchUi = () => typeof matchMedia === "function" && matchMedia("(ma
 /** N-04: the flat top view, hinge at the top, handle at the bottom. Returns the SVG and the px-per-mm it used. */
 export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: string; scale: number } {
   const s = withDefaults(spec), plan = planOf(s), c = tintColors(tint), idp = o.idp ?? "dv";
-  const rim = WALL + 2; // the wall plus a little of the rim, as in the frame
+  const rim = s.wallThickness + 2; // the wall plus a little of the rim, as in the frame
   const touch = o.touch ?? touchUi();
   const gap = touch ? 46 : 26; // px for the edge captions (N-10: room for the 44px edge strip)
   const ow = plan.w + 2 * rim, oh = plan.h + 2 * rim;
@@ -200,8 +198,8 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   // N-05a: while dragging, the five snap places as ticks on the edge, and a dashed line when one is taken.
   if (dr && !dr.removing) {
     const C = dr.a === "x" ? plan.w : plan.h;
-    for (const f of fractions(C)) {
-      const p = f.at + T / 2 - C / 2, tk = 5 * k;
+    for (const f of fractions(C, s.dividerThickness)) {
+      const p = f.at + s.dividerThickness / 2 - C / 2, tk = 5 * k;
       out.push(dr.a === "x" ? `<line class="dv-tick" x1="${n2(p)}" x2="${n2(p)}" y1="${n2(plan.h / 2 + rim)}" y2="${n2(plan.h / 2 + rim + tk)}" stroke-width="${n2(k)}"/>` : `<line class="dv-tick" y1="${n2(Y(p))}" y2="${n2(Y(p))}" x1="${n2(-plan.w / 2 - rim)}" x2="${n2(-plan.w / 2 - rim - tk)}" stroke-width="${n2(k)}"/>`);
       if (f.name === dr.tag) out.push(dr.a === "x" ? `<line class="dv-snap" x1="${n2(p)}" x2="${n2(p)}" y1="${n2(-oh / 2)}" y2="${n2(oh / 2)}" stroke-width="${n2(k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"/>` : `<line class="dv-snap" y1="${n2(Y(p))}" y2="${n2(Y(p))}" x1="${n2(-ow / 2)}" x2="${n2(ow / 2)}" stroke-width="${n2(k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"/>`);
     }

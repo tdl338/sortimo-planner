@@ -14,7 +14,7 @@ import { geometry, withDefaults, type BinSpec, type Geometry } from "../model/bi
 import { binShape, type BinShape } from "./bin-preview-shape.ts";
 
 // lib/dimensions.scad
-const SPACING = 52, TAPER = 2.5, TOP = 49.25 + TAPER, WALL = 1.5, WALLS = 3, FLOOR = 4;
+const SPACING = 52, TAPER = 2.5, TOP = 49.25 + TAPER, FLOOR = 4; // the wall is g.wall (T138)
 const RING = 24, RING_R = 5.5, GROOVE = 2.25, CUT_DEPTH = 2.5, RING_FN = 72;
 const MAG_D1 = 28, MAG_D2 = 26, MAG_H = 2, CARD_LIP = 1.2;
 
@@ -187,10 +187,10 @@ export function binParts(input: Partial<BinSpec>): BinParts {
     const angle = { back: 0, left: 90, front: 180, right: 270 }[s.labelEdge] * (Math.PI / 180);
     const along = s.labelEdge === "back" || s.labelEdge === "front";
     const fpx = along ? s.footprintX : s.footprintY, fpy = along ? s.footprintY : s.footprintX;
-    const L = TOP * fpx, wdt = s.labelHeight, back = (TOP * fpy) / 2 - WALL, zt = g.shelfTop;
+    const L = TOP * fpx, wdt = s.labelHeight, back = (TOP * fpy) / 2 - g.wall, zt = g.shelfTop;
     // The wedge (BOSL2 prismoid, anchor TOP + BACK, shift [0, -w/2]): top face full width, back corners cut 7 mm;
     // its bottom is a line along the wall, w lower, w / 2 shorter at each end.
-    const b = (L - WALLS - wdt) / 2;
+    const b = (L - 2 * g.wall - wdt) / 2;
     const pts = [
       [-L / 2, back - wdt, zt], [L / 2, back - wdt, zt], [L / 2, back - 7, zt], [L / 2 - 7, back, zt], [-L / 2 + 7, back, zt], [-L / 2, back - 7, zt],
       [-b, back - 0.1, zt - wdt], [b, back - 0.1, zt - wdt], [-b, back, zt - wdt], [b, back, zt - wdt],
@@ -199,7 +199,7 @@ export function binParts(input: Partial<BinSpec>): BinParts {
     const rot = new THREE.Matrix4().makeRotationZ(angle);
     // Clipped half a wall inside the outer face: the parts end inside the wall (touching its inner face) and never
     // show on the outside, where a face on the wall's own plane would fight it for depth.
-    const k = WALL / 2, clipOutline = chamfered(sh.w - 2 * k, sh.d - 2 * k, 7 - k * (Math.SQRT2 - 1));
+    const k = g.wall / 2, clipOutline = chamfered(sh.w - 2 * k, sh.d - 2 * k, 7 - k * (Math.SQRT2 - 1));
     const clipGeo = prism(clipOutline, FLOOR, g.total + 1).applyMatrix4(new THREE.Matrix4().makeRotationZ(-angle));
     const clip = brush(clipGeo);
     const wedge = evaluator.evaluate(brush(new ConvexGeometry(pts)), clip, INTERSECTION);

@@ -23,12 +23,12 @@ export function chamferPoly(w: number, d: number, c: number): [number, number][]
   return [[k, 0], [w - k, 0], [w, k], [w, d - k], [w - k, d], [k, d], [0, d - k], [0, k]];
 }
 
-export function binShape(spec: Pick<BinSpec, "footprintX" | "footprintY" | "height">): BinShape {
+export function binShape(spec: Pick<BinSpec, "footprintX" | "footprintY" | "height"> & Partial<Pick<BinSpec, "wallThickness">>): BinShape {
   const ok = (v: number) => (Number.isFinite(v) && v > 0 ? v : 1);
   const w = ok(spec.footprintX) * BIN_PER_CELL_MM - 2 * VISUAL_GAP_MM;
   const d = ok(spec.footprintY) * BIN_PER_CELL_MM - 2 * VISUAL_GAP_MM;
   const h = Math.max(1, heightMm(spec.height) || 1);
-  const t = PREVIEW_WALL_MM;
+  const t = spec.wallThickness ?? PREVIEW_WALL_MM; // T138: the wall grows inward
   const inner = chamferPoly(w - 2 * t, d - 2 * t, Math.max(0, CHAMFER_MM - t)).map(([x, y]) => [x + t, y + t] as [number, number]);
   return { w, d, h, chamfer: CHAMFER_MM, wall: t, floor: PREVIEW_FLOOR_MM, outer: chamferPoly(w, d, CHAMFER_MM), inner };
 }
@@ -40,7 +40,7 @@ export function binShape(spec: Pick<BinSpec, "footprintX" | "footprintY" | "heig
 // approximate: only their place on the edge, their size and their rough height are exact.
 import { CARD_LENGTHS, dividerCenters, geometry, withDefaults, type Edge } from "../model/bin.ts";
 
-const FLOOR = PREVIEW_FLOOR_MM, WALL = PREVIEW_WALL_MM;
+const FLOOR = PREVIEW_FLOOR_MM;
 export type Vec3 = [number, number, number];
 export interface Box { min: Vec3; max: Vec3 }
 export interface Scoop { edge: Edge; r: number; len: number; origin: [number, number]; profile: [number, number][] }
@@ -68,11 +68,11 @@ export function binDetails(input: Partial<BinSpec>): BinDetails {
   const out: BinDetails = { total: g.total, body: g.body, dividers: [], shelf: null, frame: null, card: null, scoops: [], lip: null };
 
   // Dividers: zonesX gives cuts along X (walls running along Y), zonesY the other way.
-  const divTop = Math.max(FLOOR, g.divTop);
-  for (const d of dividerCenters(s.zonesX, c0[0]))
-    out.dividers.push({ min: [cx + d - WALL / 2, cy - c0[1] / 2, FLOOR], max: [cx + d + WALL / 2, cy + c0[1] / 2, divTop] });
-  for (const d of dividerCenters(s.zonesY, c0[1]))
-    out.dividers.push({ min: [cx - c0[0] / 2, cy + d - WALL / 2, FLOOR], max: [cx + c0[0] / 2, cy + d + WALL / 2, divTop] });
+  const divTop = Math.max(FLOOR, g.divTop), D = g.divider;
+  for (const d of dividerCenters(s.zonesX, c0[0], D))
+    out.dividers.push({ min: [cx + d - D / 2, cy - c0[1] / 2, FLOOR], max: [cx + d + D / 2, cy + c0[1] / 2, divTop] });
+  for (const d of dividerCenters(s.zonesY, c0[1], D))
+    out.dividers.push({ min: [cx - c0[0] / 2, cy + d - D / 2, FLOOR], max: [cx + c0[0] / 2, cy + d + D / 2, divTop] });
 
   // Label on its edge: `along` is the span of the edge, `lo`/`hi` the slab depth measured inward.
   const edgeBox = (e: Edge, depth: number, z0: number, z1: number, along?: number, off = 0): Box => {
@@ -108,7 +108,7 @@ export function binDetails(input: Partial<BinSpec>): BinDetails {
     const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (edge === s.labelEdge ? g.labelRoom : 0));
     if (!(r >= 3)) continue;
     const alongX = edge === "back" || edge === "front";
-    const len = (alongX ? c0[0] : c0[1]) - 2 * (CHAMFER_MM - WALL);
+    const len = (alongX ? c0[0] : c0[1]) - 2 * (CHAMFER_MM - g.wall);
     const wallPos = edge === "back" ? cy + c0[1] / 2 : edge === "front" ? cy - c0[1] / 2 : edge === "right" ? cx + c0[0] / 2 : cx - c0[0] / 2;
     const a0 = (alongX ? cx : cy) - len / 2;
     const profile: [number, number][] = [[0, 0], [r, 0]];

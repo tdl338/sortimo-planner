@@ -5,7 +5,6 @@ import { BIN_FLOOR_MM, checkDividerLabels, dividerCenters, geometry, withDefault
 
 export type Face = "left" | "right" | "front" | "back";
 export const FACES: readonly Face[] = ["left", "right", "front", "back"];
-export const WALL_MM = 1.5; // divider thickness, as in the generator
 
 export interface Cell { i: number; j: number; x0: number; x1: number; y0: number; y1: number }
 export interface Plan {
@@ -21,8 +20,8 @@ export interface Plan {
 /** Top view of the compartments, in mm, from zonesX / zonesY (the same weights the generator uses). */
 export function planOf(spec: BinSpec): Plan {
   const s = withDefaults(spec);
-  const [w, h] = geometry(s).cavityAt(BIN_FLOOR_MM);
-  const dx = dividerCenters(s.zonesX, w), dy = dividerCenters(s.zonesY, h);
+  const g = geometry(s), [w, h] = g.cavityAt(BIN_FLOOR_MM), WALL_MM = g.divider; // divider thickness, as in the generator
+  const dx = dividerCenters(s.zonesX, w, WALL_MM), dy = dividerCenters(s.zonesY, h, WALL_MM);
   const nx = dx.length + 1, ny = dy.length + 1;
   const edge = (d: number[], k: number, size: number, hi: boolean) => (hi ? (k === d.length ? size / 2 : d[k]! - WALL_MM / 2) : k === 0 ? -size / 2 : d[k - 1]! + WALL_MM / 2);
   const cells: Cell[] = [];
