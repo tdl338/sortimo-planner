@@ -352,9 +352,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   };
   // T160: the real render comes by itself when the form rests, while the 3D view shows.
   let staleRender = false;
-  const auto = createAutoRender(ENTRY, (stl, asked, stale) => {
+  const auto = createAutoRender(ENTRY, (r, asked, stale) => {
     if (!el.isConnected || !preview || (!stale && renderKey(asked) !== renderKey(spec))) return;
-    try { preview.showRender(stl.slice(0), asked); } catch { return; /* the sketch stays */ }
+    try { preview.showRender(r.data, asked, r.format); } catch { return; /* the sketch stays */ }
     staleRender = stale;
     previewCaption();
   }, (st) => { const h = document.getElementById("bin-preview"); if (h) h.dataset.auto = st; });
@@ -989,7 +989,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     cancelBtn.hidden = true;
     renderBtn.disabled = false;
     if (r.ok && r.stl) {
-      cachePut(renderKey(asked), r.stl.slice(0)); // T160: the auto preview reuses it
+      cachePut(renderKey(asked), { data: r.stl.slice(0), format: "stl" }); // T160: the auto preview reuses it
       if (download.href) URL.revokeObjectURL(download.href);
       download.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
       download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;

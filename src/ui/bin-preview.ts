@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+import { readOff, Part } from "../render/off.ts";
 import { withDefaults, type BinSpec } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 import { binParts, type BinParts } from "./bin-preview-csg.ts";
@@ -24,7 +25,8 @@ export interface BinPreview {
    * T113: show the generator's real STL for `spec` in place of the sketch. It stays while update() gets the
    * same spec (a tint change keeps it) and gives way to the sketch on the first real change.
    */
-  showRender(stl: ArrayBuffer, spec: BinSpec): void;
+  /** T163: "off" carries part colors (shell in the tint, dividers clear white, shelf white, text dark); "stl" is one tint. */
+  showRender(data: ArrayBuffer, spec: BinSpec, format?: "stl" | "off"): void;
   /** What the view shows: the live sketch or the real render. */
   source(): "sketch" | "render";
   dispose(): void;
@@ -228,6 +230,12 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   let bin: THREE.Group | null = null;
   // T113: the real render, lit so its shape reads (base grid, magnet recesses, wedge shelf), with the sketch's edges.
   const renderMat = lit(tintColors("gray").fr);
+  // T163: the sketch's part tints on the real render, lit so the shape reads (M-03: dividers clear white, shelf white).
+  const partMats: Record<number, THREE.Material> = {
+    [Part.Divider]: lit(0xffffff, { transparent: true, opacity: 0.5, depthWrite: false }),
+    [Part.Shelf]: lit(0xffffff),
+    [Part.Text]: lit(EDGE_COLOR),
+  };
   let rendered: { key: string; group: THREE.Group } | null = null;
   let lastTint: Tint = "gray";
   const specKey = (sp: BinSpec) => JSON.stringify(sp);
@@ -237,6 +245,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     dispose1(rendered.group);
     rendered = null;
     host.dataset.source = "sketch";
+    delete host.dataset.renderParts;
   };
   let framedSize = "";  // the w × d × height last framed; a new size frames again so the bin keeps its ~65%
   let shape: BinShape | null = null;
@@ -314,18 +323,34 @@ export function createBinPreview(host: HTMLElement): BinPreview {
 
   return {
     source: () => (rendered ? "render" : "sketch"),
-    showRender(stl, spec) {
+    showRender(data, spec, format = "stl") {
       dropRender();
-      const geo = new STLLoader().parse(stl);
       // The generator's bin is centered on the origin; the sketch's origin is its front-left corner.
       const s = binShape(spec);
       const g = new THREE.Group();
-      const mesh = new THREE.Mesh(geo, renderMat);
-      mesh.position.set(s.w / 2, s.d / 2, 0);
-      g.add(mesh);
-      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), mats.edge);
-      e.position.copy(mesh.position);
-      g.add(e);
+      const put = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(s.w / 2, s.d / 2, 0);
+        g.add(mesh);
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), mats.edge);
+        e.position.copy(mesh.position);
+        g.add(e);
+      };
+      let parts = "";
+      if (format === "off") {
+        const m = readOff(data);
+        // One geometry per part; with no part colors everything is the shell, in one tint as for an STL.
+        const tri: Record<number, number[]> = {};
+        for (let t = 0; t < m.parts.length; t++) (tri[m.colored ? m.parts[t]! : Part.Shell] ??= []).push(...m.positions.subarray(t * 9, t * 9 + 9));
+        for (const [k, pos] of Object.entries(tri)) {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+          geo.computeVertexNormals();
+          put(geo, Number(k) === Part.Shell ? renderMat : partMats[Number(k)]!);
+        }
+        parts = m.colored ? Object.keys(tri).map((k) => ["shell", "divider", "shelf", "text"][Number(k)]).join(" ") : "";
+      } else put(new STLLoader().parse(data), renderMat);
+      host.dataset.renderParts = parts;
       rendered = { key: specKey(spec), group: g };
       if (bin) bin.visible = false;
       scene.add(g);
@@ -381,6 +406,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       if (bin) dispose1(bin);
       dropRender();
       renderMat.dispose();
+      for (const m of Object.values(partMats)) m.dispose();
       for (const m of [mats.wall, mats.inner, mats.divider, mats.white, mats.card, mats.edge]) m.dispose();
       renderer.dispose();
       renderer.domElement.remove();

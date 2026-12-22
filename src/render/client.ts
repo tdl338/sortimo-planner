@@ -13,7 +13,7 @@ import type { RenderRequest, WorkerMessage } from "./protocol.ts";
 const STACK_OVERFLOW = /Maximum call stack size exceeded/;
 
 export type JobStatus = "queued" | "rendering" | "done" | "failed" | "cancelled";
-export interface RenderResult { ok: boolean; stl?: ArrayBuffer; ms: number; setupMs: number; exitCode: number | string; logs: string[] }
+export interface RenderResult { ok: boolean; stl?: ArrayBuffer; off?: ArrayBuffer; ms: number; setupMs: number; exitCode: number | string; logs: string[] }
 export interface Job {
   id: number;
   status: JobStatus;
@@ -44,12 +44,12 @@ export class RenderClient {
 
   onChange(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
-  render(entry: string, defines: string[], backend: RenderRequest["backend"] = "manifold"): Job {
+  render(entry: string, defines: string[], backend: RenderRequest["backend"] = "manifold", format: RenderRequest["format"] = "stl"): Job {
     const id = this.nextId++;
     let resolve!: (r: RenderResult) => void;
     const result = new Promise<RenderResult>((r) => (resolve = r));
     const job: Job = { id, status: "queued", result };
-    this.queue.push({ req: { type: "render", id, entry, defines, backend }, job, resolve });
+    this.queue.push({ req: { type: "render", id, entry, defines, backend, format }, job, resolve });
     this.emit(job, "queued");
     this.pump();
     return job;
@@ -140,7 +140,7 @@ export class RenderClient {
   }
 
   private finish(p: Pending, status: JobStatus, r: RenderResult) {
-    p.resolve({ ok: r.ok, stl: r.stl, ms: r.ms, setupMs: r.setupMs, exitCode: r.exitCode, logs: r.logs });
+    p.resolve({ ok: r.ok, stl: r.stl, off: r.off, ms: r.ms, setupMs: r.setupMs, exitCode: r.exitCode, logs: r.logs });
     this.emit(p.job, status);
   }
 

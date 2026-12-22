@@ -38,7 +38,7 @@ setup.then(
 
 return async (data: RenderRequest) => {
   if (data.type !== "render") return;
-  const { id, entry, defines, backend = "manifold" } = data;
+  const { id, entry, defines, backend = "manifold", format = "stl" } = data;
   const logs: string[] = [];
   const log = (line: string) => { logs.push(line); post({ type: "log", id, line }); };
   const t0 = performance.now();
@@ -69,12 +69,12 @@ return async (data: RenderRequest) => {
 
     const t1 = performance.now();
     let exitCode: number | string;
-    try { exitCode = inst.callMain(["/" + entry, "-o", "/out.stl", `--backend=${backend}`, ...defines]); }
+    try { exitCode = inst.callMain(["/" + entry, "-o", "/out." + format, `--backend=${backend}`, ...defines]); }
     catch (e) { exitCode = String(e); }
     const ms = performance.now() - t1;
     if (exitCode === 0) {
-      const stl = inst.FS.readFile("/out.stl").slice().buffer as ArrayBuffer;
-      post({ type: "done", id, ok: true, stl, ms, setupMs, exitCode, logs }, [stl]);
+      const out = inst.FS.readFile("/out." + format).slice().buffer as ArrayBuffer;
+      post({ type: "done", id, ok: true, ...(format === "off" ? { off: out } : { stl: out }), ms, setupMs, exitCode, logs }, [out]);
     } else {
       post({ type: "done", id, ok: false, ms, setupMs, exitCode, logs });
     }
