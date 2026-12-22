@@ -69,8 +69,11 @@ export function newInWorkshop() {
   dv = null;
 }
 
+/** O-12: step 3's "Save as type…" opens the Workshop with the save dialog up. */
+let saveOnMount = false;
 /** O-07: open a loose placed bin (from the Plan or step 3). */
-export function openLooseInWorkshop(caseId: string, id: string) {
+export function openLooseInWorkshop(caseId: string, id: string, opts?: { save?: boolean }) {
+  saveOnMount = !!opts?.save;
   const c = store.project.cases.find((x) => x.id === caseId), q = c?.placements.find((x) => x.id === id);
   if (!c || !q?.spec) return;
   editing = null;
@@ -820,6 +823,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     svSync();
     svDlg.showModal();
   };
+  if (saveOnMount) { saveOnMount = false; if (looseNow()) queueMicrotask(() => saveOpen.click()); }
   $("sv-cancel").onclick = () => svDlg.close();
   svGo.onclick = () => {
     if (looseNow()) { svDlg.close(); saveType(); return; }

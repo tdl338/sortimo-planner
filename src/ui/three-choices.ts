@@ -1,0 +1,50 @@
+// O-11 / O-12: the three choices for a changed linked bin in the guided steps (as the Workshop's O-09/O-10 cards):
+// New version (this bin moves to it), Update vN for all n bins (overwritten in place), or Only this bin (it turns loose).
+import type { BinSpec } from "../model/bin.ts";
+import { placed, specOf } from "../model/layout.ts";
+import { addVersion, latest, specChanges } from "../model/library.ts";
+import { store } from "../state.ts";
+
+const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+export type Choice = "new" | "update" | "this";
+
+/** Asks what to do with `to` for placement `id` in `caseId`, applies it, then calls `after` (the choice, or null on Cancel). */
+export function askThree(caseId: string, id: string, to: BinSpec, what: string, after: (ch: Choice | null) => void) {
+  const p = store.project, pl = p.cases.find((c) => c.id === caseId)?.placements.find((q) => q.id === id);
+  const bin = pl?.binId ? p.library.find((b) => b.id === pl.binId) : undefined;
+  if (!pl || !bin || pl.version === undefined) return after(null);
+  const n = pl.version, k = p.cases.reduce((m, c) => m + c.placements.filter((q) => q.binId === bin.id && q.version === n).length, 0);
+  let dlg = document.getElementById("gl-save") as HTMLDialogElement | null;
+  if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "gl-save"; dlg.className = "gl-save"; dlg.setAttribute("aria-labelledby", "gl-save-title"); document.body.append(dlg); }
+  dlg.innerHTML = `<h3 id="gl-save-title">${esc(what)} of ${esc(bin.name)}</h3>
+    <p class="muted small">This bin is linked to ${esc(bin.name)} v${n}. Where should the change go?</p>
+    <div class="gl-save-choices">
+      <button type="button" data-ch="new" id="gl-ch-new"><b>New version v${latest(bin).n + 1}</b><span class="muted small">This bin moves to it. The other bins stay on their version.</span></button>
+      <button type="button" data-ch="update" id="gl-ch-update"><b>Update v${n} for all ${k} bin${k === 1 ? "" : "s"}</b><span class="muted small">Every bin on v${n} changes.</span></button>
+      <button type="button" data-ch="this" id="gl-ch-this"><b>Only this bin</b><span class="muted small">It becomes loose with the change; the type does not change.</span></button>
+    </div>
+    <div class="gl-save-foot"><button type="button" data-ch="cancel" id="gl-ch-cancel">Cancel</button></div>`;
+  const d = dlg;
+  let answered = false;
+  d.onclick = (ev) => {
+    const ch = (ev.target as Element).closest<HTMLElement>("[data-ch]")?.dataset.ch;
+    if (!ch) return;
+    answered = true;
+    d.close();
+    if (ch === "cancel") return after(null);
+    store.update((p) => {
+      const c = p.cases.find((x) => x.id === caseId), q = c?.placements.find((x) => x.id === id), b = p.library.find((x) => x.id === bin.id);
+      const from = q && specOf(p.library, q);
+      if (!c || !q || !b || !from) return;
+      if (ch === "new") q.version = addVersion(p, b.id, to, specChanges(from, to).join(", "));
+      else if (ch === "update") b.versions.find((v) => v.n === n)!.spec = structuredClone(to);
+      else {
+        const rp = placed(p, q)!;
+        c.placements[c.placements.indexOf(q)] = { id, spec: structuredClone(to), name: rp.name, tint: rp.tint ?? b.tint, x: q.x, y: q.y, rot: q.rot };
+      }
+    });
+    after(ch as Choice);
+  };
+  d.onclose = () => { if (!answered) { answered = true; after(null); } }; // Escape
+  d.showModal();
+}

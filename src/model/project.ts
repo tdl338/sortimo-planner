@@ -56,7 +56,7 @@ export function migrate(doc: unknown): Project {
 }
 
 /** Every placement gets an id (links leave them out). */
-function withIds(p: Project): Project {
+export function withIds(p: Project): Project {
   const seen = new Set<string>();
   for (const c of Array.isArray(p.cases) ? p.cases : [])
     for (const q of Array.isArray(c?.placements) ? c.placements : [])

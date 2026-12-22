@@ -434,43 +434,79 @@ test("the step renders a bin for real and the zip holds a valid STL", async ({ p
   expect(execFileSync("unzip", ["-t", path]).toString()).toContain("No errors detected");
 });
 
-test("GU-05 step 3: bin chips by case, edit dividers/label/height, Save and next bin makes a new version", async ({ page }) => {
+test("GU-05 / O-12 step 3: one chip per placed bin (a repeated name adds size and place), edit dividers/label/height, Save and next bin asks the three choices", async ({ page }) => {
   await goHash(page, "#guided/cases");
   await seedBins(page);
   await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => { p.cases[0].placements.push({ binId: "b2", version: 1, x: 2, y: 0, rot: 0 }); }); s.store.flush(); });
   await goHash(page, "#guided/bins");
   await reloadFresh(page);
   const g = page.locator("#guided .step-bins");
-  await expect(g.locator(".bin-group h3")).toHaveText([/330 #1/, /320 #1/]);
+  await expect(g.locator(".bin-group h3")).toHaveText(["330 #1 · 2", "320 #1 · 3"]);
+  await expect(g.locator('.bin-chip[data-case="c2"]')).toHaveText([/^Small · 1 × 1 · [A-F]1$/, /^Small · 1 × 1 · [A-F]2$/, "Wide"]);
   await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
   await expect(g.locator(".bin-top")).toBeVisible();
-  // L-15: the mini plan draws the bins as the plan does; this bin's copies carry the accent outline (.gb-here).
+  // L-15: the mini plan draws the bins as the plan does; this bin carries the accent outline (.gb-here).
   await expect(g.locator(".mini-plan .gb-here")).toHaveCount(1);
   await expect(g.locator("#gb-multi")).toHaveCount(0);
-  // L-15: "Save and next bin" is the footer's main button (#guided-next), not a button in the page.
-  // No change: Save and next just moves on.
+  // L-15: "Save and next bin" is the footer's main button (#guided-next). No change: it just moves on.
   await page.locator("#guided-next").click();
   await expect(g.locator(".bin-chip.done")).toHaveText(["✓ Big"]);
-  await expect(g.locator(".bin-chip.current")).toHaveText(["Small"]); // K-14: only the copy being edited is lit
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Small"]); // O-12: one chip per placed bin
   await expect(g.locator("#gb-multi")).toContainText("used in 2 cases");
-  // The other case's copy takes the light, and "Where it sits" follows it.
-  await g.locator('.bin-chip[data-case="c2"]', { hasText: "Small" }).click();
+  // The other case's first Small takes the light, and "Where it sits" follows it.
+  await g.locator('.bin-chip[data-case="c2"]').first().click();
   await expect(g.locator(".bin-chip.current")).toHaveCount(1);
-  await expect(g.locator('.bin-chip[data-case="c2"].current')).toHaveText("Small");
+  await expect(g.locator('.bin-chip[data-case="c2"].current')).toHaveText(/^Small · 1 × 1/);
   await expect(g.locator(".gb-where figcaption")).toHaveText("Where it sits · 320 #1");
-  // Change dividers and height, save as v2: every copy moves to v2.
+  // Change dividers and height; Save and next asks the three choices; Update v1 changes every Small.
   await g.locator('input[name="zx"]').fill("3");
   await g.locator('input[name="zx"]').dispatchEvent("change");
   await g.locator(".seg label", { hasText: "H95" }).click();
   await expect(g.getByRole("radio", { name: "H95" })).toBeChecked();
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
   await page.locator("#guided-next").click();
-  await expect(g.locator("#gb-save")).toBeVisible();
-  await g.locator("#gb-note").fill("taller, 3 across");
-  await g.locator("#gb-go").click();
-  await expect(g.locator(".bin-chip.current")).toHaveText(["Wide"]);
-  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[1].spec.zonesX, h: b.versions[1].spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.binId === "b2").map((q: any) => q.version)) }; });
-  expect(st).toEqual({ n: 2, zx: "1,1,1", h: "H95", vs: [2, 2, 2] });
+  const dlg = page.locator("#gl-save");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator("#gl-ch-update")).toContainText("Update v1 for all 3 bins");
+  await dlg.locator("#gl-ch-update").click();
+  await expect(g.locator(".bin-chip.current")).toHaveText([/^Small · 1 × 1 · [A-F]2$/]); // the next one after it
+  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; const b = p.library.find((x: any) => x.id === "b2"); return { n: b.versions.length, zx: b.versions[0].spec.zonesX, h: b.versions[0].spec.height, vs: p.cases.flatMap((c: any) => c.placements.filter((q: any) => q.binId === "b2").map((q: any) => q.version)) }; });
+  expect(st).toEqual({ n: 1, zx: "1,1,1", h: "H95", vs: [1, 1, 1] });
+});
+
+test("O-12 step 3: a loose bin changes at once, the footer says Next bin, Save as type opens the Workshop's dialog", async ({ page }) => {
+  await goHash(page, "#guided/cases");
+  await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => {
+    p.library = [{ id: "b1", name: "Big", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: { ...s.DEFAULT_BIN, footprintX: 2, footprintY: 2 } }] }];
+    p.cases = [{ id: "c1", kind: "320", placements: [
+      { spec: { ...s.DEFAULT_BIN, footprintX: 1, footprintY: 1 }, name: "Ferrules", x: 0, y: 0, rot: 0 },
+      { binId: "b1", version: 1, x: 2, y: 0, rot: 0 },
+    ] }];
+  }); s.store.flush(); });
+  await goHash(page, "#guided/bins");
+  await reloadFresh(page);
+  const g = page.locator("#guided .step-bins"), next = page.locator("#guided-next");
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Ferrules"]);
+  await expect(g.locator(".gb-bin .chip.ver.loose")).toHaveText("loose");
+  await expect(g.locator("#gb-status")).toHaveText("Loose bin. Changes apply to this bin at once.");
+  await expect(next).toHaveText("Next bin");
+  await g.locator('input[name="zx"]').fill("2");
+  await g.locator('input[name="zx"]').dispatchEvent("change");
+  await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].spec.zonesX)).toBe("1,1");
+  await expect(g.locator('input[name="zx"]')).toHaveValue("2");
+  // Next bin goes on without a dialog; the linked one is last.
+  await next.click();
+  await expect(page.locator("#gl-save")).toHaveCount(0);
+  await expect(g.locator(".bin-chip.done")).toHaveText(["✓ Ferrules"]);
+  await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
+  await expect(next).toHaveText("Next: export");
+  // Save as type… on the loose bin opens the Workshop with the O-08 dialog.
+  await g.locator(".bin-chip", { hasText: "Ferrules" }).click();
+  await g.locator("#gb-save-type").click();
+  await expect(page).toHaveURL(/#workshop$/);
+  await expect(page.locator("#save-dialog")).toBeVisible();
+  await expect(page.locator("#sv-title")).toHaveText("Save as type");
+  await expect(page.locator("#sv-name")).toHaveValue("Ferrules");
 });
 
 test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins get a ✓ chip", async ({ page }) => {
@@ -495,7 +531,7 @@ test("J-02 step 3: Custom mm height (15 to 150 mm) saves as a number; saved bins
   await g.locator('input[name="hmm"]').dispatchEvent("change");
   await expect(g.locator(".bin-edit figure > figcaption").first()).toContainText("80 mm");
   await page.locator("#guided-next").click();
-  await g.locator("#gb-go").click();
+  await page.locator("#gl-ch-new").click(); // O-12: the three choices; a new version for this bin
   await expect(g.locator(".bin-chip.done").first()).toHaveText("✓ Big");
   const h = await page.evaluate(() => { const b = (window as any).sortimo.store.project.library.find((x: any) => x.name === "Big"); return b.versions.at(-1).spec.height; });
   expect(h).toBe(80);
@@ -636,14 +672,16 @@ test("I-11 wording: a step line, a Next that names the step, a subtitle per case
   await expect(line).toHaveText("Step 2 of 4 · case 2 of 2");
   // Step 3: "bin n of N" follows the current bin chip.
   await next.click();
-  await expect(line).toHaveText("Step 3 of 4 · bin 1 of 3");
+  await expect(line).toHaveText("Step 3 of 4 · bin 1 of 4"); // O-12: one per placed bin
   // L-15: "Next: export" is for the last bin only; before it the footer says Save and next bin.
   await expect(next).toHaveText("Save and next bin");
   await page.locator("#guided-next").click();
-  await expect(line).toHaveText("Step 3 of 4 · bin 2 of 3");
+  await expect(line).toHaveText("Step 3 of 4 · bin 2 of 4");
+  await next.click();
+  await expect(line).toHaveText("Step 3 of 4 · bin 3 of 4");
   // L-15: the last bin's Next says Next: export.
   await next.click();
-  await expect(line).toHaveText("Step 3 of 4 · bin 3 of 3");
+  await expect(line).toHaveText("Step 3 of 4 · bin 4 of 4");
   await expect(next).toHaveText("Next: export");
   // Step 4: the bare line; the last button is Done; sizes use ×.
   await next.click();

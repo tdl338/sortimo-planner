@@ -28,7 +28,7 @@ test("N-01 step 3: editing the label text keeps uneven dividers", async ({ page 
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
   await expect(g.locator("#gb-status")).not.toContainText(/divider|zone/i);
   await page.locator("#guided-next").click();
-  await g.locator("#gb-go").click();
+  await page.locator("#gl-ch-update").click(); // O-12: the three choices; v1 changes in place
   await expect.poll(async () => { const s = await savedSpec(page); return { zx: s.zonesX, zy: s.zonesY, t: s.labelText }; })
     .toEqual({ zx: "1,2", zy: "1:2", t: "WAGO 221" });
 });
