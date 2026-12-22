@@ -1378,7 +1378,7 @@ h2, .brand, .ws-head .ws-title, #board-title b, #grid .bin-size, #lib-list .lib-
 .ws-head .ws-title { font-size:24px; }
 #board-title, #fill, #size-mm, #size-line, .chip, .size-palette .size, .dv-cap, output, #board-est, #project-cases, #grid .cd-coords {
   font-family:"IBM Plex Mono", ui-monospace, Menlo, monospace; letter-spacing:-.02em; }
-h3, legend, .side-cap, .board .side-cap, .step-bins .bin-group h3, .step-bins .gb-form legend, form.bin.grouped legend, .sv-mode legend, .upd-case legend, .p3-plan h2 {
+.planner h3, .step-cases h3, .p3-plan h3, .p3-stacks h3, .side-card h3, legend, .side-cap, .board .side-cap, .step-bins .bin-group h3, .step-bins .gb-form legend, form.bin.grouped legend, .sv-mode legend, .upd-case legend, .p3-plan h2 {
   font-family:"IBM Plex Mono", ui-monospace, Menlo, monospace; text-transform:uppercase; letter-spacing:.14em; }
 form.bin.grouped legend .size-hint { font-family:Inter, system-ui, sans-serif; }
 /* T224: grid paper behind the case. */
@@ -1392,3 +1392,5 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 .lp-plan .lp-face.free { fill:color-mix(in srgb, var(--sel) 12%, transparent); stroke:var(--sel); }
 .lp-plan .lp-face.free.live:hover { fill:color-mix(in srgb, var(--sel) 35%, transparent); }
 .lp-plan .lp-cell.sel { stroke:var(--sel); }
+::placeholder { color:var(--muted); opacity:1; }
+:where(input, select, textarea, button, a, summary, [tabindex]):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

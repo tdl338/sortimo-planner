@@ -41,7 +41,8 @@ const lowContrast = (page: Page) => page.evaluate(() => {
   const bad: string[] = [];
   const top = document.querySelector("dialog[open]") ?? document.body;
   for (const el of top.querySelectorAll<HTMLElement>("*")) {
-    const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!.trim()).join("");
+    const hint = (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.value ? el.placeholder : "";
+    const text = hint || [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!.trim()).join("");
     if (!text || el.closest(":disabled, [aria-disabled=true], .sr-only, title, option, style, script")) continue;
     let opacity = 1;
     for (let a: Element | null = el; a; a = a.parentElement) opacity *= Number(getComputedStyle(a).opacity);
@@ -67,7 +68,7 @@ const lowContrast = (page: Page) => page.evaluate(() => {
       if (c[3]! >= 0.999) break;
     }
     bg = layers.reverse().reduce((under, c) => [...over(c, under), 1], rgba(getComputedStyle(document.documentElement).backgroundColor));
-    const fg = over(rgba(svg ? s.fill : s.color), bg);
+    const fg = over(rgba(hint ? getComputedStyle(el, "::placeholder").color : svg ? s.fill : s.color), bg);
     const [lo, hi] = [lum(fg), lum(bg)].sort((a, b) => a - b);
     const ratio = (hi! + 0.05) / (lo! + 0.05);
     const size = parseFloat(s.fontSize) * (svg ? (el as SVGGraphicsElement).getScreenCTM()!.a : 1);
@@ -75,7 +76,9 @@ const lowContrast = (page: Page) => page.evaluate(() => {
     if (ratio < need) bad.push(`${ratio.toFixed(2)} "${text.slice(0, 30)}" <${el.tagName.toLowerCase()} class="${el.getAttribute("class") ?? ""}" id="${el.id}"> in ${el.parentElement?.id || el.parentElement?.getAttribute("class")}`);
   }
   style.remove();
+  // The scan scrolled things into view; the screenshot starts from the top left again.
   scrollTo(0, 0);
+  for (const e of document.querySelectorAll("*")) { e.scrollTop = 0; e.scrollLeft = 0; }
   return bad;
 });
 
@@ -97,6 +100,7 @@ async function note(page: Page, selector: ".top-note" | ".foot-legal") {
   })).toEqual({ whole: true, onTop: true });
 }
 
+test.use({ actionTimeout: 30_000 });
 test.beforeEach(({ isMobile }) => { test.skip(isMobile, "desktop only"); });
 
 test("T224: follows the system until Light or Dark is picked; the pick survives a reload", async ({ page }) => {
@@ -136,7 +140,7 @@ test("T224: an open Assembly view changes with the system", async ({ page }) => 
 
 for (const mode of ["light", "dark"] as const) {
   test(`T224 ${mode}: every main screen keeps AA`, async ({ page }, info) => {
-    test.setTimeout(600_000);
+    test.setTimeout(240_000);
     await page.emulateMedia({ colorScheme: mode, reducedMotion: "reduce" });
     await start(page);
     await note(page, ".foot-legal");
@@ -149,12 +153,19 @@ for (const mode of ["light", "dark"] as const) {
     await screen(page, info, `${mode}-04-hover`);
     await goHash(page, "./#workshop");
     await expect(page.locator("#bin-preview canvas")).toBeVisible();
+    await expect(page.locator("#bin-preview")).not.toHaveAttribute("data-source", "box", { timeout: 90_000 });
     await screen(page, info, `${mode}-05-workshop`);
     await openLabels(page);
     await screen(page, info, `${mode}-06-labels`);
     await page.locator("#save-open").click();
     await expect(page.locator("dialog[open]")).toBeVisible();
     await screen(page, info, `${mode}-07-save-dialog`);
+    await page.click("#sv-go");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await page.getByText("Stacking lip").click();
+    await page.locator("#save-open").click();
+    await expect(page.locator('dialog[open] input[type="radio"]').first()).toBeVisible();
+    await screen(page, info, `${mode}-14-save-choices`);
     await page.keyboard.press("Escape");
     await page.click('#tabs button[data-tab="preview"]');
     await expect(page.locator("#p3-view")).toHaveAttribute("data-clear", /#/, { timeout: 30_000 });
@@ -165,6 +176,17 @@ for (const mode of ["light", "dark"] as const) {
       await goHash(page, `./#guided/${step}`);
       await screen(page, info, `${mode}-1${i}-guided-${step}`);
     }
+    // Drag one bin over the other: the red "blocked" state.
+    await goHash(page, "./#workshop");
+    await page.getByText("Free canvas", { exact: true }).click();
+    await page.getByRole("tab", { name: "Plan" }).click();
+    const [a, b] = [await page.locator("#grid g.bin").nth(0).boundingBox(), await page.locator("#grid g.bin").nth(1).boundingBox()];
+    await page.mouse.move(a!.x + a!.width / 2, a!.y + a!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2, { steps: 5 });
+    await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
+    await screen(page, info, `${mode}-15-error`);
+    await page.mouse.up();
     for (const [i, hash] of ["settings", "start", "about", "howto"].entries()) {
       await goHash(page, `./#${hash}`);
       await screen(page, info, `${mode}-2${i}-${hash}`);
