@@ -151,16 +151,18 @@ test("divider labels that the generator places", () => {
 test("divider labels that the generator skips become blocks with its reasons", () => {
   const why = (o: object) => dl(o).map((x) => x.reason);
   assert.deepEqual(why({ ...three, dividerHeight: 20, dividerLabels: "1,0,left" }), ["divider too low for a 8 mm card (needs a 15.9 mm divider top)"]);
-  assert.deepEqual(why({ footprintX: 3, zonesX: "1,2,1", dividerLabels: "0,0,left" }), ["compartment [0, 0] has no divider on its left side"]);
+  // T184: an outer wall's face takes a holder too; only an unknown face name has "no divider"
+  assert.deepEqual(why({ footprintX: 3, zonesX: "1,2,1", dividerLabels: "0,0,left" }), [""]);
+  assert.deepEqual(why({ footprintX: 3, zonesX: "1,2,1", dividerLabels: "0,0,top" }), ["compartment [0, 0] has no divider on its top side"]);
   assert.deepEqual(why({ footprintX: 0.5, footprintY: 2, zonesY: "1,1", dividerLabels: "0,0,back" }), ["compartment [0, 0] back side has 22 mm clear; the shortest card (20 mm) needs 23 mm"]);
   assert.deepEqual(why({ footprintX: 2, zonesX: "1,1", dividerLabels: "5,0,left" }), ["no compartment [5, 0] (2 x 1)"]);
   assert.deepEqual(why({ dividerLabels: "x; 1,2" }), ['can\'t read "x" (use col,row,face)', 'can\'t read " 1,2" (use col,row,face)']); // the generator keeps the space
   assert.deepEqual(why({ zonesY: "1,3", scoopFront: true, scoopRadius: 30, dividerHeight: 35, dividerLabels: "0,0,back" }),
     ["compartment [0, 0] back side: a finger scoop rises above the holder's bottom (z 11.3); raise the dividers or drop the scoop"]);
   assert.deepEqual(dl({ zonesY: "1,3", scoopFront: true, scoopRadius: 30, dividerHeight: 40, dividerLabels: "0,0,back" }).map((x) => x.ok), [true]);
-  const b = checkBin({ ...DEFAULT_BIN, footprintX: 3, zonesX: "1,2,1", dividerLabels: "0,0,left" });
+  const b = checkBin({ ...DEFAULT_BIN, footprintX: 3, zonesX: "1,2,1", dividerLabels: "0,0,back" });
   assert.deepEqual(b.map((i) => [i.level, i.code]), [["block", "divider-label"]]);
-  assert.match(b[0]!.message, /Divider label "0,0,left" can't be placed: compartment \[0, 0\] has no divider on its left side/);
+  assert.match(b[0]!.message, /Divider label "0,0,back" can't be placed: the back wall has the label shelf \(no room for a holder under it\)/);
 });
 
 test("warnings that already existed in v1.3 stay warnings (saved bins stay exportable)", () => {

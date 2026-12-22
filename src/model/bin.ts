@@ -1,6 +1,7 @@
 // BinSpec mirrors the customizer header of sortimo_bin_v1.3.scad on the
 // generator branch pinned in vendor/sortimo. See docs/architecture.md §3.
 import { CASES, CELL_MM, type CaseKind } from "./cases.ts";
+import { dividerHolders, dividerTops, parseEntries, type Holder } from "./holders.ts";
 
 export type Edge = "back" | "front" | "left" | "right";
 /** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
@@ -190,22 +191,8 @@ export function geometry(s: BinSpec): Geometry {
   };
 }
 
-export interface DividerLabelResult { entry: string; ok: boolean; reason: string; cardLength?: number }
-
-type Entry = [number, number, string] | [undefined, undefined, string];
-
-const parseInt10 = (t: string) => (/^[+-]?\d+$/.test(t) ? Number(t) : NaN);
-
-/** _parse_divider_labels: "col,row,face; ..." (entries that aren't three parts are kept and fail later). */
-function parseDividerLabels(text: string): Entry[] {
-  const out: Entry[] = [];
-  for (const t of text.split(";")) {
-    const p = t.split(",").map(strip);
-    if (p.length === 3) out.push([parseInt10(p[0]!), parseInt10(p[1]!), p[2]!]);
-    else if (strip(t).length > 0) out.push([undefined, undefined, t]);
-  }
-  return out;
-}
+/** One divider label entry as the generator handles it (holders.ts): ok with the holder's place, or skipped with the reason. */
+export type DividerLabelResult = Holder;
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
@@ -217,63 +204,14 @@ export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
   const s = withDefaults(spec);
   const g = geometry(s);
   const scoops = EDGES.filter((e) => ({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]);
-  const lens = [...CARD_LENGTHS].sort((a, b) => b - a);
-  const entries = parseDividerLabels(s.dividerLabels);
-  const c0 = g.cavityAt(FLOOR);
-  const dx = dividerCenters(s.zonesX, c0[0]), dy = dividerCenters(s.zonesY, c0[1]);
-  const nx = dx.length + 1, ny = dy.length + 1;
-  const T = s.cardThickness + 0.3 + 0.8;
-  const zbot = g.divTop - s.cardDepth - 0.3 - 1.0 - T;
-  const cz = g.cavityAt(Math.max(FLOOR, zbot));
-  const labelEdge = s.label ? s.labelEdge : "";
-  const m = 0.2 + (s.stackingLip ? Math.max(0, Math.min(1.5, (g.divTop - 2 - (g.body - 2.5)) * 0.75) - 1.2) : 0);
-  const stripX = (TOP * s.footprintX) / 2 - WALL - s.labelHeight, stripY = (TOP * s.footprintY) / 2 - WALL - s.labelHeight;
-  const same = (a: Entry, b: Entry) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-
-  const place = (list: Entry[]): DividerLabelResult[] => list.map((e) => {
-    const [i, j, f] = e;
-    const name = e[0] === undefined ? e[2] : `${e[0]},${e[1]},${e[2]}`;
-    const okIdx = typeof i === "number" && typeof j === "number" && i >= 0 && i < nx && j >= 0 && j < ny;
-    const xd = okIdx && (f === "left" || f === "right");
-    const ii = i as number, jj = j as number;
-    const div = !okIdx ? undefined
-      : f === "right" ? (ii < nx - 1 ? dx[ii]! - WALL / 2 : undefined)
-      : f === "left" ? (ii > 0 ? dx[ii - 1]! + WALL / 2 : undefined)
-      : f === "back" ? (jj < ny - 1 ? dy[jj]! - WALL / 2 : undefined)
-      : f === "front" ? (jj > 0 ? dy[jj - 1]! + WALL / 2 : undefined) : undefined;
-    const v = div !== undefined;
-    const lo0 = !v ? 0 : xd ? (jj === 0 ? -cz[1] / 2 + m : dy[jj - 1]! + WALL / 2) : (ii === 0 ? -cz[0] / 2 + m : dx[ii - 1]! + WALL / 2);
-    const hi0 = !v ? 0 : xd ? (jj === ny - 1 ? cz[1] / 2 - m : dy[jj]! - WALL / 2) : (ii === nx - 1 ? cz[0] / 2 - m : dx[ii]! - WALL / 2);
-    const lo1 = Math.max(lo0, xd ? (labelEdge === "front" ? -stripY : -1e9) : (labelEdge === "left" ? -stripX : -1e9));
-    const hi1 = Math.min(hi0, xd ? (labelEdge === "back" ? stripY : 1e9) : (labelEdge === "right" ? stripX : 1e9));
-    // Two holders in one compartment corner: the left/right one yields to a placed back/front one.
-    const yv = 0.15 + s.cardThickness + 0.2;
-    const has = (qq: Entry) => list.some((k) => same(k, qq));
-    const pf = xd && jj > 0 && has([ii, jj, "front"]) ? place([[ii, jj, "front"]]).filter((r) => r.ok) : [];
-    const pb = xd && jj < ny - 1 && has([ii, jj, "back"]) ? place([[ii, jj, "back"]]).filter((r) => r.ok) : [];
-    const lo = lo1 + (pf.length > 0 ? yv : 0), hi = hi1 - (pb.length > 0 ? yv : 0);
-    const partner = pf.length > 0 ? " front" : pb.length > 0 ? " back" : "";
-    const mid = (lo + hi) / 2;
-    const spanOk = !v ? [] : lens.filter((l) => hi - lo >= l + 3);
-    const fits = !v ? [] : lens.filter((l) => {
-      const L = l + 3;
-      const bx = xd ? (f === "right" ? [div! - T, div!] : [div!, div! + T]) : [mid - L / 2, mid + L / 2];
-      const by = xd ? [mid - L / 2, mid + L / 2] : (f === "back" ? [div! - T, div!] : [div!, div! + T]);
-      const dist = scoops.map((w) => (w === "back" ? c0[1] / 2 - by[1]! : w === "front" ? by[0]! + c0[1] / 2 : w === "right" ? c0[0] / 2 - bx[1]! : bx[0]! + c0[0] / 2));
-      const r = s.scoopRadius;
-      const scTop = Math.max(0, ...dist.map((k) => (k < r ? FLOOR + r - Math.sqrt(r * r - (r - Math.max(0, k)) ** 2) : 0)));
-      return hi - lo >= L && scTop <= zbot;
-    });
-    const reason = i === undefined ? `can't read "${f}" (use col,row,face)`
-      : !okIdx ? `no compartment [${i}, ${j}] (${nx} x ${ny})`
-      : !v ? `compartment [${i}, ${j}] has no divider on its ${f} side`
-      : zbot < FLOOR + 1 ? `divider too low for a ${s.cardDepth} mm card (needs a ${FLOOR + 1 + s.cardDepth + 0.3 + 1 + T} mm divider top)`
-      : spanOk.length === 0 ? `compartment [${i}, ${j}] ${f} side has ${r1(hi - lo)} mm clear${partner === "" ? "" : ` (${yv} mm left for the${partner} holder in the same corner)`}; the shortest card (${Math.min(...lens)} mm) needs ${Math.min(...lens) + 3} mm`
-      : fits.length === 0 ? `compartment [${i}, ${j}] ${f} side: a finger scoop rises above the holder's bottom (z ${r1(zbot)}); raise the dividers or drop the scoop`
-      : "";
-    return { entry: name, ok: reason === "", reason, ...(reason === "" ? { cardLength: fits[0] } : {}) };
-  });
-  return place(entries);
+  const fp: [number, number] = [s.footprintX, s.footprintY];
+  const tops = dividerTops({ footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop,
+    label: s.label, labelEdge: s.labelEdge, labelH: s.labelHeight, drop: g.drop });
+  return dividerHolders({
+    footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop,
+    lens: [...CARD_LENGTHS].sort((a, b) => b - a), cardDepth: s.cardDepth, cardThickness: s.cardThickness,
+    labelEdge: s.label ? s.labelEdge : "", labelH: s.labelHeight, scoops, scoopR: s.scoopRadius, lip: s.stackingLip, tops,
+  }, parseEntries(s.dividerLabels));
 }
 
 /** Checks the generator can't do (it doesn't know the case or the printer), plus its own asserts and WARNINGs. */
