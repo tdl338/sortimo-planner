@@ -820,15 +820,30 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const m = matches();
     $("sv-link-row").hidden = !m.length;
     $("sv-link-text").textContent = `Also link ${m.length} identical loose bin${m.length === 1 ? "" : "s"}`;
-    $("sv-link-list").innerHTML = m.map((x) => `<li>${escH(x.where)}</li>`).join("");
+    // O-6: one box per bin, all ticked to start; the top box ticks or unticks them all.
+    const off = new Set([...$("sv-link-list").querySelectorAll<HTMLInputElement>("input:not(:checked)")].map((i) => i.value));
+    $("sv-link-list").innerHTML = m.map((x) => `<li><label class="check"><input type="checkbox" value="${escH(x.id)}"${off.has(x.id) ? "" : " checked"}> ${escH(x.where)}</label></li>`).join("")
+      + (m.length ? `<li class="sv-link-note">They look the same after this. Later versions can reach them too.</li>` : "");
     $("sv-link-list").hidden = !m.length;
+    linkSync();
   };
+  const linkPicked = () => new Set([...$("sv-link-list").querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value));
+  const linkSync = () => {
+    const all = $("sv-link-list").querySelectorAll<HTMLInputElement>("input"), n = linkPicked().size, top = $<HTMLInputElement>("sv-link");
+    top.checked = n > 0; top.indeterminate = n > 0 && n < all.length;
+  };
+  $("sv-link").addEventListener("change", () => {
+    const on = $<HTMLInputElement>("sv-link").checked;
+    $("sv-link-list").querySelectorAll<HTMLInputElement>("input").forEach((i) => { i.checked = on; });
+    linkSync();
+  });
+  $("sv-link-list").addEventListener("change", linkSync);
   $("sv-name").addEventListener("input", typeSync);
   const saveType = () => {
     read();
     const L = looseNow();
     if (!L) return;
-    const id = newId("bin"), name = typeName(), link = $<HTMLInputElement>("sv-link").checked ? matches() : [];
+    const id = newId("bin"), name = typeName(), picked = linkPicked(), link = matches().filter((x) => picked.has(x.id));
     store.update((p) => {
       const b = addBin(p, id, name, spec);
       const c0 = p.cases.find((c) => c.id === L.c.id)!, q0 = c0.placements.find((x) => x.id === L.q.id)!;
@@ -854,7 +869,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     svDlg.querySelector<HTMLElement>(".sv-note")!.hidden = typeMode;
     if (typeMode) {
       $<HTMLInputElement>("sv-name").value = nameIn.value.trim() || defaultName();
-      $<HTMLInputElement>("sv-link").checked = true;
+      $<HTMLInputElement>("sv-link").checked = true; $("sv-link-list").innerHTML = "";
       $("sv-modes").hidden = true;
       $("sv-title").textContent = "Save as type";
       { // O-6: what it adds, then the spec in one line

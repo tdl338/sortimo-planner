@@ -87,6 +87,15 @@ test("O-08: Save as type links identical loose bins (ticked), takes a free name,
   await expect(page.locator("#sv-name-note")).toHaveText("Ferrules is taken; this type will be Ferrules (2).");
   await expect(page.locator("#sv-link-text")).toHaveText("Also link 1 identical loose bin"); // c differs (magnets)
   await expect(page.locator("#sv-link")).toBeChecked();
+  // O-6: one box per bin, ticked; unticking it unticks the top box, the top box ticks it again
+  const one = page.locator("#sv-link-list input[type=checkbox]");
+  await expect(one).toHaveCount(1);
+  await expect(one).toBeChecked();
+  await expect(page.locator("#sv-link-list .sv-link-note")).toHaveText("They look the same after this. Later versions can reach them too.");
+  await one.uncheck();
+  await expect(page.locator("#sv-link")).not.toBeChecked();
+  await page.locator("#sv-link").check();
+  await expect(one).toBeChecked();
   await expect(page.locator("#sv-go")).toHaveText("Save type");
   await page.locator("#sv-go").click();
   const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { lib: p.library.map((b: any) => b.name), q: p.cases[0].placements.map((q: any) => [q.id, q.binId ?? "loose", q.rot]) }; });
