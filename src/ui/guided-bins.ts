@@ -158,7 +158,7 @@ function renderStep(el: HTMLElement) {
           <label${hasDividers(spec) ? "" : " hidden"}>Divider thickness (mm) <input name="dt" type="number" min="${DIVIDER_RANGE.min}" max="${DIVIDER_RANGE.max}" step="0.1" value="${withDefaults(spec).dividerThickness}"></label>
           <small class="muted">The outside stays the same; thicker walls make the inside smaller.</small></fieldset>
       </form>
-        <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, card holders</span></p>
+        <p class="gb-more"><button type="button" class="ghost" id="gb-more">More in the Workshop</button> <span class="muted">scoops, stacking lip, label holders</span></p>
         ${usedIn.length > 1 ? `<p class="notice" id="gb-multi">${esc(name)} is used in ${usedIn.length} cases (${usedIn.map((c) => esc(caseLabel(p, c))).join(", ")}). Saving asks which bins change.</p>` : ""}
         <div class="gb-actions"><p class="gb-status muted" id="gb-status">${esc(status)}</p></div>
       </div>

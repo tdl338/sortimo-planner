@@ -1,5 +1,5 @@
 // GU-01: the Guided shell, GU-02: step 1 Cases, GU-06: step 4 Export. Run with PW_PORT=4196 after npm run -s build.
-import { expect, test, type Page } from "./base";
+import { expect, test, type Page, openLabels } from "./base";
 import { reloadFresh, goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -585,10 +585,11 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
   // The workshop uses the same picker, with the note for this bin.
   await g.locator("#gb-more").click();
   await expect(page).toHaveURL(/#workshop$/);
-  const w = page.locator("#bin-form");
-  await expect(w.locator(".ws-edge label")).toHaveText(["Hinge", "Handle", "Left", "Right"]); // M-07: a segment, as on step 3
+  await openLabels(page);
+  const w = page.locator("#label-picker");
+  await expect(w.locator(".lp-edge")).toHaveText(["HINGE", "HANDLE", "LEFT", "RIGHT"]); // T187: the side names place the label
   await expect(w.locator(".ep-rotated")).toContainText("turned 180°");
-  await w.locator('.ws-edge label[data-edge="left"]').click();
+  await w.locator('.lp-band[data-side="left"]').click();
   await expect(w.locator('input[name="labelEdge"][value="left"]')).toBeChecked();
 });
 

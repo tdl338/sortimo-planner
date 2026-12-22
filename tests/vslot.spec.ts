@@ -1,5 +1,5 @@
 // T124: the vertical card slot in the Workshop: its fields, its minimum height, a real render, and save.
-import { expect, test, type Locator } from "./base";
+import { expect, test, type Locator, openLabels } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 async function pick(input: Locator) {
@@ -10,7 +10,8 @@ async function pick(input: Locator) {
 test("vertical slot: fields, minimum height, render and save", async ({ page }) => {
   test.setTimeout(150_000);
   await goHash(page, "#workshop");
-  const form = page.locator("#bin-form");
+  await openLabels(page);
+  const form = page.locator(".workshop");
   const f = (n: string) => form.locator(`[name="${n}"]`);
   const style = (v: string) => form.locator(`input[name="labelStyle"][value="${v}"]`);
   await expect(form.locator('[aria-label="Label style"] label')).toHaveText(["Shelf", "Horizontal slot", "Vertical slot"]);

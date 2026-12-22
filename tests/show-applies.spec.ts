@@ -1,6 +1,6 @@
 // T146 (A38): the Workshop shows only the options that apply to the current choices,
 // and a hidden field keeps its value, so switching back restores it.
-import { expect, test, type Locator } from "./base";
+import { expect, test, type Locator, openLabels } from "./base";
 import { goHash } from "./reload";
 
 async function pick(input: Locator) {
@@ -10,7 +10,8 @@ async function pick(input: Locator) {
 
 test("options hide when they do not apply and keep their values", async ({ page }) => {
   await goHash(page, "#workshop");
-  const form = page.locator("#bin-form");
+  await openLabels(page);
+  const form = page.locator(".workshop");
   const f = (n: string) => form.locator(`[name="${n}"]`);
   const label = f("label");
   if (!(await label.isChecked())) await label.check();
