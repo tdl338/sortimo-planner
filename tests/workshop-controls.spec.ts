@@ -69,7 +69,8 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   test.setTimeout(120_000);
   await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
-  // A big bin with scoops takes a few seconds, long enough to see the progress.
+  // T168: a render can finish in under a second, too fast to poll, so a watcher set before the click records
+  // whether the progress bar and the elapsed-seconds status were shown.
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("6");
   await form.locator('input[name="footprintY"]').fill("4");
@@ -77,11 +78,20 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   await form.locator('input[name="zonesX"]').fill("1,1,1,1");
   await pick(form.locator('input[name="scoopFront"]'));
   await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
+  await page.evaluate(() => {
+    const p = document.getElementById("progress")!, st = document.getElementById("status")!;
+    const seen = ((window as any).__seen = { progress: false, status: "" });
+    new MutationObserver(() => {
+      if (!p.hidden) seen.progress = true;
+      if (!p.hidden && /Queued|Rendering/.test(st.textContent ?? "")) seen.status = st.textContent ?? "";
+    }).observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
   await page.click("#render");
-  await expect(page.locator("#progress")).toBeVisible();
-  await expect(page.locator("#status")).toContainText(/Queued|Rendering/);
   await expect(page.locator("#download")).toBeVisible({ timeout: 90_000 });
   await expect(page.locator("#progress")).toBeHidden();
+  const seen = await page.evaluate(() => (window as any).__seen);
+  expect(seen.progress).toBe(true);
+  expect(seen.status).toMatch(/^(Queued…|Rendering… (page may pause )?[0-9]+ s)$/);
 });
 
 test("live 3D bin preview redraws on field change, no render, with caption (WS-01)", async ({ page }) => {
