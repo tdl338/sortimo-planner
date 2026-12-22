@@ -4,7 +4,7 @@
 // bin is used in more than one case, and "Save and next bin" with a save dialog: a new version
 // (copies updated) or a separate bin.
 import { CASES, CELL_MM } from "../model/cases.ts";
-import { heightMm, type BinSpec, type Edge } from "../model/bin.ts";
+import { heightMm, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
 import { caseLabel, placedSpec, rectOf, specOf } from "../model/layout.ts";
 import { addBin, addVersion, copyName, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { LibraryBin, Project } from "../model/project.ts";
@@ -106,7 +106,7 @@ function renderStep(el: HTMLElement) {
   }).join("");
   const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(bin.name)} sits in ${esc(caseLabel(p, inst))}"><g class="gb-case-gray">${caseLayersSvg(inst.kind, mini)}</g><g class="bins" transform="translate(${gx} ${gy})">${bins}</g></svg>`;
 
-  const zones = (z: string) => Math.max(1, z.split(",").filter(Boolean).length);
+  const zones = (z: string) => zoneRatios(z).values.length; // N-01: "1:2" is two spaces
   const changes = specChanges(base.spec, spec);
   el.innerHTML = `<section class="step-bins">
     <div class="gb-left">
@@ -149,12 +149,15 @@ function renderStep(el: HTMLElement) {
 
   const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
   const form = $<HTMLFormElement>("#gb-form");
-  form.addEventListener("change", () => {
+  form.addEventListener("change", (ev) => {
     if (rendering) return;
     const f = new FormData(form), n = (k: string) => Math.max(1, Math.min(8, Math.round(Number(f.get(k)) || 1)));
+    // N-01: write a zone only when its own control changed, so an uneven `1,2` survives a label edit.
+    const changed = (ev.target as HTMLInputElement | null)?.name;
     draft = {
       ...spec,
-      zonesX: Array(n("zx")).fill("1").join(","), zonesY: Array(n("zy")).fill("1").join(","),
+      zonesX: changed === "zx" ? Array(n("zx")).fill("1").join(",") : spec.zonesX,
+      zonesY: changed === "zy" ? Array(n("zy")).fill("1").join(",") : spec.zonesY,
       label: f.has("label"), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
       height: heightOf(f.get("h"), f.get("hmm"), spec.height),
     };
