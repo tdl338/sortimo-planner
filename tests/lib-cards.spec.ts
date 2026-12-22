@@ -60,3 +60,17 @@ test("O-06: empty library text; search hidden; not placed", async ({ page }) => 
   await expect(page.locator("#lib-search")).toBeVisible();
   await expect(page.locator('#lib-list li.lib-card[data-bin="1x1"] .lib-sub')).toHaveText(/· not placed$/);
 });
+
+test("O-06a / O-06b: linked chip, type note, link mark on the plan; loose bins have none", async ({ page, isMobile }) => {
+  await page.click('[data-add-case="320"]');
+  await addTypes(page, [[2, 2]]);
+  await placeType(page, "2x2");
+  await expect(page.locator("#ver-chip")).toHaveText("linked · v1");
+  await expect(page.locator("#sel-type-note")).toHaveText("Changes the type and its 1 linked bin.");
+  const marks = isMobile ? 0 : 1; // the mark needs 0.9 px per mm
+  await expect(page.locator("#grid g.bin .link-mark")).toHaveCount(marks);
+  await page.click('#size-palette [data-size="1x1"]');
+  await expect(page.locator("#ver-chip")).toHaveText("loose");
+  await expect(page.locator("#sel-type-note")).toHaveCount(0);
+  await expect(page.locator("#grid g.bin .link-mark")).toHaveCount(marks);
+});

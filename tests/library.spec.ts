@@ -83,7 +83,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await expect(page.locator("#board-title")).toContainText("1 bin has a newer version");
   await page.locator("#grid g.bin").first().click();
   // PL-07: version chip, history with where each version is used.
-  await expect(page.locator("#ver-chip")).toHaveText("v1 · v3 available");
+  await expect(page.locator("#ver-chip")).toHaveText("linked · v1 · v3 available"); // O-06a
   // I-18: History is open, with where-used chips.
   await expect(page.locator("#ver-hist")).toHaveAttribute("open", "");
   await expect(page.locator("#ver-hist li")).toHaveCount(3);
