@@ -158,6 +158,9 @@ export interface TopOpts {
 /** N-10: phone or coarse pointer. */
 export const touchUi = () => typeof matchMedia === "function" && matchMedia("(max-width: 900px), (pointer: coarse)").matches;
 
+/** The + in a circle, as two lines about the circle's center (a text glyph sits off center). 8px arms end to end. */
+const cross = (x: number, y: number, k: number) => [[4 * k, 0], [0, 4 * k]].map(([dx, dy]) => `<line class="dv-cross" x1="${n2(x - dx!)}" y1="${n2(y - dy!)}" x2="${n2(x + dx!)}" y2="${n2(y + dy!)}" stroke-width="${n2(2 * k)}"/>`).join("");
+
 /** N-04: the flat top view, hinge at the top, handle at the bottom. Returns the SVG and the px-per-mm it used. */
 export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: string; scale: number } {
   const s = withDefaults(spec), plan = planOf(s), c = tintColors(tint), idp = o.idp ?? "dv";
@@ -178,6 +181,13 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   const X0 = -ow / 2, X1 = ow / 2, Y0 = -oh / 2, Y1 = oh / 2;
   const pts = [[X0 + ch, Y0], [X1 - ch, Y0], [X1, Y0 + ch], [X1, Y1 - ch], [X1 - ch, Y1], [X0 + ch, Y1], [X0, Y1 - ch], [X0, Y0 + ch]].map(([x, y]) => `${n2(x!)},${n2(Y(y!))}`).join(" ");
   out.push(`<polygon class="dv-rim" points="${pts}" style="fill:${c.dk};stroke:${c.bd}" stroke-width="${n2(1.25 * k)}"/>`);
+  // The add strips' looks, one outside each wall, drawn here so the snap ticks stay on top of them.
+  const sw = stripPx * k;
+  if (o.modes) {
+    const hw = plan.w / 2, hh = plan.h / 2;
+    const band = (e: string, x0: number, y0: number, w: number, h: number) => `<rect class="dv-addband" data-edge="${e}" x="${n2(x0)}" y="${n2(y0)}" width="${n2(w)}" height="${n2(h)}" rx="${n2(4 * k)}" stroke-width="${n2(1 * k)}" stroke-dasharray="${n2(3 * k)} ${n2(2 * k)}"/>`;
+    out.push(band("back", -hw, -oh / 2 - sw, plan.w, sw), band("front", -hw, oh / 2, plan.w, sw), band("left", -ow / 2 - sw, -hh, sw, plan.h), band("right", ow / 2, -hh, sw, plan.h));
+  }
   const nw = narrowWarnings(s), narrow = (i: number, j: number) => nw.cols.includes(i) || nw.rows.includes(j);
   for (const cell of plan.cells) out.push(`<rect class="dv-cell${narrow(cell.i, cell.j) ? " narrow" : ""}" data-cell="${cell.i},${cell.j}" ${rect(cell.x0, cell.y0, cell.x1, cell.y1)} style="fill:${narrow(cell.i, cell.j) ? "var(--warn-l)" : c.bg}"/>`);
   // Scoops: a soft ramp on their wall, as deep as the real radius.
@@ -257,9 +267,10 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   // T193 (was N-06, Custom only): in both modes an add zone on each wall: a strip outside the wall (24px, 30px
   // with a finger) that also reaches over the rim and 24px into the bin (at most a quarter of the inside); in
   // the corners the nearest wall wins (the inside part is cut at 45°). Drawn before the dividers' bars and
-  // knobs, so those win. The hinge and left strips are drawn, with a + in the middle of each space that can split.
+  // knobs, so those win. All four strips are drawn (above); the + marks, one in the middle of each space that can
+  // split, sit on the hinge and left ones.
   if (o.modes) {
-    const sw = stripPx * k, hw = plan.w / 2, hh = plan.h / 2, d = Math.min(24 * k, plan.w / 4, plan.h / 4);
+    const hw = plan.w / 2, hh = plan.h / 2, d = Math.min(24 * k, plan.w / 4, plan.h / 4);
     const cls = (a: Axis) => `dv-add${o.hover && o.hover.a === a && !o.hover.ok ? " full" : ""}`;
     const poly = (q: number[][]) => q.map(([x, y]) => `${n2(x!)},${n2(y!)}`).join(" ");
     const zone: Record<"back" | "front" | "left" | "right", number[][]> = {
@@ -268,15 +279,13 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
       left: [[-ow / 2 - sw, -hh], [-ow / 2 - sw, hh], [-hw, hh], [-hw + d, hh - d], [-hw + d, -hh + d], [-hw, -hh]],
       right: [[ow / 2 + sw, -hh], [ow / 2 + sw, hh], [hw, hh], [hw - d, hh - d], [hw - d, -hh + d], [hw, -hh]],
     };
-    const band = (x0: number, y0: number, w: number, h: number) => `<rect class="dv-addband" x="${n2(x0)}" y="${n2(y0)}" width="${n2(w)}" height="${n2(h)}" rx="${n2(4 * k)}" stroke-width="${n2(1 * k)}" stroke-dasharray="${n2(3 * k)} ${n2(2 * k)}"/>`;
-    out.push(band(-hw, -oh / 2 - sw, plan.w, sw), band(-ow / 2 - sw, -hh, sw, plan.h));
     for (const e of ["back", "front"] as const) out.push(`<polygon class="${cls("x")}" data-edge-add="x" data-edge="${e}" points="${poly(zone[e])}"/>`);
     for (const e of ["left", "right"] as const) out.push(`<polygon class="${cls("y")}" data-edge-add="y" data-edge="${e}" points="${poly(zone[e])}"/>`);
     if (!o.hover && !dr) for (const a of AXES) for (const m of plusMarks(s, a)) {
       if (m.px * scale < (touch ? 68 : 42)) continue; // too narrow on screen: clear of the knobs; the strip still works
       const r = (touch ? 12 : 10) * k, [x, y] = a === "x" ? [m.at - plan.w / 2, -oh / 2 - sw / 2] : [-ow / 2 - sw / 2, Y(m.at - plan.h / 2)];
       const name = `Add a divider ${a === "x" ? "across" : "front to back"}, in the middle of space ${m.k + 1} of ${m.n}, ${mm(m.px)} mm`;
-      out.push(`<g class="dv-plus-btn" data-testid="dv-plus" data-plus-a="${a}" data-plus-k="${m.k}" tabindex="0" role="button" aria-label="${name}">${touch ? `<circle class="dv-plus-hit" cx="${n2(x)}" cy="${n2(y)}" r="${n2(22 * k)}"/>` : ""}<circle class="dv-plus-c" cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}" stroke-width="${n2(1.5 * k)}"/><text x="${n2(x)}" y="${n2(y)}" font-size="${n2(14 * k)}">+</text></g>`);
+      out.push(`<g class="dv-plus-btn" data-testid="dv-plus" data-plus-a="${a}" data-plus-k="${m.k}" tabindex="0" role="button" aria-label="${name}">${touch ? `<circle class="dv-plus-hit" cx="${n2(x)}" cy="${n2(y)}" r="${n2(22 * k)}"/>` : ""}<circle class="dv-plus-c" cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}" stroke-width="${n2(1.5 * k)}"/>${cross(x, y, k)}</g>`);
     }
     const hv = o.hover;
     if (hv) {
@@ -285,7 +294,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
         const da = `stroke-width="${n2(1.5 * k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"`;
         out.push(hv.a === "x" ? `<line class="dv-addline" x1="${n2(p)}" x2="${n2(p)}" y1="${n2(-hh)}" y2="${n2(hh)}" ${da}/>` : `<line class="dv-addline" y1="${n2(Y(p))}" y2="${n2(Y(p))}" x1="${n2(-hw)}" x2="${n2(hw)}" ${da}/>`);
         const [px, py] = hv.a === "x" ? [p, -oh / 2 - kr - k] : [-ow / 2 - kr - k, Y(p)];
-        out.push(`<g class="dv-plus"><circle cx="${n2(px)}" cy="${n2(py)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/><text x="${n2(px)}" y="${n2(py)}" font-size="${n2(14 * k)}">+</text></g>`);
+        out.push(`<g class="dv-plus"><circle cx="${n2(px)}" cy="${n2(py)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>${cross(px, py, k)}</g>`);
       }
       const fsb = 12 * k, bw = hv.bubble.length * fsb * CHAR_EM + 16 * k, bh = 24 * k;
       let bx = hv.a === "x" ? Math.max(-ow / 2 + bw / 2, Math.min(ow / 2 - bw / 2, p)) : -ow / 2 + bw / 2 + 4 * k, by = hv.a === "x" ? -oh / 2 + bh / 2 + 4 * k : Y(p) - bh;
