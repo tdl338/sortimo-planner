@@ -1,5 +1,5 @@
 // WS-08/09/10 (G-05..G-07): print bed field, bed warning, 6 x 8 footprint cap.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async ({ page }) => {

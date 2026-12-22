@@ -1,5 +1,5 @@
 // DO-01: the "How it works" page, linked from the footer (J-03: About and How it works left the tabs) and reachable at #howto.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("How it works opens from the footer link and covers every topic", async ({ page }) => {

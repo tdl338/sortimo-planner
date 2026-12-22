@@ -1,5 +1,5 @@
 // T160: the Workshop renders the real bin by itself when the form rests, in its own worker, with an in-memory cache.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("the real render comes without Render STL; Undo shows the cached one at once; Export's queue is not used", async ({ page }, info) => {

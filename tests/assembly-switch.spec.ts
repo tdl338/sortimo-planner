@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // T190 (A48): switching to Assembly from any tab, again and again, always draws the 3D view; each visit gives its

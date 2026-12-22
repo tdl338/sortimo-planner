@@ -1,5 +1,5 @@
 // A29: a bin too tall for the open case says "too tall" (not "fits here"), Place refuses it, guided step 2 leaves it out.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 /** Library: two 1 x 1 bins of normal height, one H95 and one 100 mm; cases c320 (holding "low"), c330, c120. */

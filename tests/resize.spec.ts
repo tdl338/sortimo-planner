@@ -1,5 +1,5 @@
 // O-04 / O-05: resize a placed bin by dragging an edge grip on the Plan.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash, addTypes, placeType } from "./reload";
 
 type Q = { binId?: string; version?: number; spec?: { footprintX: number; footprintY: number; zonesX: string }; name?: string; x: number; y: number; rot: number };

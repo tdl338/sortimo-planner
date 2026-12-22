@@ -1,6 +1,6 @@
 // A28: About and How it works fill the page width at every screen size, like Plan and Workshop, with the text in
 // columns; the not-affiliated notice and the credits are never cut off.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash } from "./reload";
 
 const PAGES = ["#about", "#howto"] as const;

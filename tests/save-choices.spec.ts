@@ -1,5 +1,5 @@
 // O-09 / O-10: saving a changed linked bin offers a new version, updating vN in place, or only this bin.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 const st = (page: Page) => page.evaluate(() => { const p = (window as any).sortimo.store.project; return { versions: p.library[0].versions.map((v: any) => [v.n, v.spec.magnets, v.spec.footprintX]), q: p.cases[0].placements.map((q: any) => [q.id, q.binId ? `v${q.version}` : "loose", q.x]) }; });

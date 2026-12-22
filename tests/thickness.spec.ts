@@ -1,6 +1,6 @@
 // T138 (A33): Wall thickness and Divider thickness in the Workshop and guided step 3. The outside never changes;
 // the inside (and so the spaces between dividers) shrinks. Divider thickness only shows with a divider (A38).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 const set = async (page: Page, sel: string, v: string) => {

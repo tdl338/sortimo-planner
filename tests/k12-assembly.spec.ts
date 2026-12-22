@@ -1,7 +1,7 @@
 // K-12: the Assembly tab as in frame X-5. View modes in the left rail under View, no status lines or help paragraph
 // on screen (the help is in How it works), the 3D fills the center, an orthographic camera from (1, -1, 1),
 // and labels as white tags with a 1px --line border.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 const seed = {

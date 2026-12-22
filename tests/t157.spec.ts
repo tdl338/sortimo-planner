@@ -1,5 +1,5 @@
 // T157: Lane O frame leftovers (O-4, O-5, O-8, O-11) and the T122 residuals (frames n-7, n-8).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 const seed = (page: Page, cases: unknown[], library: unknown[] = []) => page.evaluate(([cs, lib]) => {

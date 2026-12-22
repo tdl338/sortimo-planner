@@ -1,7 +1,7 @@
 // EX-05 pause and order, EX-06 files panel, on the Export tab. The renders are stood in for by a fake
 // client.render that the test finishes by hand (as in export-pill.spec.ts), so the queue stays where the
 // test puts it. Run with PW_PORT=4196 after `vite build`.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

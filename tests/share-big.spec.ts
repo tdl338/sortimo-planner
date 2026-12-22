@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // S-01 on a big project: 3 cases and ~60 bins, built with real clicks (case buttons, size palette), every bin its own

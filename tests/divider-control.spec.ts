@@ -1,5 +1,5 @@
 // Lane N (T122) N-02..N-04: the Workshop's divider control (− / + and Equal · Custom per direction) and the flat Top drawing.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("Across: + / − save equal ratios; Custom shows Top, + splits the widest space; Equal and back restores it", async ({ page }) => {

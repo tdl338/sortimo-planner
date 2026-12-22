@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { reloadFresh, goHash, addTypes, placeType } from "./reload";
 
 type Lib = { library: { name: string; tint?: string }[] };

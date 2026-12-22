@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 type Proj = { library: { name: string; versions: { n: number; note?: string }[] }[]; cases: { placements: { version: number }[] }[] };

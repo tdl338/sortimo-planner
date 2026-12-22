@@ -1,7 +1,7 @@
 // A30: besides the six preset tints a bin takes any color. The pick shows on the plan, the library card, the
 // export row, both 3D views and the card-holder picker, survives a reload and a share link, and the text on it
 // stays readable.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 type W = { sortimo: { DEFAULT_BIN: Record<string, unknown>; store: { project: { library: { id: string; tint?: string }[] }; update: (f: (p: Record<string, unknown>) => void) => void } } };

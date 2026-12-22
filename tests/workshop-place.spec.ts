@@ -1,6 +1,6 @@
 // WS-06: the workshop bar says whether the bin is saved/placed and where it fits,
 // and places it into that case.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("place bar: save, then place into the case with room", async ({ page }) => {

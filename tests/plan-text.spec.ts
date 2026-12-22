@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // T183 (A43): in the Plan the size sits big in the middle of a bin, and the band carries the bin's own label text

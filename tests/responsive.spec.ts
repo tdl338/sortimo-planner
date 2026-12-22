@@ -3,7 +3,7 @@
 // Screenshots of every view at every width are attached to the report
 // (npx playwright show-report). Layout is the same in every engine, so this
 // runs once, on Chromium.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash, showLibrary } from "./reload";
 
 const SIZES = [

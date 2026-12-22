@@ -1,6 +1,6 @@
 // T128 (A27, GH #1): a bin dropped on a half space trims to fit. The node landing rule (PL-01) stays: a whole
 // bin can't sit on the 120's half column or on a 0.5 gap beside a half strip, so it lands as a 0.5 copy.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash, showLibrary } from "./reload";
 
 type Pl = { binId?: string; version?: number; spec?: { footprintX: number; footprintY: number }; name?: string; x: number; y: number; rot: number };

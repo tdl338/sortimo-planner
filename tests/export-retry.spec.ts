@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // J-04: when an engine file fails to fetch, Retry starts the engine again once the network is back (no page reload).

@@ -3,7 +3,7 @@
 // scrolling; and nothing scrolls sideways, also below 1200 px where the AS-04 right panel and the EX-06 Files
 // panel shrink. Run with PW_PORT=4196 after `npm run -s build`. Layout is the same in every engine, so the
 // desktop checks run once, on Chromium; the phone project runs the "no sideways scroll" check only.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 
 const SIZES = [{ width: 1280, height: 800 }, { width: 1100, height: 800 }];
 const TABS = ["planner", "workshop", "preview", "export", "about", "howto"];

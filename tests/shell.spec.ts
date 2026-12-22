@@ -1,6 +1,6 @@
 // J-03: the app shell as on the frames: tabs Plan / Workshop / Assembly / Export, a project switcher
 // ("name ▾ · n cases"), "Library · n" and Share link in the top bar; About and How it works in the footer.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { reloadFresh, goHash, showLibrary, addTypes, placeType } from "./reload";
 
 test.beforeEach(async ({ page }) => {

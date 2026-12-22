@@ -1,7 +1,7 @@
 // T29 (G-09..G-15): the workshop's controls for scoops, stacking lip, label slot,
 // divider labels and the printed label card reach the spec, refused options block
 // with a reason, and the label card renders to its own download.
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./base";
 import { goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).

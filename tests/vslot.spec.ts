@@ -1,5 +1,5 @@
 // T124: the vertical card slot in the Workshop: its fields, its minimum height, a real render, and save.
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 async function pick(input: Locator) {

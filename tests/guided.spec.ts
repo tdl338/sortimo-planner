@@ -1,5 +1,5 @@
 // GU-01: the Guided shell, GU-02: step 1 Cases, GU-06: step 4 Export. Run with PW_PORT=4196 after npm run -s build.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

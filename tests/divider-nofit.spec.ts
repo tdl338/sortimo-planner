@@ -1,5 +1,5 @@
 // Lane N (T122) N-07a: a holder with no room for a card turns red-hatched; while Top shows, its line replaces checkBin's.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("N-07a: no-fit holder is hatched red with one plain line; Top swaps it for the checkBin line", async ({ page }) => {

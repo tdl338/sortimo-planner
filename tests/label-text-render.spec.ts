@@ -1,6 +1,6 @@
 // T145 (A37): label text must reach the generator and the rendered model. A render with label text has
 // more triangles than the same bin without it; the Workshop's own Render STL sends the typed text.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 const facets = (b: ArrayBuffer | Uint8Array) => {

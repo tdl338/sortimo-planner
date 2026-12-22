@@ -1,6 +1,6 @@
 // T114: the top bar (both rows) and the footer stay put while the content scrolls, on every tab, in Guided and on a
 // phone. Only <main> scrolls; the page itself never does, and the guided Back/Next bar sits above the footer.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash } from "./reload";
 
 const HASHES = ["#planner", "#workshop", "#preview", "#export", "#about", "#howto", "#guided", "#guided/layout", "#guided/bins", "#guided/export"];

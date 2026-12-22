@@ -1,6 +1,6 @@
 // K-06: the workshop's 3D bin uses the bin's tint over a light gradient, with an orthographic camera
 // that frames the bin at about 65% of the panel height. K-23: the page font is the self-hosted Inter.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("workshop 3D preview: bin tint, gradient background, orthographic framing (K-06)", async ({ page }) => {

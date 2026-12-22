@@ -1,7 +1,7 @@
 // EX-01 time estimates and SH-01 the export pill. Run with PW_PORT=4195 after `vite build`. The renders are
 // stood in for by a fake client.render (as in guided.spec.ts) that the test finishes by hand, so the queue
 // stays where the test puts it; the estimates themselves are unit-tested (tests/unit/estimate.test.ts).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 
 /** A 330 holding Big (2 x 2) and a 320 holding Small (1 x 1) twice and Wide (1 x 2): three bins to render. */
 const seedBins = (page: Page) => page.evaluate(() => {

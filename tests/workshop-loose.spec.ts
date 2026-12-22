@@ -1,5 +1,5 @@
 // O-07 / O-07a / O-07b: a loose bin in the Workshop takes every change at once; its size keeps fitting.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 const q0 = (page: Page) => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0]);

@@ -1,6 +1,6 @@
 // WS-07 (G-12, G-13): the divider-label picker. Click a compartment, then one of its divider
 // faces, to add or remove a card holder; the code field under "Advanced" follows and leads.
-import { expect, test, type Page, type Locator } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "./base";
 import { goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).

@@ -1,5 +1,5 @@
 // ON-01: first-visit onboarding.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { reloadFresh } from "./reload";
 
 test("first visit shows onboarding; a card dismisses it to the Planner", async ({ page }) => {

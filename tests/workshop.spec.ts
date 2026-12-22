@@ -1,6 +1,6 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).

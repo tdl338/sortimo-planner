@@ -1,6 +1,6 @@
 // T193 (A50): adding dividers in the Top view is obvious: add zones and + marks in both modes (a change made on
 // the drawing switches that direction to Custom), side names outside the strips, a hint, touch press-slide-release.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash } from "./reload";
 
 // A real pointer: hovering a + redraws the drawing (the resting marks hide while the preview shows), so click by position.

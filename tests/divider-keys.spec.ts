@@ -1,5 +1,5 @@
 // Lane N (T122) N-11: each divider is one slider stop; arrows move whole mm, Shift 5 mm; Delete removes and moves focus.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("N-11: keyboard moves and removes dividers; slider names and values", async ({ page }) => {

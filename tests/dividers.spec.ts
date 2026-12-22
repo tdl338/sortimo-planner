@@ -1,5 +1,5 @@
 // Lane N (T122): the divider control in the Workshop and guided step 3.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 /** One 330 holding Uneven (2 x 2, zones "1,2" across and "1:2" front to back, label on). */

@@ -1,5 +1,5 @@
 // T144 (A36): a 120 stacks on another 120 (chains allowed), never on itself or in a loop; 3D, Assembly, link and file keep it.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 type Box = [number, number, number, number, number, number];

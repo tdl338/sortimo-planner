@@ -1,5 +1,5 @@
 // Lane N (T122) N-09: guided step 3 has the same divider control and Top drawing as the Workshop.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 async function seed(page: Page, loose: boolean) {

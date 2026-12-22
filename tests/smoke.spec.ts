@@ -2,7 +2,7 @@
 // and the geometry matches desktop OpenSCAD on the same shipped .scad files
 // (public/scad). Set OPENSCAD_BIN to the desktop binary; without it the
 // desktop comparison is skipped and only WASM renders are checked.
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash, showLibrary, addTypes, placeType } from "./reload";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readFileSync } from "node:fs";

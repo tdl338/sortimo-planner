@@ -1,5 +1,5 @@
 // O-04b: the Selected panel's − / + for Across and Front to back, the keyboard way to resize.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 const first = (page: Page) => page.evaluate(() => { const q = (window as any).sortimo.store.project.cases[0].placements[0]; return [q.spec.footprintX, q.spec.footprintY, q.x, q.y]; });

@@ -1,5 +1,5 @@
 // Lane N (T122) N-10: on a phone the divider bar, the warnings and the Dividers group come right under the drawing.
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./base";
 import { goHash } from "./reload";
 
 test("N-10 Workshop phone: divider bar and Dividers group sit right under the drawing", async ({ page }, info) => {

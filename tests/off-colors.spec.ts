@@ -1,7 +1,7 @@
 // T163/T167: the Workshop's real render is OFF with part colors; the generator colors its parts since T161
 // (red dividers and holders, green label shelf / slot frame / vslot holder, blue label text). The fallback test
 // strips color() from the served generator to check the one-tint path.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./base";
 import { goHash } from "./reload";
 
 async function uncolorGenerator(page: Page) {

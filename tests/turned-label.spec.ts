@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./base";
 import { reloadFresh, goHash } from "./reload";
 import { readFileSync } from "node:fs";
 
