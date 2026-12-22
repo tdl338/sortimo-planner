@@ -276,6 +276,11 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     }
   }
   // N-05: grab targets (16px bar) and an 18px knob at both ends, just outside the bin, on Custom dividers.
+  // N-11: each Custom divider is one slider stop (its bar), named for the two spaces beside it.
+  const stop = (a: Axis, ki: number) => {
+    const w = widthsOf(s, a), n = w.length - 1, [l, r] = a === "x" ? ["left", "right"] : ["front", "back"];
+    return `tabindex="0" role="slider" aria-orientation="${a === "x" ? "horizontal" : "vertical"}" aria-label="Divider ${ki + 1} of ${n}, ${a === "x" ? "across" : "front to back"}" aria-valuenow="${n2(w[ki]!)}" aria-valuemin="0" aria-valuemax="${n2(w[ki]! + w[ki + 1]!)}" aria-valuetext="${mm(w[ki]!)} mm ${l}, ${mm(w[ki + 1]!)} mm ${r}"`;
+  };
   if (o.modes) plan.dividers.forEach((d, n) => {
     const a: Axis = n < plan.nx - 1 ? "x" : "y", ki = a === "x" ? n : n - (plan.nx - 1);
     if (o.modes![a] !== "custom") return;
@@ -285,10 +290,10 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     const hit = (x: number, y: number) => touch ? `<circle class="dv-knob-hit" ${id} cx="${n2(x)}" cy="${n2(y)}" r="${n2(hr)}"/>` : "";
     const cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2;
     if (a === "x") {
-      out.push(`<rect class="dv-bar" ${id} x="${n2(cx - hb)}" y="${n2(-oh / 2)}" width="${n2(2 * hb)}" height="${n2(oh)}"/>`);
+      out.push(`<rect class="dv-bar" ${id} ${stop(a, ki)} x="${n2(cx - hb)}" y="${n2(-oh / 2)}" width="${n2(2 * hb)}" height="${n2(oh)}"/>`);
       for (const yy of [-oh / 2 - off, oh / 2 + off]) out.push(hit(cx, yy) + `<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(cx)}" cy="${n2(yy)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
     } else {
-      out.push(`<rect class="dv-bar" ${id} x="${n2(-ow / 2)}" y="${n2(Y(cy) - hb)}" width="${n2(ow)}" height="${n2(2 * hb)}"/>`);
+      out.push(`<rect class="dv-bar" ${id} ${stop(a, ki)} x="${n2(-ow / 2)}" y="${n2(Y(cy) - hb)}" width="${n2(ow)}" height="${n2(2 * hb)}"/>`);
       for (const xx of [-ow / 2 - off, ow / 2 + off]) out.push(hit(xx, Y(cy)) + `<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(xx)}" cy="${n2(Y(cy))}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
     }
   });

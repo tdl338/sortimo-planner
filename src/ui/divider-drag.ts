@@ -113,6 +113,21 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
   box.addEventListener("pointerup", up);
   box.addEventListener("pointerleave", () => { if (hovering && !g) { hovering = false; io.draw(io.spec(), {}); } });
   box.addEventListener("pointercancel", (e) => { if (g && e.pointerId === g.id) { const d = g; end(); io.draw(d.spec0, { sel: { a: d.a, k: d.k } }); } });
+  // N-11: arrows move the focused divider to the next whole mm (Shift: 5 mm); Delete removes it and focuses the next one.
+  box.addEventListener("keydown", (e) => {
+    const t = (e.target as Element).closest<SVGElement>(".dv-bar[data-dv-k]");
+    if (!t || g) return;
+    const a = t.dataset.dvAxis as Axis, k = Number(t.dataset.dvK), spec = io.spec(), w = widthsOf(spec, a), key = zonesKey(a);
+    const focus = (kk: number) => box.querySelector<SVGElement>(`.dv-bar[data-dv-axis="${a}"][data-dv-k="${kk}"]`)?.focus();
+    const step = e.shiftKey ? 5 : 1;
+    const d = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key as string];
+    if (d) { e.preventDefault(); io.apply({ [key]: toRatios(nudge(w, k, d)) }); focus(k); return; }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault(); io.select?.(null);
+      io.apply({ [key]: toRatios(remove(w, k)), holders: renumberHolders(spec, a, { remove: k }) });
+      focus(Math.min(k, w.length - 3));
+    }
+  });
   // Esc puts it back (and closes the selection when not dragging).
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !box.isConnected) return;

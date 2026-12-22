@@ -1254,3 +1254,5 @@ dialog.gl-save h3 { margin:0 0 6px; }
   body:has(#pane-top:not([hidden])) #bin-form { display:flex; flex-direction:column; }
   body:has(#pane-top:not([hidden])) #bin-form > .grp-div { order:-1; }
 }
+.dv-top-svg .dv-bar:focus { outline:none; }
+.dv-top-svg .dv-bar:focus-visible { fill:var(--accent); fill-opacity:.35; stroke:var(--accent); stroke-width:2px; vector-effect:non-scaling-stroke; }
