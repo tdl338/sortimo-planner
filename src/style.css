@@ -1256,6 +1256,7 @@ dialog.gl-save h3 { margin:0 0 6px; }
   .step-bins .gb-bin { order:0; }
   .step-bins .gb-form { order:1; }
   .step-bins .gb-where { order:2; margin-top:0; }
+  .step-bins .gb-actions { position:static; } /* T197: the status line only reads; floating over the drawing it hid the HANDLE name */
   .step-bins .gb-form > fieldset:first-of-type { display:flex; flex-direction:column; gap:10px; }
   .step-bins .gb-form > fieldset:first-of-type > .dv-dbar, .step-bins .gb-form > fieldset:first-of-type > .dv-warn { order:-1; }
 }

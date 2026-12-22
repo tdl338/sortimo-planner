@@ -63,3 +63,15 @@ test("N-09: a linked bin's divider change is a draft until Save and next bin", a
   const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec.zonesX);
   expect(lib).toBe("1");
 });
+
+test("T197: on one column, the status line is not sticky, so it never covers the HANDLE name", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page, true);
+  const status = page.locator("#guided .step-bins .gb-actions");
+  await expect(status).toContainText("Loose bin");
+  expect(await status.evaluate((e) => getComputedStyle(e).position)).toBe("static");
+  // And wide with a mouse: it stays a sticky bar in the side column (a touch screen keeps the one-column rule).
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  expect(await status.evaluate((e) => getComputedStyle(e).position)).toBe(coarse ? "static" : "sticky");
+});
