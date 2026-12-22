@@ -79,6 +79,8 @@ export function shortReason(reason: string, dividerHeightLow = false): string {
   if (/holds the label card/.test(reason)) return "The label card is on this wall";
   const low = /divider too low for a ([\d.]+) mm card \(needs a ([\d.]+) mm divider top\)/.exec(reason);
   if (low) return `Too low for a ${num(low)} mm card: needs ${num(low, 2)} mm${dividerHeightLow ? " (Divider height is set low; add a divider to change it.)" : ""}`;
+  const wall = /bin too low for a ([\d.]+) mm card on the \w+ wall \(needs a ([\d.]+) mm bin body\)/.exec(reason); // T230
+  if (wall) return `Bin too low for a ${num(wall)} mm card: needs a ${num(wall, 2)} mm body`;
   const left = /side has ([\d.]+) mm clear \(([\d.]+) mm left for the (front|back) holder in the same corner\); the shortest card \(\d+ mm\) needs ([\d.]+) mm/.exec(reason);
   if (left) return `The ${EDGE_LABEL[left[3] as Edge]} holder takes this corner: ${left[2]} mm left, needs ${left[4]}`;
   const clear = /side has ([\d.]+) mm clear; the shortest card \(\d+ mm\) needs ([\d.]+) mm/.exec(reason);

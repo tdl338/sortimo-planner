@@ -24,11 +24,13 @@ test("A62: holder fit on a one-compartment bin: no divider place, outer walls fi
   assert.equal(back.reason, "The label shelf is on this wall");
 });
 
-test("A62: a low Divider height blocks a wall holder on a divider-less bin only while dividers exist (T228), reason says so", () => {
+test("T230 (Q80): a wall holder hangs from the wall top, so a low Divider height does not block it", () => {
   const two = bin({ height: 45, footprintX: 2, zonesX: "1,1", dividerHeight: 20, label: false });
-  const r = holderFit(two, { i: 0, j: 0, f: "left" });
+  assert.equal(holderFit(two, { i: 0, j: 0, f: "left" }).ok, true);
+  const low = bin({ height: 12, footprintX: 1, label: false }); // the bin itself is too low for a card on its wall
+  const r = holderFit(low, { i: 0, j: 0, f: "left" });
   assert.equal(r.ok, false);
-  assert.match(r.reason, /^Too low for a 8 mm card: needs [\d.]+ mm$/);
+  assert.match(r.reason, /^Bin too low for a 8 mm card: needs a [\d.]+ mm body$/);
 });
 
 test("A62: editing a holder takes its own entry out first: front to left in a corner is offered", () => {
