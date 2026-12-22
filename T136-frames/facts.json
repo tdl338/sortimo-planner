@@ -1,0 +1,31 @@
+{
+  "facts": {
+    "O-3": {
+      "selectedPanel": "SELECTED | × | WAGO 221 | loose | 2 × 4 · H63 · rows C–F, columns 1–2 | Across | − | 2 | + | Front to back | − | 4 | + | No room across: Ferrules is next to it. | Name | Edit in Workshop | Rotate | Duplicate | Remove",
+      "libraryDrawer": " |           Library · 2× |            |            |        |        |         WAGO 221 v1 fits here |         2 × 3 · H63 · not placed |          |         Place |         Edit× |        |        |        |         Ferrules v1 fits here |         2 × 3 · H63 · not placed |          |         Place |         Edit× |       No saved bin fits the free cells. |           New bin in Workshop |           Linked bins keep their version. A new version asks which bins move up. |         ",
+      "planHeader": "",
+      "undoBar": "Unlinked from WAGO 221 v1. This bin is now loose; the library type did not change. | Undo | ×"
+    },
+    "O-4": {
+      "selectedPanel": "SELECTED | × | Ferrules | linked · v2 · v3 available | 2 × 3 · H63 · rows D–F, columns 3–4 | Across | − | 2 | + | Front to back | − | 3 | + | No room across: Screws M3–M5 is next to it. | Name | Changes the type and its 2 linked bins. | VERSIONS · 3 | v3 Deeper dividers | Dec 17 · 63.5 mm | in 330 #1 | v2 Two columns | Dec 17 · 63.5 mm | this bin | v1 No note | Dec 17 · 63.5 mm · not placed | Update to v3 | Edit v2 | Rotate | Duplicate | Remove",
+      "libraryDrawer": " |           Library · 2× |            |            |        |        |         Ferrules v3 fits here |         2 × 3 · H63 · 2 linked |          |         Place |         Edit |        |        |        |         WAGO 221 v1 fits here |         2 × 3 · H63 · 1 linked |          |         Place |         Edit |       No saved bin fits the free cells. |           New bin in Workshop |           Linked bins keep their version. A new version asks which bins move up. |         ",
+      "planHeader": "",
+      "undoBar": "(none)"
+    },
+    "O-7": {
+      "selectedPanel": "",
+      "libraryDrawer": "(hidden)",
+      "planHeader": "",
+      "undoBar": "(none)",
+      "dialogText": "Save Ferrules | Changes from v2: | footprint 2 × 3 → 3 × 3 cells | SAVE AS | A new version, v3 of Ferrules | Numbered automatically. v2 stays in the history. | Update v2 for all 3 bins | Every bin on v2 changes. The old v2 is gone; bins on other versions stay. | Only this bin | It becomes loose with the changes. The type and its other bins stay. | Version note | Cancel | Save v3"
+    },
+    "O-8": {
+      "selectedPanel": "Selected×Spare parts loose |         1.5 × 3 · H63 · rows A–C, columns 1–2 |         Across−1.5+Front to back−3+No room across: Drill bits is next to it.No room front to back: Drill bits is next to it. |          |         Name  |            |          |          |         Edit in WorkshopRotateDuplicateRemove",
+      "libraryDrawer": " |           Library · 0× |            |           No saved types yet.Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save as type. |           New bin in Workshop |           Linked bins keep their version. A new version asks which bins move up. |         ",
+      "planHeader": "",
+      "undoBar": "(none)",
+      "guidedPanel": "Fill the T-BOXX 120 | 10.5 of 17.5 filled | 330 #1 | 320 #1 | 120 #1 | HINGE SIDE | SPARE PARTS | 63 | DRILL BITS | 63 | label bar | divider zones | 2 bins · export ≈ 1 s | SPARE PARTS · 1.5 × 3 HALF BIN | LABEL EDGE | Hinge | Handle | Left | Right | Any edge works on any bin. Applies to this bin. | FITS THIS SPOT | 1 × 1 | 1 × 2 | 2 × 1 | NEW BIN | 1 × 1 | H63 | 1 × 2 | H63 | 2 × 1 | H63 | X | Y | New bin | CHECKS | Spare parts has its half strip on the wrong side: in the T-BOXX 120 it belongs in the half column (turn it 180°). | Drill bits overlaps Spare parts."
+    }
+  },
+  "errors": []
+}
