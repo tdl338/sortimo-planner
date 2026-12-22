@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import { BIN_FLOOR_MM, checkBin, dividerCenters, geometry, heightMm, minHeightMm, toDefines, withDefaults, type BinSpec } from "../../src/model/bin.ts";
 import { cavity, cavityOf, widthsOf } from "../../src/model/dividers.ts";
 import { faceStatuses } from "../../src/model/label-picker.ts";
-import { holdersOf } from "../../src/model/plan.ts";
+import { holdersOf, issuesFrom } from "../../src/model/plan.ts";
 import { topSvg } from "../../src/ui/divider-control.ts";
-import { answerOf, seed } from "./answers.ts";
+import { answerOf, fitOfSpec, seed } from "./answers.ts";
 
 interface Holder { entry: string; ok: boolean; reason: string; x?: number; y?: number; angle?: number; top?: number; cardLength?: number; outer?: boolean }
 interface Out {
@@ -81,8 +81,9 @@ const CODES: [RegExp, string][] = [
 const codeOf = (text: string) => { const hit = CODES.find(([re]) => re.test(text)); assert.ok(hit, `no planner issue for: ${text}`); return hit[1]; };
 const uniq = (a: string[]) => [...new Set(a)].sort();
 
+// T218: the planner's issues are its own checks plus the rules entry's PLAN; the bin entry's warnings must match them.
 const sameIssues = (c: Case) =>
-  assert.deepEqual(uniq(checkBin(full(c)).map((i) => i.code)), uniq([...c.out.warnings, ...(c.out.assert ? [c.out.assert] : [])].map(codeOf)));
+  assert.deepEqual(uniq(issuesFrom(full(c), {}, answerOf(full(c)))!.map((i) => i.code)), uniq([...c.out.warnings, ...(c.out.assert ? [c.out.assert] : [])].map(codeOf)));
 /** T218: the planner's holders are the rules entry's PLAN (holdersOf); the bin entry must agree with it. */
 const rulesHolders = (c: Case) => { const a = answerOf(full(c)); assert.ok(a.plan, `${c.name}: the rules entry refused: ${a.error}`); return holdersOf(full(c), a.plan); };
 const sameHolders = (c: Case) => assert.deepEqual(
@@ -159,3 +160,27 @@ test("holder positions: Cullenect divider labels", { todo: "drift: a socket hang
 const cavityByCells = (list: Case[]) => { for (const c of list) { near(cavity(full(c).footprintX), c.out.cavityFloor[0], `${c.name}: x`); near(cavity(full(c).footprintY), c.out.cavityFloor[1], `${c.name}: y`); } };
 test("dividers.ts cavity(): 1.5 mm walls", () => cavityByCells(cases.filter((c) => full(c).wallThickness === 1.5)));
 test("dividers.ts cavity(): other walls", { todo: "drift: cavity(cells) has a fixed 1.5 mm wall; cavityOf(spec) is right (generator dimensions.scad:bin_floor_plan; planner dividers.ts:18)" }, () => cavityByCells(cases.filter((c) => full(c).wallThickness !== 1.5)));
+
+// T218 (Q64): new bins read the FIT table (one run for the saved defaults) instead of a planner copy of the card fit.
+// Each row must be what the generator's PLAN says for a real bin of that length along the label edge, whatever the
+// other side's length (0.5 and 3 cells here), on both edge axes and at both wall ends.
+const FIT_SPECS: Partial<BinSpec>[] = [
+  { labelStyle: "slot", labelEdge: "back" },
+  { labelStyle: "vslot", labelEdge: "front", wallThickness: 2.5 },
+  { labelStyle: "slot", labelEdge: "left", wallThickness: 1 },
+  { labelStyle: "vslot", labelEdge: "right" },
+];
+for (const f of FIT_SPECS) test(`FIT table = PLAN: ${f.labelStyle} ${f.labelEdge}${f.wallThickness ? `, wall ${f.wallThickness}` : ""}`, () => {
+  const base = withDefaults({ ...f, label: true }), rows = fitOfSpec(base), off: string[] = [];
+  assert.deepEqual(rows.map((r) => r.length), Array.from({ length: 16 }, (_, k) => (k + 1) / 2));
+  assert.ok(rows.some((r) => r.fits) && rows.some((r) => !r.fits), "the table has both answers");
+  const along = base.labelEdge === "back" || base.labelEdge === "front" ? "footprintX" : "footprintY";
+  const across = along === "footprintX" ? "footprintY" : "footprintX";
+  for (const r of rows) for (const p of [0.5, 3]) {
+    const s = { ...base, [along]: r.length, [across]: p }, plan = answerOf(s).plan!;
+    const fits = !((plan.wantSlot && !plan.slot) || (plan.wantVslot && !plan.vslot));
+    const len = fits ? (plan.slot ? plan.card[0] : plan.vcard[0]) : undefined;
+    if (fits !== r.fits || (fits && len !== r.cardLength)) off.push(`${r.length} x ${p}: FIT ${r.fits}/${r.cardLength}, PLAN ${fits}/${len}`);
+  }
+  assert.deepEqual(off, []);
+});

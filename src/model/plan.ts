@@ -159,20 +159,26 @@ export function cardsFromPlan(spec: BinSpec, plan: Plan): CardNeed[] {
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
 /**
+ * The issue codes that come only from the generator's answer (planIssues, or its refusal); the workshop keeps the last
+ * ones while the next answer is out. T218: card-depth too (its planner copy is gone). Wall, divider and text facing are
+ * not here: checkBin's LIMITS form checks say those at once.
+ */
+export const PLAN_CODES: ReadonlySet<string> = new Set(["min-height", "slot-no-fit", "scoop-room", "divider-label", "divider-under-label", "card-depth", "generator"]);
+
+/**
  * The generator's verdicts as planner issues, with the codes and levels checkBin has always used (T217 changes where
  * the answer comes from, not what the person sees): min-height, slot-no-fit, scoop-room, divider-label, and the
- * divider-under-label warning. The generator's asserts (thickness ranges, text facing, card depth) stop its run, so
- * those stay form checks in bin.ts (formIssues).
+ * divider-under-label warning. The generator's asserts stop its run: refusalIssue names those; wall, divider and text
+ * facing are also form checks from the generator's LIMITS (bin.ts formChecks).
  */
-/** The issue codes that come from the generator's answer (planIssues, or its refusal). */
-export const PLAN_CODES: ReadonlySet<string> = new Set(["min-height", "slot-no-fit", "scoop-room", "divider-label", "divider-under-label", "generator"]);
-
 export function planIssues(spec: BinSpec, plan: Plan): Issue[] {
   const s = withDefaults(spec), out: Issue[] = [];
   const block = (code: string, message: string) => out.push({ level: "block", code, message });
   const edge = s.labelEdge;
   const hmm = heightMm(s.height), min = Math.round(plan.minTotalHeight * 1e6) / 1e6;
-  if (hmm < min)
+  // OpenSCAD prints 6 digits: a minimum of 20.9000001 echoes as 20.9, so the generator's own WARNING line decides too.
+  const said = (re: RegExp) => plan.messages.some((m) => re.test(m));
+  if (hmm < min || said(/^WARNING: bin height .* is below the minimum/))
     block("min-height", `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.label && s.labelStyle !== "shelf" ? `, ${LABEL_STYLE_NAME[s.labelStyle].toLowerCase()}` : ""}${s.stackingLip ? " and stacking lip" : ""}.`);
   if ((plan.wantSlot && !plan.slot) || (plan.wantVslot && !plan.vslot)) {
     const max = plan.wantVslot ? Math.floor(plan.vmax) : plan.cardMax;
@@ -181,8 +187,8 @@ export function planIssues(spec: BinSpec, plan: Plan): Issue[] {
   const edges = scoopEdgesOf(s);
   plan.scoops.forEach((sc, k) => {
     const e = edges[k]!;
-    if (!(sc.r >= 3))
-      block("scoop-room", `No room for a scoop on the ${EDGE_LABEL[e]} wall: at this height its radius would be ${r1(sc.r)} mm (3 mm is the least). Make the bin taller${s.label && e === edge ? ", move the label" : ""} or drop that scoop.`);
+    if (!(sc.r >= 3) || said(new RegExp(`^WARNING: no room for a scoop on the ${e} wall`)))
+      block("scoop-room", `No room for a scoop on the ${EDGE_LABEL[e]} wall: at this height its radius would be ${r1(sc.r) >= 3 ? "just under 3 mm" : `${r1(sc.r)} mm`} (3 mm is the least). Make the bin taller${s.label && e === edge ? ", move the label" : ""} or drop that scoop.`);
   });
   for (const h of holdersOf(s, plan))
     if (!h.ok) block("divider-label", `Divider label "${h.entry}" can't be placed: ${h.reason}.`);

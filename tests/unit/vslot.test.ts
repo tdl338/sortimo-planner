@@ -1,14 +1,18 @@
 // T124: label_style "vslot" (openscad-review.md §12), as the app mirrors the generator.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIN, cardsOf, checkBin, geometry, minHeightMm, toDefines, type BinSpec } from "../../src/model/bin.ts";
+import { DEFAULT_BIN, geometry, minHeightMm, toDefines, type BinSpec } from "../../src/model/bin.ts";
+import { cardsFromPlan, issuesFrom } from "../../src/model/plan.ts";
+import { answerOf } from "./answers.ts";
 import { fromShareBytes, toShareBytes } from "../../src/model/share-bin.ts";
 import { parseProject, toFileText } from "../../src/model/codec.ts";
 import { newProject } from "../../src/model/project.ts";
 import { specChanges } from "../../src/model/library.ts";
 
 const vslot: BinSpec = { ...DEFAULT_BIN, labelStyle: "vslot" };
-const codes = (o: Partial<BinSpec>) => checkBin({ ...vslot, ...o }).map((i) => `${i.level}/${i.code}`);
+// T218: the verdicts are the generator's (its recorded PLAN for each spec).
+const issues = (o: Partial<BinSpec>) => { const s = { ...vslot, ...o }; return issuesFrom(s, {}, answerOf(s))!; };
+const codes = (o: Partial<BinSpec>) => issues(o).map((i) => `${i.level}/${i.code}`);
 
 test("vslot reaches the generator, without the hidden bottom lip setting", () => {
   const d = toDefines(vslot);
@@ -26,14 +30,14 @@ test("vslot minimum height: the card holder's label height, plus the lip (§12.1
   assert.ok(codes({ height: 20.8 }).includes("block/min-height"));
   assert.ok(!codes({ height: 20.9 }).includes("block/min-height"));
   assert.ok(!codes({ height: 23.2, cardDepth: 10, cardThickness: 0.8 }).includes("block/min-height"));
-  assert.match(checkBin({ ...vslot, height: 20 }).find((i) => i.code === "min-height")!.message, /below the minimum 20\.9 mm .*vertical slot/);
+  assert.match(issues({ height: 20 }).find((i) => i.code === "min-height")!.message, /20\.9 mm/);
 });
 
 test("vslot builds a card and no shelf drop; a half-cell edge has no card", () => {
   const g = geometry(vslot);
   assert.deepEqual([g.vslot, g.slot, g.drop], [true, false, 0]);
   assert.equal(g.labelRoom, 8 + 0.5 + 3.4);
-  assert.deepEqual(cardsOf(vslot).map((c) => [c.length, c.source]), [[30, "slot"]]);
+  assert.deepEqual(cardsFromPlan(vslot, answerOf(vslot).plan!).map((c) => [c.length, c.source]), [[30, "slot"]]);
   const half = { footprintX: 0.5 };
   assert.equal(geometry({ ...vslot, ...half }).vslot, false);
   assert.ok(codes(half).includes("block/slot-no-fit"));

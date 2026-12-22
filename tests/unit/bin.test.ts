@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIN, checkBin, geometry, minHeightMm, toDefines } from "../../src/model/bin.ts";
+import { DEFAULT_BIN, checkBin, geometry, minHeightMm, toDefines, type BinSpec, type CheckContext } from "../../src/model/bin.ts";
+import { holdersOf, issuesFrom } from "../../src/model/plan.ts";
+import { answerOf } from "./answers.ts";
+
+/** T218: what the person sees for a spec: the planner's own checks plus the generator's recorded PLAN or refusal. */
+const verdict = (s: BinSpec, c: CheckContext = {}) => issuesFrom(s, c, answerOf(s))!;
 
 const defs = (a: string[]) => Object.fromEntries(a.filter((_, i) => i % 2).map((d) => d.split(/=(.*)/s).slice(0, 2)));
 
@@ -24,7 +29,7 @@ test("toDefines custom height", () => {
 test("floor guard mirrors sortimo_min_height", () => {
   assert.equal(minHeightMm({ label: true, labelHeight: 10 }), 20);
   assert.equal(minHeightMm({ label: false, labelHeight: 10 }), 15);
-  const issues = checkBin({ ...DEFAULT_BIN, height: 19 });
+  const issues = verdict({ ...DEFAULT_BIN, height: 19 });
   assert.ok(issues.some((i) => i.code === "min-height" && i.level === "block"));
 });
 
@@ -44,11 +49,11 @@ test("footprint bounds", () => {
 });
 
 // ---- T37: scoops, stacking lip, label slot, card part, divider labels ----
-import { CARD_LENGTHS, cardDefines, checkDividerLabels, dividerHeightOf, zoneRatios } from "../../src/model/bin.ts";
+import { CARD_LENGTHS, cardDefines, dividerHeightOf, zoneRatios } from "../../src/model/bin.ts";
 
 const OLD_KEYS = ["footprintX", "footprintY", "height", "zonesX", "zonesY", "dividerHeight", "label", "labelEdge", "labelTextFacing", "labelHeight", "labelText", "textSize", "magnets"] as const;
-const codes = (s: Parameters<typeof checkBin>[0], c?: Parameters<typeof checkBin>[1]) => checkBin(s, c).map((i) => `${i.level}/${i.code}`);
-const blocks = (s: Parameters<typeof checkBin>[0]) => checkBin(s).filter((i) => i.level === "block").map((i) => i.code);
+const codes = (s: BinSpec, c?: CheckContext) => verdict(s, c).map((i) => `${i.level}/${i.code}`);
+const blocks = (s: BinSpec) => verdict(s).filter((i) => i.level === "block").map((i) => i.code);
 
 test("an old spec (13 fields) gives exactly the arguments it gave before T37", () => {
   const old = { ...DEFAULT_BIN, footprintX: 3, footprintY: 2, zonesX: "1,2,1", labelEdge: "left", magnets: false, height: 45, labelText: "Screws M4" } as Record<string, unknown>;
@@ -98,8 +103,8 @@ test("minimum height counts the slot drop and the lip (openscad-review.md §9.4)
 });
 
 test("defaults and every old option pass the generator checks", () => {
-  assert.deepEqual(checkBin(DEFAULT_BIN), []);
-  assert.deepEqual(checkBin({ ...DEFAULT_BIN, footprintX: 0.5, footprintY: 2.5, height: "H95", labelEdge: "left", labelTextFacing: "right" }), []);
+  assert.deepEqual(verdict(DEFAULT_BIN), []);
+  assert.deepEqual(verdict({ ...DEFAULT_BIN, footprintX: 0.5, footprintY: 2.5, height: "H95", labelEdge: "left", labelTextFacing: "right" }), []);
 });
 
 test("slot style: no card on a half-cell edge, and card depth against label height", () => {
@@ -113,7 +118,7 @@ test("slot style: no card on a half-cell edge, and card depth against label heig
   assert.deepEqual(blocks({ ...slot, cardDepth: 10 }), ["card-depth"]);               // needs label_height >= 11.3
   assert.deepEqual(blocks({ ...slot, cardDepth: 10, labelHeight: 12 }), []);
   assert.deepEqual(blocks({ ...slot, cardDepth: 8.7 }), []);                          // 8.7 + 0.3 + 1 = 10 <= 10
-  assert.match(checkBin({ ...slot, cardDepth: 10 })[0]!.message, /11\.3 mm/);
+  assert.match(verdict({ ...slot, cardDepth: 10 })[0]!.message, /11\.3 mm/);
 });
 
 test("scoops: the smallest radius at the minimum height still fits; the label edge is capped", () => {
@@ -136,7 +141,8 @@ test("edges read as the person sees them: hinge (back), handle (front) in check 
 });
 
 // Expected results below were read from the generator itself (desktop OpenSCAD, dl_debug and WARNING lines).
-const dl = (o: object) => checkDividerLabels({ ...DEFAULT_BIN, ...o });
+// T218: they now check the rules entry's PLAN, which the planner reads (its own holder port is gone).
+const dl = (o: object) => { const s = { ...DEFAULT_BIN, ...o }; return holdersOf(s, answerOf(s).plan!); };
 const three = { footprintX: 3, footprintY: 2, zonesX: "1,2,1", zonesY: "1,1" };
 
 test("divider labels that the generator places", () => {
@@ -160,7 +166,7 @@ test("divider labels that the generator skips become blocks with its reasons", (
   assert.deepEqual(why({ zonesY: "1,3", scoopFront: true, scoopRadius: 30, dividerHeight: 35, dividerLabels: "0,0,back" }),
     ["compartment [0, 0] back side: a finger scoop rises above the holder's bottom (z 11.3); raise the dividers or drop the scoop"]);
   assert.deepEqual(dl({ zonesY: "1,3", scoopFront: true, scoopRadius: 30, dividerHeight: 40, dividerLabels: "0,0,back" }).map((x) => x.ok), [true]);
-  const b = checkBin({ ...DEFAULT_BIN, footprintX: 3, zonesX: "1,2,1", dividerLabels: "0,0,back" });
+  const b = verdict({ ...DEFAULT_BIN, footprintX: 3, zonesX: "1,2,1", dividerLabels: "0,0,back" });
   assert.deepEqual(b.map((i) => [i.level, i.code]), [["block", "divider-label"]]);
   assert.match(b[0]!.message, /Divider label "0,0,back" can't be placed: the back wall has the label shelf \(no room for a holder under it\)/);
 });
@@ -214,11 +220,11 @@ test("T228: with no dividers the Divider height counts as 100%, so a low value n
   const one = { ...DEFAULT_BIN, height: 45 as const, dividerHeight: 30, label: false, dividerLabels: "0,0,left;0,0,right;0,0,front;0,0,back" };
   assert.equal(dividerHeightOf(one), 100);
   assert.ok(toDefines(one).includes("divider_height=100"));
-  assert.deepEqual(checkDividerLabels(one).map((h) => h.ok), [true, true, true, true]);
+  assert.deepEqual(dl(one).map((h) => h.ok), [true, true, true, true]);
   assert.equal(geometry(one).divTop, geometry({ ...one, dividerHeight: 100 }).divTop);
   // with a divider the field is shown and means what it says (the generator hangs the outer holders from it too)
   const two = { ...one, zonesX: "1,1", footprintX: 2 };
   assert.equal(dividerHeightOf(two), 30);
   assert.ok(toDefines(two).includes("divider_height=30"));
-  assert.ok(checkDividerLabels(two).some((h) => !h.ok));
+  assert.ok(dl(two).some((h) => !h.ok));
 });

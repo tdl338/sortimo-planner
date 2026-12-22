@@ -2,7 +2,9 @@
 // scadexpert's spikes/scad/out/t137/bin_ts_facts.md; at 1.5 / 1.5 everything is v1.3's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIN, checkBin, checkDividerLabels, dividerCenters, geometry, thicknessIn, toDefines, WALL_RANGE, DIVIDER_RANGE } from "../../src/model/bin.ts";
+import { DEFAULT_BIN, checkBin, dividerCenters, geometry, thicknessIn, toDefines } from "../../src/model/bin.ts";
+import { holdersOf } from "../../src/model/plan.ts";
+import { LIMITS, answerOf } from "./answers.ts";
 import { widths, widthsOf, maxOf } from "../../src/model/dividers.ts";
 import { planOf } from "../../src/model/label-picker.ts";
 import { fromShareBytes, toShareBytes } from "../../src/model/share-bin.ts";
@@ -57,23 +59,22 @@ test("thicker crossing dividers narrow the rows between them; a holder entry is 
     return (dy[1]! - d / 2) - (dy[0]! + d / 2);
   };
   assert.ok(Math.abs(spanOf(1.5) - spanOf(2.5) - (2 * (2.5 - 1.5)) / 3) < 1e-9); // 3 equal rows share the 2 mm the two dividers took
-  assert.equal(checkDividerLabels({ ...base, dividerThickness: 2.5 }).length, 1);
+  const thick = { ...base, dividerThickness: 2.5 }; // T218: the generator's PLAN checks the entry
+  assert.equal(holdersOf(thick, answerOf(thick).plan!).length, 1);
 });
 
-test("lip margin: at W = 1.5 the old formula, results unchanged", () => {
-  const s = { ...DEFAULT_BIN, footprintX: 2, footprintY: 2, zonesX: "1,1", dividerLabels: "0,0,right", stackingLip: true };
-  assert.deepEqual(checkDividerLabels({ ...s, wallThickness: 1.5 }), checkDividerLabels(s));
-  for (const w of [1, 1.05, 2, 2.5]) for (const r of checkDividerLabels({ ...s, wallThickness: w })) assert.equal(typeof r.ok, "boolean");
-});
-
-test("checks: out of range blocks; thicknessIn clamps and rounds to 0.1", () => {
+test("checks: out of the generator's LIMITS blocks; thicknessIn clamps to them and rounds to 0.1", () => {
+  assert.deepEqual([LIMITS.wall, LIMITS.divider], [{ min: 1, max: 2.5 }, { min: 0.8, max: 2.5 }]);
   assert.ok(checkBin({ ...DEFAULT_BIN, wallThickness: 3 }).some((i) => i.code === "wall-thickness" && i.level === "block"));
   assert.ok(checkBin({ ...DEFAULT_BIN, dividerThickness: 0.5 }).some((i) => i.code === "divider-thickness"));
   assert.ok(!checkBin(DEFAULT_BIN).some((i) => /thickness/.test(i.code)));
-  assert.equal(thicknessIn(9, WALL_RANGE), 2.5);
-  assert.equal(thicknessIn(0.1, DIVIDER_RANGE), 0.8);
-  assert.equal(thicknessIn(1.26, WALL_RANGE), 1.3);
-  assert.equal(thicknessIn(NaN, WALL_RANGE), 1.5);
+  // T218: before LIMITS is known there is no form check (the generator's refusal says it) and no clamp.
+  assert.ok(!checkBin({ ...DEFAULT_BIN, wallThickness: 3 }, { limits: null }).some((i) => /thickness/.test(i.code)));
+  assert.equal(thicknessIn(9, null), 9);
+  assert.equal(thicknessIn(9, LIMITS.wall), 2.5);
+  assert.equal(thicknessIn(0.1, LIMITS.divider), 0.8);
+  assert.equal(thicknessIn(1.26, LIMITS.wall), 1.3);
+  assert.equal(thicknessIn(NaN, LIMITS.wall), 1.5);
 });
 
 test("old specs without the fields read as 1.5; links and library diff carry them", () => {
