@@ -225,11 +225,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="dv-blocks wide" id="dv-blocks">${dividerBlocksHtml(spec, (dv ??= openDivState(spec)))}</div>
         <label class="range-line" data-needs="dividers"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
         <label data-needs="dividers">Divider thickness (mm)<input name="dividerThickness" type="number" min="${DIVIDER_RANGE.min}" max="${DIVIDER_RANGE.max}" step="0.1" value="${spec.dividerThickness ?? DEFAULT_BIN.dividerThickness}"></label>
-        <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
-          <div class="zr-pair"><label>Across (ratios)<input name="zonesX" value="${escH(spec.zonesX)}"></label><label>Front to back (ratios)<input name="zonesY" value="${escH(spec.zonesY)}"></label></div>
-          <label data-needs="divcode">Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
-            <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker fills this in, and typing here updates the picker.</small></label>
-        </details>
+        <!-- T188: the ratios are storage only (spec and links); the divider control writes them here for read(). -->
+        <input type="hidden" name="zonesX" value="${escH(spec.zonesX)}"><input type="hidden" name="zonesY" value="${escH(spec.zonesY)}">
       </fieldset>
       <fieldset class="grp"><legend>Scoops <span class="muted size-hint">finger scoops, per wall</span></legend>
         <div class="wide chips" role="group" aria-label="Scoop walls">${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="chip-check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""} aria-label="Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall"><span>${cap(EDGE_LABEL[w.toLowerCase() as Edge])}</span></label>`).join("")}</div>
@@ -274,10 +271,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
   const progress = $<HTMLProgressElement>("progress");
 
-  // Labels view (WS-07, A45). `spec` holds the holder code; the field under "Advanced" writes into it.
-  const labelsIn = form.elements.namedItem("dividerLabels") as HTMLInputElement;
-  labelsIn.addEventListener("input", () => { spec = { ...spec, dividerLabels: labelsIn.value.trim() }; });
-  const setLabels = (t: string) => { spec = { ...spec, dividerLabels: t.trim() }; labelsIn.value = spec.dividerLabels; };
+  // Labels view (WS-07, A45). `spec` holds the holder code.
+  const setLabels = (t: string) => { spec = { ...spec, dividerLabels: t.trim() }; };
   const picker: LabelPicker = mountLabelPicker($("label-picker"), {
     form,
     getText: () => spec.dividerLabels,
@@ -405,7 +400,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       label: spec.label, shelf: !slot, slot,
       scoop: spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight,
       lip: spec.stackingLip, dividers: hasDiv,
-      divcode: hasDiv || !!spec.dividerLabels.trim(), // a stale code stays visible so it can be cleared
       depth: (spec.label && slot) || !!spec.dividerLabels.trim(), // they set the holder's fit too
       cards: (spec.label && slot) || !!spec.dividerLabels.trim(),
     };

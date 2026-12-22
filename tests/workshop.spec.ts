@@ -1,6 +1,6 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
-import { expect, test, type Locator, openLabels, setZones } from "./base";
+import { expect, test, type Locator, openLabels, setZones, addHolder } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -113,8 +113,8 @@ test.describe("I-15 control styles", () => {
     const toggle = page.locator(".cards-toggle");
     await expect(toggle).toContainText("1 card · Add to export"); // the label slot
     await page.evaluate(() => { (window as any).sortimo.dividerTest = 1; });
-    await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
-    await form.locator('input[name="dividerLabels"]').fill("0,0,right; 1,0,right");
+    await addHolder(page, "0,0,right");
+    await addHolder(page, "1,0,right");
     await expect(toggle).toContainText("3 cards · Add to export");
     await expect(page.locator("#cards-list")).toContainText("“Bits” 30 mm (label slot)");
     await expect(page.locator("#cards-list")).toContainText("2 × “Label” 30 mm");
@@ -183,8 +183,6 @@ test.describe("I-14 per-holder card text", () => {
     await expect(rows.nth(1).locator("input.lp-text")).toHaveAttribute("placeholder", "Label");
     await form.locator('input[name="cardText"]').fill("Std");
     await expect(rows.nth(1).locator("input.lp-text")).toHaveAttribute("placeholder", "Std");
-    // The code the generator gets is untouched by the texts.
-    await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("0,0,right; 1,0,right");
 
     // Saved with the bin, keyed by holder; removing a holder drops its text; the texts show on a reload from the library.
     await page.locator("#bin-name").fill("Nuts");
@@ -192,6 +190,7 @@ test.describe("I-14 per-holder card text", () => {
     await page.click("#sv-go");
     const spec = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec);
     expect(spec.holderTexts).toEqual([["0,0,right", "M5 nuts"]]);
+    expect(spec.dividerLabels).toBe("0,0,right; 1,0,right"); // the code the generator gets is untouched by the texts
     expect(spec.cardText).toBe("Std");
     await page.locator("#ws-view label", { hasText: "Labels" }).click();
     await expect(p.locator('li[data-entry="0,0,right"] input.lp-text')).toHaveValue("M5 nuts");

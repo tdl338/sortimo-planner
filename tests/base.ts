@@ -40,11 +40,22 @@ export async function openLabels(page: Page) {
   await expect(view).toBeChecked();
 }
 
-/** Set the divider ratios of the open bin. */
+/** Set the divider ratios of the open bin. They have no field (T188): the hidden inputs the divider control writes. */
 export async function setZones(page: Page, x?: string, y?: string) {
-  const adv = page.locator("#adv-labels");
-  await adv.evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
-  if (x !== undefined) await page.locator('#bin-form input[name="zonesX"]').fill(x);
-  if (y !== undefined) await page.locator('#bin-form input[name="zonesY"]').fill(y);
-  await adv.evaluate((d) => ((d as HTMLDetailsElement).open = false));
+  for (const [name, v] of [["zonesX", x], ["zonesY", y]] as const) {
+    if (v === undefined) continue;
+    await page.locator(`#bin-form input[name="${name}"]`).evaluate((i: HTMLInputElement, value) => {
+      i.value = value;
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+    }, v);
+  }
+}
+
+/** Put a card holder on a divider face ("column,row,face") in the Labels view. */
+export async function addHolder(page: Page, key: string) {
+  await openLabels(page);
+  const picker = page.locator("#label-picker"), cell = picker.locator(`[data-cell="${key.split(",").slice(0, 2).join(",")}"]`);
+  if ((await cell.getAttribute("aria-pressed")) !== "true") await cell.click();
+  await picker.locator(`[data-add="${key}"]`).click();
+  await expect(picker.locator(`li[data-entry="${key}"]`)).toHaveCount(1);
 }

@@ -280,9 +280,6 @@ form.bin.grouped input[type=range] { width:100%; }
 .lp-legend li { display:flex; align-items:center; gap:6px; }
 .lp-legend svg { width:26px; height:12px; }
 .lp-legend .lp-face { pointer-events:none; }
-details.advanced { margin-top:4px; }
-details.advanced > summary { cursor:pointer; color:var(--muted); font-size:13px; }
-details.advanced > label { margin-top:8px; display:block; }
 
 /* Library cards (PL-04, WS-04) */
 #lib-search { width:100%; box-sizing:border-box; font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:5px; margin-bottom:6px; }
@@ -1069,8 +1066,6 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 .ws-lib .lib-card { min-height:80px; box-sizing:border-box; }
 .ws-lib .lib-card .lib-body { min-width:0; }
 .ws-lib .lib-card .lib-body > .muted { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#bin-form .zr-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-#bin-form .zr-pair label { min-width:0; }
 #bin-form label.check { display:flex; font-size:13px; }
 #bin-form label.check > input[type=checkbox] { order:2; margin:0 0 0 auto; }
 

@@ -1,5 +1,5 @@
 // Lane N (T122) N-07a: a holder with no room for a card turns red-hatched; while Top shows, its line replaces checkBin's.
-import { expect, test } from "./base";
+import { expect, test, setZones, addHolder } from "./base";
 import { goHash } from "./reload";
 
 test("N-07a: no-fit holder is hatched red with one plain line; Top swaps it for the checkBin line", async ({ page }) => {
@@ -8,10 +8,9 @@ test("N-07a: no-fit holder is hatched red with one plain line; Top swaps it for 
   await form.locator('input[name="footprintX"]').fill("2");
   await form.locator('input[name="footprintY"]').fill("3");
   await form.locator('.dv-block[data-axis="x"]').getByText("Custom", { exact: true }).click();
-  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
-  await form.locator('input[name="zonesX"]').fill("14,40,40.5");
-  await form.locator('input[name="zonesY"]').fill("1,1,1");
-  await form.locator('input[name="dividerLabels"]').fill("0,1,front");
+  await setZones(page, "1,1,1", "1,1,1");
+  await addHolder(page, "0,1,front"); // it fits now; the narrow column below takes its room
+  await setZones(page, "14,40,40.5");
   await page.getByRole("radiogroup", { name: "Centre view" }).getByText("Top", { exact: true }).click();
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   const h = svg.locator('.dv-holder.nofit[data-holder="0,1,front"]');

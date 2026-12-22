@@ -2,7 +2,7 @@
 // and the geometry matches desktop OpenSCAD on the same shipped .scad files
 // (public/scad). Set OPENSCAD_BIN to the desktop binary; without it the
 // desktop comparison is skipped and only WASM renders are checked.
-import { test, expect } from "./base";
+import { test, expect, setZones } from "./base";
 import { goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -51,8 +51,7 @@ test("workshop UI renders the default bin and offers a download", async ({ page,
   // T113: the real render shows in the Workshop's 3D view (its own small viewer is gone).
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
   // T180: a field change keeps the last real render, dimmed, until the new bin's render comes.
-  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
-  await page.locator('#bin-form input[name="zonesX"]').fill("1,1");
+  await setZones(page, "1,1");
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-dim", "0", { timeout: 60_000 });
   await expect(page.locator("#details")).not.toHaveAttribute("open", "");
