@@ -126,7 +126,7 @@ test("a 120 radio list sets its lid spot and the lid map shows it; removing the 
   for (const k of ["330", "320", "120", "120"]) await g.getByRole("button", { name: `One more ${k}` }).click();
   const first = g.locator('fieldset.where >> nth=0'), second = g.locator('fieldset.where >> nth=1');
   await expect(first.locator("legend")).toHaveText("120 #1");
-  await expect(first.locator("input")).toHaveCount(5); // loose + left/right on the 330 and the 320
+  await expect(first.locator("input")).toHaveCount(6); // loose + left/right on the 330 and the 320 + on top of 120 #2 (A36)
   await expect(first.getByLabel("Loose")).toBeChecked();
   await expect(g.locator(".lid")).toHaveCount(2);
   await expect(g.locator(".lid .cd-lid text")).toHaveText(["Left spot", "Right spot", "Left spot", "Right spot"]);

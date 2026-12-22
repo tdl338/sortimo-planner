@@ -106,7 +106,7 @@ test("PL-01: an old layout off the nodes is named in the checks", () => {
   assert.match(issues[0]!.message, /off the floor nodes/);
 });
 
-test("lid spots: only 120s, each on one spot, none on a 120 (P-01, P-02)", () => {
+test("lid spots: only 120s, each on one spot; a 120 has one spot, no self or loop (P-01, P-02, A36)", () => {
   const big: CaseInstance = { id: "big", kind: "320", placements: [], lidSpots: ["s1", "s2"] };
   const s1: CaseInstance = { id: "s1", kind: "120", placements: [] };
   const s2: CaseInstance = { id: "s2", kind: "120", placements: [] };
@@ -115,8 +115,13 @@ test("lid spots: only 120s, each on one spot, none on a 120 (P-01, P-02)", () =>
   const msgs = lidIssues(proj({}, [big, bad, s1, s2])).map((i) => i.message);
   assert.ok(msgs.some((m) => m.includes("on two lid spots")));
   assert.ok(msgs.some((m) => m.includes("Only a T-BOXX 120")));
-  const on120: CaseInstance = { id: "s3", kind: "120", placements: [], lidSpots: ["s1", null] };
-  assert.ok(lidIssues(proj({}, [on120, s1])).some((i) => i.message.includes("has no lid spots")));
+  const on120: CaseInstance = { id: "s3", kind: "120", placements: [], lidSpots: ["s1"] };
+  assert.deepEqual(lidIssues(proj({}, [on120, s1])), []);
+  const self: CaseInstance = { id: "s4", kind: "120", placements: [], lidSpots: ["s4"] };
+  assert.ok(lidIssues(proj({}, [self])).some((i) => i.message.includes("itself")));
+  const a: CaseInstance = { id: "a", kind: "120", placements: [], lidSpots: ["b"] };
+  const b: CaseInstance = { id: "b", kind: "120", placements: [], lidSpots: ["a"] };
+  assert.ok(lidIssues(proj({}, [a, b])).some((i) => i.message.includes("each other")));
 });
 
 import { lidSpotCenters, OUTER_MM } from "../../src/model/cases.ts";
