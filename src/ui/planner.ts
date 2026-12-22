@@ -195,6 +195,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   // A30: the plan follows the color picker while it is open; #sel is left alone then, as rebuilding it would close the picker.
   let keepSel = false;
+  let skipped = false; // a redraw held back while a bin name is typed
   const customSwatch = (t: ReturnType<typeof binTint>) => {
     const on = isCustomTint(t), c = tintColors(t);
     return `<label class="tint tint-custom${on ? " on" : ""}" title="Custom color"${on ? ` style="background:${c.bg};border-color:${c.bd}"` : ""}><input type="color" id="tint-custom" value="${(on ? t : c.bg).toLowerCase()}" aria-label="Custom color"></label>`;
@@ -297,8 +298,9 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         });
       };
       el.querySelector<HTMLInputElement>("#sel-name")?.addEventListener("change", (ev) => {
-        const v = (ev.target as HTMLInputElement).value.trim();
-        if (!v || v === look?.name) return;
+        const box = ev.target as HTMLInputElement, v = box.value.trim();
+        box.defaultValue = box.value; // committed: redraws go on
+        if (!v || v === look?.name) return void (skipped && render());
         if (b) return shared(`Rename ${look!.name}`, "This project gets its own copy of the bin, with the new name.", true, (lb) => { tintDesign(lb, binTint(designBin(lb))); renameDesign(lb, v); });
         store.update((pr) => {
           const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
@@ -924,6 +926,14 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   });
   ro.observe(svg);
 
-  const unsub = store.subscribe(() => { if (!el.isConnected || !svg.isConnected) { ro.disconnect(); return unsub(); } render(); });
+  const drawnFor = store.id;
+  const unsub = store.subscribe(() => {
+    if (!el.isConnected || !svg.isConnected) { ro.disconnect(); return unsub(); }
+    // A60: a save in another tab doesn't wipe a bin name being typed; the panel catches up when the name is committed.
+    const i = document.activeElement;
+    if (i instanceof HTMLInputElement && i.id === "sel-name" && i.value !== i.defaultValue && store.id === drawnFor) return void (skipped = true);
+    skipped = false;
+    render();
+  });
   render();
 }

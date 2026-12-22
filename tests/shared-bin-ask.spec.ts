@@ -207,6 +207,43 @@ test("a share link arriving while a shared bin's name is typed waits for the ans
   await expect(page.locator("#sel-name")).toHaveValue("Bolts");
 });
 
+test("another tab's save doesn't wipe a bin name being typed", async ({ page, context }) => {
+  await twoProjects(page);
+  await expect.poll(async () => (await storedProject(page))?.cases[0]?.placements.length).toBe(1);
+  const other = await context.newPage(); // opens Kitchen drawers too; it goes to Service van
+  await other.goto("./#planner");
+  await openRow(other, "Service van");
+  await selectFirst(page);
+  await page.fill("#sel-name", "Screws"); // not committed yet
+  await other.evaluate(() => {
+    const { store } = (window as unknown as { sortimo: { store: { update: (f: (p: { name: string }) => void) => void; flush: () => void } } }).sortimo;
+    store.update((p) => { p.name = "Vans"; });
+    store.flush();
+  });
+  await page.waitForTimeout(500); // for the storage event; looking at the panel would leave the box
+  await expect(page.locator("#sel-name")).toHaveValue("Screws");
+  await page.press("#sel-name", "Enter");
+  await expect(ask(page)).toContainText("Vans");
+  await everywhere(page);
+  await expect.poll(() => names(page)).toEqual(["Screws"]);
+});
+
+test("guided step 3: Update v1 asks, and This project only moves the step to the copy", async ({ page }) => {
+  await twoProjects(page, false);
+  await page.click('[data-add-case="330"]'); // H95
+  await placeType(page, "2x1");
+  await goHash(page, "./#guided/bins");
+  await page.locator(".step-bins .seg label", { hasText: "H95" }).click();
+  await page.click("#guided-next");
+  await page.click("#gl-ch-update");
+  await expect(ask(page)).toContainText("Update v1 of 2x1");
+  await hereOnly(page);
+  await expect.poll(async () => (await savedBins(page)).map((b) => `${b.versions[0]!.bin.name} ${b.versions[0]!.bin.spec.height}`).sort()).toEqual(["2x1 (2) H95", "2x1 H63"].sort());
+  await goHash(page, "./#planner");
+  await selectFirst(page);
+  await expect(page.locator("#sel-name")).toHaveValue("2x1 (2)");
+});
+
 test("a rename in another tab stays when a Workshop that didn't touch the name saves", async ({ page, context }) => {
   await twoProjects(page, false);
   await placeType(page, "2x1");
