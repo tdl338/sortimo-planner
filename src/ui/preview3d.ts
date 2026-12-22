@@ -8,7 +8,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { newId, store } from "../state.ts";
 import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
 import { BIN_FLOOR_MM, dividerCenters, geometry, withDefaults, type BinSpec } from "../model/bin.ts";
-import { footprint, specOf, caseLabel, placedSpec } from "../model/layout.ts";
+import { footprint, specOf, caseLabel, placedSpec, placed } from "../model/layout.ts";
 import { planPanelHtml } from "./assembly-plan.ts";
 import { binTint, tintColors, type Tint } from "./bin-draw.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
@@ -129,9 +129,9 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   inst.placements.forEach((pl, i) => {
     const s = specOf(p.library, pl);
     if (!s) return;
-    const lb = p.library.find((b) => b.id === pl.binId);
+    const r = placed(p, pl);
     const { w, h } = footprint(s, pl.rot);
-    const bin = buildBin(placedSpec(inst.kind, s, pl.rot), pl.rot, mats.bin(lb ? binTint(lb) : "gray"), mats);
+    const bin = buildBin(placedSpec(inst.kind, s, pl.rot), pl.rot, mats.bin(r ? binTint(r) : "gray"), mats);
     bin.name = `bin-${i}`;
     // The bin's center on the floor; its own rotation turns the label edge and the dividers (AS-05).
     bin.position.set(pl.x * CELL_MM + (w * CELL_MM) / 2, pl.y * CELL_MM + (h * CELL_MM) / 2, 0);

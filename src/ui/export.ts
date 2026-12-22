@@ -13,7 +13,7 @@ import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, 
 import { binTint, tintColors } from "./bin-draw.ts";
 import { heightTag } from "./assembly-plan.ts";
 import { CASES } from "../model/cases.ts";
-import { caseLabel, placedSpec } from "../model/layout.ts";
+import { caseLabel, placedSpec, specOf } from "../model/layout.ts";
 import { cacheKey, exportItems, placementKey, sameBin, type ExportItem } from "../export/items.ts";
 import { evictOtherGenerators, getStl, putStl } from "../export/cache.ts";
 import { safeName, uniqueNames, zip } from "../export/zip.ts";
@@ -26,7 +26,7 @@ const ENTRY = "sortimo_bin_v1.3.scad";
 export function rowsOfCase(p: Project, c: CaseInstance, rows: Row[]): { row: Row; n: number }[] {
   const out: { row: Row; n: number }[] = [];
   for (const pl of c.placements) {
-    const spec = p.library.find((b) => b.id === pl.binId)?.versions.find((v) => v.n === pl.version)?.spec;
+    const spec = specOf(p.library, pl);
     const ps = spec && placedSpec(c.kind, spec, pl.rot);
     const row = rows.find((r) => r.item.key === placementKey(c.kind, spec, pl)) ?? (ps && rows.find((r) => r.item.kind !== "card" && sameBin(r.item.spec, ps)));
     if (!row) continue;
@@ -107,7 +107,7 @@ const waitForEngine = (client: RenderClient) => new Promise<string>((resolve, re
 /** Where a bin sits in the run order: "By case" follows the cases, "Small first" the footprint. */
 function orderKey(r: Row): number {
   if (state.order === "small") return r.item.spec.footprintX * r.item.spec.footprintY;
-  const i = store.project.cases.findIndex((c) => c.placements.some((q) => placementKey(c.kind, store.project.library.find((b) => b.id === q.binId)?.versions.find((v) => v.n === q.version)?.spec, q) === r.item.key));
+  const i = store.project.cases.findIndex((c) => c.placements.some((q) => placementKey(c.kind, specOf(store.project.library, q), q) === r.item.key));
   return i < 0 ? Infinity : i;
 }
 

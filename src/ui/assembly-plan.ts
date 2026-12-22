@@ -2,7 +2,7 @@
 // renderer as the Planner: case-draw.ts and bin-draw.ts), the project print list, and the export time.
 import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
 import { heightMm, type BinSpec } from "../model/bin.ts";
-import { rectOf, specOf, caseLabel, placedSpec } from "../model/layout.ts";
+import { rectOf, specOf, caseLabel, placedSpec, placed } from "../model/layout.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { exportItems } from "../export/items.ts";
@@ -47,7 +47,7 @@ export function planSvg(p: Project, inst: CaseInstance, width: number, picked?: 
     const r = rectOf(p.library, pl), s = specOf(p.library, pl);
     if (!r || !s) return;
     const rect = { x: r.x * CELL_MM, y: (c.cellsY - r.y - r.h) * CELL_MM, w: r.w * CELL_MM, h: r.h * CELL_MM };
-    const lb = p.library.find((b) => b.id === pl.binId);
+    const lb = placed(p, pl);
     // I-19: the lane A drawing with its lines (dividers, label band) at this small scale, and the picked bin's handles.
     bins += `<g class="ap-bin${i === picked ? " sel" : ""}" data-ap="${i}" style="cursor:pointer">` +
       binSvg(placedSpec(inst.kind, s, pl.rot), rect, pl.rot, { name: s.labelText || lb?.name || "", pxPerMm: ppm, tint: lb ? binTint(lb) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `ap${i}`, lines: true, selected: i === picked }) + `</g>`;
@@ -60,7 +60,7 @@ export function planSvg(p: Project, inst: CaseInstance, width: number, picked?: 
 export function planPanelHtml(p: Project, inst: CaseInstance, width = 300, picked?: number): string {
   const c = CASES[inst.kind], n = inst.placements.length, pl = printList(p);
   const pp = picked === undefined ? undefined : inst.placements[picked], ps = pp && specOf(p.library, pp), pr = pp && rectOf(p.library, pp);
-  const pickedLine = pp && ps && pr ? `<p class="hint" id="p3-picked"><b>${esc(p.library.find((b) => b.id === pp.binId)?.name ?? ps.labelText ?? "Bin")}</b> v${pp.version} · ${num(pr.w)} × ${num(pr.h)} · ${heightTag(ps)} · ${planPlace(inst.kind, pr)}</p>`
+  const pickedLine = pp && ps && pr ? `<p class="hint" id="p3-picked"><b>${esc(placed(p, pp)?.name ?? "Bin")}</b>${pp.version ? ` v${pp.version}` : " · loose"} · ${num(pr.w)} × ${num(pr.h)} · ${heightTag(ps)} · ${planPlace(inst.kind, pr)}</p>`
     : n ? `<p class="muted hint" id="p3-picked">Click a bin in the plan to select it.</p>` : "";
   const rows = pl.rows.map((r) => `<li data-print-row="${esc(r.size)}|${r.height}"><span>${r.size} · ${r.height}</span><b>× ${r.count}</b></li>`).join("");
   return `<h2>${esc(c.name)} · plan</h2>` +
