@@ -24,8 +24,8 @@ import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, setLimitsSource, toDefines } from "./model/bin.ts";
 import { addIcon, type IconName } from "./ui/icons.ts";
-import { fitFor, fitNow, limitsNow, planFor, planStats, preloadRules, probeFor, rulesOnPage } from "./render/plan-client.ts";
-import { fitSpec, onDefaults, setRulesSource } from "./model/defaults.ts";
+import { fitFor, fitNow, limitsNow, onPlan, planFor, planStats, preloadRules, probeFor, rulesOnPage } from "./render/plan-client.ts";
+import { fitSpec, onDefaults, relimitDefaults, setRulesSource } from "./model/defaults.ts";
 
 initTheme();
 const client = new RenderClient();
@@ -36,6 +36,7 @@ setRulesSource({ fit: fitNow, askFit: fitFor });
 setLimitsSource(limitsNow);
 if (!(window as { __sortimoNoPreload?: boolean }).__sortimoNoPreload) preloadRules(fitSpec()); // the flag: tests/t218-rules.spec.ts A/B
 onDefaults(() => preloadRules(fitSpec()));
+onPlan(() => relimitDefaults()); // stored values come into the LIMITS range when it lands
 
 // J-03: the frames' tabs (Plan / Workshop / Assembly / Export). About and How it works are footer links, not tabs.
 const TABS: { id: string; label: string; tab?: false; mount: (el: HTMLElement) => void }[] = [
@@ -180,4 +181,4 @@ const poll = setInterval(() => {
 
 // Test hook for the Playwright smoke test (tests/smoke.spec.ts).
 (window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store, canStack, autoCache: { size: cacheSize },
-  plan: { stats: planStats, onPage: rulesOnPage, planFor, probeFor } };
+  plan: { stats: planStats, onPage: rulesOnPage, planFor, probeFor, fitNow, fitFor, limitsNow, fitSpec } };

@@ -52,6 +52,28 @@ for (const preload of [true, false]) {
   });
 }
 
+// Q64: the preload is the FIT run for the saved defaults; it brings the generator's LIMITS and FIT table with it, and the
+// form fields take their ranges from LIMITS (no planner copy).
+test("the preload brings LIMITS and the FIT table from the WASM rules entry; fields take LIMITS ranges", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "desktop");
+  test.setTimeout(120_000);
+  await goHash(page, "#workshop");
+  await page.waitForFunction(() => (window as any).sortimo?.plan.stats.firstAnswerAt > 0, null, { timeout: 60_000 });
+  const m = await page.evaluate(() => {
+    const P = (window as any).sortimo.plan, fit = P.fitNow(P.fitSpec());
+    return { first: P.stats.runs[0]?.kind, limits: P.limitsNow(), rows: fit?.length ?? -1, fits: fit?.filter((r: any) => r.fits).length ?? -1, onPage: P.onPage() };
+  });
+  expect(m.first).toBe("fit");
+  expect(m.onPage).toBe(false);
+  expect(m.limits?.wall).toEqual({ min: 1, max: 2.5 });
+  expect(m.limits?.divider).toEqual({ min: 0.8, max: 2.5 });
+  expect(m.rows).toBe(16);
+  expect(m.fits).toBe(16); // the default label is the shelf: every length fits
+  const wall = page.locator('input[data-limit="wall"]').first();
+  await expect(wall).toHaveAttribute("min", "1");
+  await expect(wall).toHaveAttribute("max", "2.5");
+});
+
 test("face probes in the rules worker: 2x3, 6x4, 8x6 (no page-thread fallback)", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "desktop");
   test.setTimeout(180_000);

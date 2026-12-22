@@ -1,6 +1,6 @@
 // T202 (A52): the Settings page: starting values for new bins, saved in this browser on every change.
 import { DEFAULT_BIN, EDGE_LABEL, LABEL_STYLE_NAME, type Edge, type LabelStyle } from "../model/bin.ts";
-import { DEFAULT_RULES, currentDefaults, newBinSpec, numberRule, saveDefaults, slotCardDepthMax, type DefaultKey, type Defaults } from "../model/defaults.ts";
+import { DEFAULT_RULES, currentDefaults, onDefaults, newBinSpec, numberRule, saveDefaults, slotCardDepthMax, type DefaultKey, type Defaults } from "../model/defaults.ts";
 import { onPlan } from "../render/plan-client.ts";
 import { refreshDraft } from "./workshop.ts";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../theme.ts";
@@ -91,6 +91,8 @@ export function mountSettings(el: HTMLElement, done: () => void) {
   fill();
   // LIMITS may land after the page opens (a cold start): the ranges and the note follow. Stops with the page.
   const unwatch = onPlan(() => { if (!form.isConnected) unwatch(); else ranges(); });
+  // ...and stored values brought into that range then (relimitDefaults) show here.
+  const unfollow = onDefaults(() => { if (!form.isConnected) unfollow(); else fill(); });
 
   form.addEventListener("change", (ev) => {
     const input = ev.target as HTMLInputElement, k = input.name as DefaultKey;

@@ -109,6 +109,16 @@ export function saveDefaults(patch: Defaults) {
 }
 
 /**
+ * T218 (Q64): stored values are read before the generator's LIMITS is known (a cold start), so out-of-range ones are
+ * kept then. When LIMITS lands they come into range (saved, and the listeners told). True when anything changed.
+ */
+export function relimitDefaults(): boolean {
+  if (!currentLimits() || JSON.stringify(sanitizeDefaults(saved)) === JSON.stringify(saved)) return false;
+  saveDefaults({});
+  return true;
+}
+
+/**
  * T218 (Q64): the spec the generator's FIT table is asked for: the saved defaults at the standard size, with the label
  * on (a bin whose label is turned on later must fit too). FIT varies the length along the label edge; the rest is this.
  */
