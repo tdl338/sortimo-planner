@@ -52,8 +52,11 @@ body { margin: 0; }
 #engine { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .muted { color:var(--muted); }
 main { padding:20px; }
-/* Text pages keep a readable line length; working views use the full width. */
-.about { max-width:1100px; }
+/* A28: About and How it works fill the page width like the working views. Their topics sit in as many columns as fit,
+   and running text stops at 75ch, so lines stay readable. */
+.about :is(p, ul) { max-width:75ch; }
+.about-cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap:0 32px; align-items:start; }
+.about-cols > section { min-width:0; }
 .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px 20px; }
 .placeholder { color:var(--muted); }
 form.bin { display:grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap:12px 20px; }
@@ -70,6 +73,7 @@ pre.log { max-height:220px; overflow:auto; background:var(--bg); padding:10px; b
 .about table { border-collapse:collapse; margin:8px 0 16px; width:100%; }
 .about th, .about td { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; font-size:13px; }
 .about a { color:var(--accent); }
+@media (min-width: 1000px) and (min-height: 600px) { .panel.about { min-height:100%; box-sizing:border-box; border:0; border-radius:0; padding:12px 28px; } } /* edge to edge, as Plan and Workshop (A28) */
 
 .site-footer { padding: 12px 16px; font-size: 12px; border-top: 1px solid var(--line); margin-top: 24px; }
 .result { display:flex; flex-direction:column; align-items:flex-start; gap:12px; margin-top:12px; padding:12px 14px; border-radius:6px; border:1px solid var(--line); }
