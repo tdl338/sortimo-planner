@@ -1,0 +1,752 @@
+{
+ "generator": "9a65080",
+ "cases": [
+  {
+   "name": "1x1 all four faces, label back",
+   "spec": {
+    "height": 45,
+    "dividerLabels": "0,0,left;0,0,right;0,0,front;0,0,back"
+   },
+   "holders": [
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -23.125,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 44.0,
+     "cardLength": 20.0,
+     "outer": true
+    },
+    {
+     "entry": "0,0,right",
+     "ok": true,
+     "x": 23.125,
+     "y": 0.0,
+     "angle": -90.0,
+     "top": 44.0,
+     "cardLength": 20.0,
+     "outer": true
+    },
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": 0.0,
+     "y": -23.125,
+     "angle": 180.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,0,back",
+     "ok": false,
+     "reason": "the back wall has the label shelf (no room for a holder under it)"
+    }
+   ]
+  },
+  {
+   "name": "2x1 lip, three outer walls + label wall",
+   "spec": {
+    "height": 45,
+    "footprintX": 2,
+    "zonesX": "1,1",
+    "stackingLip": true,
+    "dividerLabels": "0,0,left;0,0,front;1,0,right;0,0,back"
+   },
+   "holders": [
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -49.0,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 41.5,
+     "cardLength": 20.0,
+     "outer": true,
+     "channel": 20.6
+    },
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": -24.875,
+     "y": -23.125,
+     "angle": 180.0,
+     "top": 41.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "1,0,right",
+     "ok": true,
+     "x": 49.0,
+     "y": 0.0,
+     "angle": -90.0,
+     "top": 41.5,
+     "cardLength": 20.0,
+     "outer": true,
+     "channel": 20.6
+    },
+    {
+     "entry": "0,0,back",
+     "ok": false,
+     "reason": "the back wall has the label shelf (no room for a holder under it)"
+    }
+   ]
+  },
+  {
+   "name": "2x2 no label lip, every outer face",
+   "spec": {
+    "height": 45,
+    "footprintX": 2,
+    "footprintY": 2,
+    "zonesX": "1,1",
+    "zonesY": "1,1",
+    "label": false,
+    "stackingLip": true,
+    "dividerLabels": "0,0,left;0,0,front;1,1,right;1,1,back;0,1,back;1,0,front;0,1,left;1,0,right"
+   },
+   "holders": [
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -49.0,
+     "y": -24.875,
+     "angle": 90.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": -24.875,
+     "y": -49.0,
+     "angle": 180.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "1,1,right",
+     "ok": true,
+     "x": 49.0,
+     "y": 24.875,
+     "angle": -90.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "1,1,back",
+     "ok": true,
+     "x": 24.875,
+     "y": 49.0,
+     "angle": 0.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "0,1,back",
+     "ok": true,
+     "x": -24.875,
+     "y": 49.0,
+     "angle": 0.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "1,0,front",
+     "ok": true,
+     "x": 24.875,
+     "y": -49.0,
+     "angle": 180.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "0,1,left",
+     "ok": true,
+     "x": -49.0,
+     "y": 24.875,
+     "angle": 90.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "1,0,right",
+     "ok": true,
+     "x": 49.0,
+     "y": -24.875,
+     "angle": -90.0,
+     "top": 42.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    }
+   ]
+  },
+  {
+   "name": "2x2 corner partners (outer + divider)",
+   "spec": {
+    "height": 45,
+    "footprintX": 2,
+    "footprintY": 2,
+    "zonesX": "1,1",
+    "zonesY": "1,1",
+    "label": false,
+    "dividerLabels": "0,0,left;0,0,front;0,0,right;0,0,back"
+   },
+   "holders": [
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -49.0,
+     "y": -24.875,
+     "angle": 90.0,
+     "top": 45.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": -24.875,
+     "y": -49.0,
+     "angle": 180.0,
+     "top": 45.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,0,right",
+     "ok": true,
+     "x": -0.75,
+     "y": -24.875,
+     "angle": -90.0,
+     "top": 45.0,
+     "cardLength": 30.0,
+     "outer": false
+    },
+    {
+     "entry": "0,0,back",
+     "ok": true,
+     "x": -24.875,
+     "y": -0.75,
+     "angle": 0.0,
+     "top": 45.0,
+     "cardLength": 30.0,
+     "outer": false
+    }
+   ]
+  },
+  {
+   "name": "2x1 scoop front R10",
+   "spec": {
+    "height": 45,
+    "footprintX": 2,
+    "scoopFront": true,
+    "scoopRadius": 10,
+    "dividerLabels": "0,0,front;0,0,left"
+   },
+   "holders": [
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": 0.0,
+     "y": -23.125,
+     "angle": 180.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -49.0,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 44.0,
+     "cardLength": 20.0,
+     "outer": true
+    }
+   ]
+  },
+  {
+   "name": "2x1 scoop front R30 (scoop warn)",
+   "spec": {
+    "height": 45,
+    "footprintX": 2,
+    "scoopFront": true,
+    "scoopRadius": 30,
+    "dividerLabels": "0,0,front;0,0,left"
+   },
+   "holders": [
+    {
+     "entry": "0,0,front",
+     "ok": false,
+     "reason": "compartment [0, 0] front side: a finger scoop rises above the holder's bottom (z 33.1); raise the dividers or drop the scoop"
+    },
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -49.0,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 44.0,
+     "cardLength": 20.0,
+     "outer": true
+    }
+   ]
+  },
+  {
+   "name": "1x1 h25 lip (too low)",
+   "spec": {
+    "height": 25,
+    "stackingLip": true,
+    "dividerLabels": "0,0,front;0,0,left"
+   },
+   "holders": [
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": 0.0,
+     "y": -23.125,
+     "angle": 180.0,
+     "top": 21.5,
+     "cardLength": 20.0,
+     "outer": true,
+     "channel": 20.6
+    },
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -23.125,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 21.5,
+     "cardLength": 20.0,
+     "outer": true,
+     "channel": 20.6
+    }
+   ]
+  },
+  {
+   "name": "2x1 H63 lip",
+   "spec": {
+    "height": "H63",
+    "footprintX": 2,
+    "stackingLip": true,
+    "dividerLabels": "0,0,front;0,0,left"
+   },
+   "holders": [
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": 0.0,
+     "y": -23.125,
+     "angle": 180.0,
+     "top": 60.0,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -49.0,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 60.0,
+     "cardLength": 20.0,
+     "outer": true,
+     "channel": 20.6
+    }
+   ]
+  },
+  {
+   "name": "1x1 T189 label strip clamp",
+   "spec": {
+    "height": 45,
+    "zonesX": "1,1",
+    "dividerLabels": "0,0,right;1,0,left;1,0,right"
+   },
+   "holders": [
+    {
+     "entry": "0,0,right",
+     "ok": true,
+     "x": -0.75,
+     "y": -2.125,
+     "angle": -90.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": false
+    },
+    {
+     "entry": "1,0,left",
+     "ok": true,
+     "x": 0.75,
+     "y": -2.125,
+     "angle": 90.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": false
+    },
+    {
+     "entry": "1,0,right",
+     "ok": true,
+     "x": 23.125,
+     "y": 0.0,
+     "angle": -90.0,
+     "top": 44.0,
+     "cardLength": 20.0,
+     "outer": true
+    }
+   ]
+  },
+  {
+   "name": "1x1 T179 lowered divider",
+   "spec": {
+    "height": 45,
+    "zonesY": "4,1",
+    "dividerLabels": "0,0,back;0,1,front;0,0,front"
+   },
+   "holders": [
+    {
+     "entry": "0,0,back",
+     "ok": true,
+     "x": 0.0,
+     "y": 12.675,
+     "angle": 0.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": false
+    },
+    {
+     "entry": "0,1,front",
+     "ok": true,
+     "x": 0.0,
+     "y": 14.175,
+     "angle": 180.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": false
+    },
+    {
+     "entry": "0,0,front",
+     "ok": true,
+     "x": 0.0,
+     "y": -23.125,
+     "angle": 180.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": true
+    }
+   ]
+  },
+  {
+   "name": "0.5x2 span warn",
+   "spec": {
+    "height": 45,
+    "footprintX": 0.5,
+    "footprintY": 2,
+    "zonesY": "1,1",
+    "dividerLabels": "0,0,back;0,0,left;0,1,front"
+   },
+   "holders": [
+    {
+     "entry": "0,0,back",
+     "ok": false,
+     "reason": "compartment [0, 0] back side has 21.7 mm clear; the shortest card (20 mm) needs 23 mm"
+    },
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -10.1875,
+     "y": -24.875,
+     "angle": 90.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,1,front",
+     "ok": false,
+     "reason": "compartment [0, 1] front side has 21.7 mm clear; the shortest card (20 mm) needs 23 mm"
+    }
+   ]
+  },
+  {
+   "name": "2x1 slot label front, lip",
+   "spec": {
+    "height": 45,
+    "footprintX": 2,
+    "labelStyle": "slot",
+    "labelEdge": "front",
+    "stackingLip": true,
+    "dividerLabels": "0,0,front;0,0,back;0,0,left"
+   },
+   "holders": [
+    {
+     "entry": "0,0,front",
+     "ok": false,
+     "reason": "the front wall has the label shelf (no room for a holder under it)"
+    },
+    {
+     "entry": "0,0,back",
+     "ok": true,
+     "x": 0.0,
+     "y": 23.125,
+     "angle": 0.0,
+     "top": 41.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -49.0,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 41.5,
+     "cardLength": 20.0,
+     "outer": true,
+     "channel": 20.6
+    }
+   ]
+  },
+  {
+   "name": "3x1 label left, zones 1,2,1",
+   "spec": {
+    "height": 45,
+    "footprintX": 3,
+    "zonesX": "1,2,1",
+    "labelEdge": "left",
+    "dividerLabels": "0,0,left;2,0,right;1,0,front;1,0,left"
+   },
+   "holders": [
+    {
+     "entry": "0,0,left",
+     "ok": false,
+     "reason": "the left wall has the label shelf (no room for a holder under it)"
+    },
+    {
+     "entry": "2,0,right",
+     "ok": true,
+     "x": 74.875,
+     "y": 0.0,
+     "angle": -90.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "1,0,front",
+     "ok": true,
+     "x": 0.0,
+     "y": -23.125,
+     "angle": 180.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "1,0,left",
+     "ok": true,
+     "x": -36.6875,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 44.0,
+     "cardLength": 30.0,
+     "outer": false
+    }
+   ]
+  },
+  {
+   "name": "2x3 grid label back lip, scoop back",
+   "spec": {
+    "height": 63,
+    "footprintX": 2,
+    "footprintY": 3,
+    "zonesX": "1,1",
+    "zonesY": "1,1,1",
+    "stackingLip": true,
+    "scoopBack": true,
+    "dividerLabels": "0,2,back;1,2,right;0,1,left;1,0,front;0,0,back;1,1,left"
+   },
+   "holders": [
+    {
+     "entry": "0,2,back",
+     "ok": false,
+     "reason": "the back wall has the label shelf (no room for a holder under it)"
+    },
+    {
+     "entry": "1,2,right",
+     "ok": true,
+     "x": 49.0,
+     "y": 49.625,
+     "angle": -90.0,
+     "top": 59.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "0,1,left",
+     "ok": true,
+     "x": -49.0,
+     "y": -3.55271e-15,
+     "angle": 90.0,
+     "top": 59.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "1,0,front",
+     "ok": true,
+     "x": 24.875,
+     "y": -74.875,
+     "angle": 180.0,
+     "top": 59.5,
+     "cardLength": 30.0,
+     "outer": true,
+     "channel": 30.6
+    },
+    {
+     "entry": "0,0,back",
+     "ok": true,
+     "x": -24.875,
+     "y": -25.9583,
+     "angle": 0.0,
+     "top": 59.5,
+     "cardLength": 30.0,
+     "outer": false
+    },
+    {
+     "entry": "1,1,left",
+     "ok": true,
+     "x": 0.75,
+     "y": -3.55271e-15,
+     "angle": 90.0,
+     "top": 59.5,
+     "cardLength": 30.0,
+     "outer": false
+    }
+   ]
+  },
+  {
+   "name": "1x2 dividers 20% (too low)",
+   "spec": {
+    "height": 63,
+    "footprintY": 2,
+    "zonesY": "1,1",
+    "dividerHeight": 20,
+    "dividerLabels": "0,0,back;0,0,left"
+   },
+   "holders": [
+    {
+     "entry": "0,0,back",
+     "ok": false,
+     "reason": "divider too low for a 8 mm card (needs a 15.9 mm divider top)"
+    },
+    {
+     "entry": "0,0,left",
+     "ok": false,
+     "reason": "divider too low for a 8 mm card (needs a 15.9 mm divider top)"
+    }
+   ]
+  },
+  {
+   "name": "0.5x1 outer walls, no label",
+   "spec": {
+    "height": 45,
+    "footprintX": 0.5,
+    "label": false,
+    "dividerLabels": "0,0,left;0,0,front;0,0,back"
+   },
+   "holders": [
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -10.1875,
+     "y": 0.0,
+     "angle": 90.0,
+     "top": 45.0,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,0,front",
+     "ok": false,
+     "reason": "compartment [0, 0] front side has 7.6 mm clear; the shortest card (20 mm) needs 23 mm"
+    },
+    {
+     "entry": "0,0,back",
+     "ok": false,
+     "reason": "compartment [0, 0] back side has 7.6 mm clear; the shortest card (20 mm) needs 23 mm"
+    }
+   ]
+  },
+  {
+   "name": "1x2 low dividers 50%",
+   "spec": {
+    "height": 63,
+    "footprintY": 2,
+    "zonesY": "1,1",
+    "dividerHeight": 50,
+    "dividerLabels": "0,0,back;0,0,left;0,1,right;0,1,back"
+   },
+   "holders": [
+    {
+     "entry": "0,0,back",
+     "ok": true,
+     "x": 0.0,
+     "y": -0.75,
+     "angle": 0.0,
+     "top": 31.5,
+     "cardLength": 30.0,
+     "outer": false
+    },
+    {
+     "entry": "0,0,left",
+     "ok": true,
+     "x": -23.125,
+     "y": -24.875,
+     "angle": 90.0,
+     "top": 31.5,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,1,right",
+     "ok": true,
+     "x": 23.125,
+     "y": 23.75,
+     "angle": -90.0,
+     "top": 31.5,
+     "cardLength": 30.0,
+     "outer": true
+    },
+    {
+     "entry": "0,1,back",
+     "ok": false,
+     "reason": "the back wall has the label shelf (no room for a holder under it)"
+    }
+   ]
+  }
+ ]
+}
