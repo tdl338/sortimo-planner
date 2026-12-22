@@ -1345,3 +1345,26 @@ dialog.gl-save h3 { margin:0 0 6px; }
   .label-picker .lp-legend { order:3; }
   .label-picker .lp-stage { --maxh:calc(55vh - 2 * var(--band) - 22px); }
 }
+
+/* ==== A60 projects panel (T227): start ==== */
+/* The name box's width never follows the text, so the tabs stay put while a name is typed (rename bug 7). */
+.projectbar #project-name { field-sizing:fixed; width:200px; min-width:96px; max-width:200px; flex:0 1 200px; text-overflow:ellipsis; }
+#project-pop { width:340px; box-sizing:border-box; gap:6px; }
+.proj-title { margin:2px 6px 0; font-size:12px; font-weight:600; color:var(--muted); }
+#project-list { list-style:none; margin:0; padding:0; max-height:60vh; overflow-y:auto; }
+#project-list li { display:flex; align-items:center; gap:2px; border-radius:6px; }
+#project-list li:hover { background:var(--bg); }
+#project-list .proj-open { flex:1 1 auto; min-width:0; display:grid; grid-template-columns:14px minmax(0,1fr); column-gap:6px; align-items:center; padding:5px 6px; border:0; background:none; font:inherit; font-size:13px; text-align:left; color:var(--ink); }
+#project-list .proj-check { grid-row:1 / span 2; color:var(--accent); }
+#project-list .proj-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#project-list .proj-meta { grid-column:2; font-size:12px; }
+#project-list [aria-current] .proj-name { font-weight:600; }
+#project-list .proj-act { flex:none; display:inline-flex; padding:5px 6px; color:var(--muted); }
+#project-list .proj-act:hover { color:var(--ink); background:var(--neutral-l); }
+#project-list .proj-rename { flex:1 1 auto; min-width:0; margin:6px 4px 6px 26px; padding:4px 6px; border:1px solid var(--accent); border-radius:6px; font:inherit; font-size:13px; }
+.proj-actions { display:flex; flex-wrap:wrap; gap:4px; border-top:1px solid var(--line); padding-top:6px; }
+.proj-actions button { display:inline-flex; align-items:center; gap:6px; }
+.proj-note { margin:0 6px 2px; font-size:12px; }
+#save-failed { font-size:12px; font-weight:600; color:var(--bad); }
+#save-failed:empty { display:none; }
+/* ==== A60 projects panel (T227): end ==== */

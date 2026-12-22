@@ -19,6 +19,12 @@ export async function goHash(page: Page, hash: string) {
   await page.evaluate((x) => { if (location.hash !== x) location.hash = x; }, h);
 }
 
+/** The open project as this browser saved it (A60: one key per project); null before it is stored. */
+export const storedProject = (page: Page) => page.evaluate(() => {
+  const id = (window as unknown as { sortimo: { store: { id: string } } }).sortimo.store.id;
+  return JSON.parse(localStorage.getItem(`sortimo-planner/p/${id}`) ?? "null") as { name: string; edited: number; settings: { bedX: number }; cases: { placements: unknown[] }[] } | null;
+});
+
 /** K-04: the Plan's right rail shows the library or the selected bin, one at a time. Placing a bin selects it, so a
  *  test that goes on to use a library card first brings the library back with the top bar's Library button. */
 export async function showLibrary(page: Page) {

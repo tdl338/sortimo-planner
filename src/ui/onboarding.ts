@@ -4,6 +4,7 @@ import { parseProject } from "../model/codec.ts";
 import { GUIDED_HASH } from "./guided.ts";
 import { HOWTO_HASH } from "./howto.ts";
 import { TINTS, chamferPath, type TintName } from "./bin-draw.ts";
+import { addProject, goTo, openProject, planHash } from "./switching.ts";
 
 /** `#start` always shows this screen ("New" lands here). */
 export const START_HASH = "start";
@@ -65,7 +66,7 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
   if (recent) {
     $("onb-recent-name").textContent = recent.name;
-    $("onb-recent").onclick = () => { if (store.open(recent.id)) go("planner"); };
+    $("onb-recent").onclick = () => { if (openProject(recent.id)) goTo(planHash()); };
   }
   $("onb-guided").onclick = () => { store.setUi({ step: "cases" }); go(GUIDED_HASH); };
   $("onb-free").onclick = () => go("planner");
@@ -76,12 +77,14 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
     const f = file.files?.[0];
     file.value = "";
     if (!f) return;
+    let incoming;
     try {
-      store.importProject(parseProject(await f.text()), "file").open();
-      go("planner");
+      incoming = parseProject(await f.text());
     } catch (e) {
       $("onb-msg").textContent = `Could not open ${f.name}: ${(e as Error).message}`;
+      return;
     }
+    if (addProject(incoming, "file", f.name)) goTo(planHash());
   };
 }
 

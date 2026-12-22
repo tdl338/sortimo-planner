@@ -27,6 +27,8 @@ const makeLong = (page: Page) => page.evaluate(() => (window as unknown as W).so
   // O-02: the link drops unknown top-level fields, so the random text rides on a saved type's note.
   const d = (window as unknown as { sortimo: { DEFAULT_BIN: unknown } }).sortimo.DEFAULT_BIN;
   (p.library as unknown[]).push({ id: "pad", name: "Pad", versions: [{ n: 1, spec: { ...(d as object) }, createdAt: "2026-12-21T00:00:00.000Z", note: Array.from({ length: 4000 }, () => Math.random().toString(36)[3]).join("") }] });
+  // Q70: a link carries only the saved bins its project places.
+  (p as { cases: unknown[] }).cases.push({ id: "c1", kind: "320", placements: [{ id: "q1", binId: "pad", version: 1, x: 0, y: 0, rot: 0 }] });
 }));
 
 /** The element is inside the window and nothing covers or clips it: its corners (inset) hit itself. */

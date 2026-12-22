@@ -14,8 +14,8 @@ const UI_KEY = "sortimo-planner/ui";
 export const OPEN_KEY = "sortimo-planner/open";
 
 export type Session = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-/** A file or link after the import: `open` switches to its project. */
-export interface Imported { name: string; added: number; renamed: shelf.Merged["renamed"]; existing: boolean; open: () => void }
+/** A file or link after the import: `open` switches to its project; `id` is that project's key (null: not stored). */
+export interface Imported { id: string | null; name: string; added: number; renamed: shelf.Merged["renamed"]; existing: boolean; open: () => void }
 
 /** A list of listeners; `on` returns the unsubscribe. */
 function signal<T extends unknown[]>() {
@@ -201,11 +201,11 @@ export class Store {
       console.warn("The import could not be saved:", e);
       this.setFailed(true);
       const m = shelf.mergeImport(this.project.library, incoming, source);
-      return { name: m.project.name, added: m.added, renamed: m.renamed, existing: false, open: () => this.show(shelf.newId("p"), m.project, shelf.baseline(newProject(), false)) };
+      return { id: null, name: m.project.name, added: m.added, renamed: m.renamed, existing: false, open: () => this.show(shelf.newId("p"), m.project, shelf.baseline(newProject(), false)) };
     }
     this.takeBins(r.changed);
     this.changed.emit(this.project);
-    return { name: r.project.name, added: r.added, renamed: r.renamed, existing: r.existing, open: () => void this.open(r.id!) };
+    return { id: r.id, name: r.project.name, added: r.added, renamed: r.renamed, existing: r.existing, open: () => void this.open(r.id!) };
   }
 
   // ---- other tabs ----

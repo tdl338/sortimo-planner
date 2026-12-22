@@ -20,6 +20,7 @@ import type { Step } from "./state.ts";
 import { mountExportPill } from "./ui/export-pill.ts";
 import { watchButtonIcons } from "./ui/button-icons.ts";
 import { mountProjectBar, openShared } from "./ui/projectbar.ts";
+import { planHash } from "./ui/switching.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
 import { addIcon, type IconName } from "./ui/icons.ts";
@@ -74,7 +75,6 @@ for (const t of TABS) {
 }
 let current = "workshop";
 let lastFree = ""; // the free-canvas tab the switch returns to
-const remount = () => (location.hash === "#" + SETTINGS_HASH ? showSettings() : store.ui.mode === "guided" ? showGuided(stepFromHash(location.hash.slice(1)) ?? store.ui.step) : show(current));
 
 /** T202: Settings is not a tab: no tab is marked, and the canvas and mode stay what Done returns to. */
 function showSettings() {
@@ -116,7 +116,7 @@ mountModeSwitch(document.getElementById("mode-switch")!, (mode) => {
   if (mode === "free") store.setUi({ mode: "free" }); // the canvas it opens (3D too) is not "from Guided"
   location.hash = mode === "guided" ? "#" + GUIDED_HASH + "/" + store.ui.step : "#" + (lastFree || "planner");
 });
-mountProjectBar(document.getElementById("projectbar")!, remount);
+mountProjectBar(document.getElementById("projectbar")!);
 // SH-01: a queue that runs shows in the top bar on every screen; the pill opens the Export view (the guided step in guided mode).
 mountExportPill(document.getElementById("export-pill") as HTMLButtonElement, tabs.querySelector('button[data-tab="export"]'), () => {
   location.hash = store.ui.mode === "guided" ? `#${GUIDED_HASH}/export` : "#export";
@@ -130,10 +130,11 @@ async function route() {
   if (hash.startsWith(SHARE_PREFIX)) {
     if (opening === hash) return;
     opening = hash;
+    const back = store.ui.mode === "guided" ? `${GUIDED_HASH}/${store.ui.step}` : current; // before the link: opening may not happen
     const opened = await openShared(hash.slice(SHARE_PREFIX.length));
-    history.replaceState(null, "", location.pathname + location.search + "#planner");
+    history.replaceState(null, "", `${location.pathname}${location.search}#${opened ? planHash() : back}`);
     opening = "";
-    show(opened ? "planner" : current);
+    void route();
     return;
   }
   if (hash === START_HASH || (!hash && isFirstVisit())) {

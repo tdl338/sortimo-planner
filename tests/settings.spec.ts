@@ -286,6 +286,9 @@ test("opening a project while on Settings in Guided keeps the gear working", asy
   page.on("dialog", (d) => void d.accept());
   await page.setInputFiles("#project-file", { name: "other.sortimo.json", mimeType: "application/json", buffer: Buffer.from(p) });
   await expect(page.locator("#project-msg")).toContainText("Opened");
+  // A60: a switch shows Plan (Guided: step 1); the gear still opens Settings from there.
+  await expect(page).toHaveURL(/#guided\/cases$/);
+  await page.click("#settings-btn");
   await expect(page.locator("#settings-form")).toBeVisible();
   await page.click("#settings-done");
   await expect(page.locator("#settings-form")).toHaveCount(0);

@@ -35,24 +35,25 @@ test("tabs, Library · n, project switcher and footer links", async ({ page }) =
   await expect(page.locator('#tabs button[data-tab="planner"]')).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#lib-search")).toBeFocused();
 
-  // The project menu: New, Open file, Save file; Escape closes it.
+  // The projects panel: the list, New, Open file, Save file and the note; Escape closes it.
   const pop = page.locator("#project-pop");
   await expect(pop).toBeHidden();
   await page.click("#project-menu");
-  await expect(pop.getByRole("menuitem")).toHaveText(["New project", "Open file…", "Save file"]);
+  await expect(pop.locator(".proj-actions button")).toHaveText(["New project", "Open file…", "Save file"]);
+  await expect(pop.locator("#project-list li")).toHaveCount(1);
+  await expect(pop).toContainText("Projects are kept in this browser only. Save a file for a backup.");
   await expect(page.locator("#project-menu")).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(pop).toBeHidden();
 
-  // New replaces the project; the menu then offers to switch back to it, and switching keeps both.
+  // New adds a project; the panel switches back to the first one, and switching keeps both.
   await page.click("#project-menu");
   await page.click("#project-new");
   await goHash(page, "./#planner");
   await expect(page.locator("#project-name")).toHaveValue("Untitled");
   await expect(page.locator("#project-cases")).toHaveText("· 0 cases");
   await page.click("#project-menu");
-  await expect(page.locator("#project-recent")).toHaveText('Switch to "Service van"');
-  await page.click("#project-recent");
+  await pop.locator('[data-act="open"]', { hasText: "Service van" }).click();
   await expect(page.locator("#project-name")).toHaveValue("Service van");
   await expect(page.locator("#project-cases")).toHaveText("· 1 case");
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
