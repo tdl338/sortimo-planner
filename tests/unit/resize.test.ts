@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { withDefaults } from "../../src/model/bin.ts";
 import { planPlace } from "../../src/model/cases.ts";
 import * as L from "../../src/model/layout.ts";
-import { resize, fitFor, fitLinked, seenEdge } from "../../src/model/resize.ts";
+import { resize, fitFor, fitLinked, seenEdge, shape } from "../../src/model/resize.ts";
 
 const bin = (w: number, h: number, o: object = {}) => withDefaults({ footprintX: w, footprintY: h, ...o } as never);
 const show = (k: any, q: any) => { const f = L.footprint(q.spec, q.rot); return `${f.w}x${f.h} at ${planPlace(k, { x: q.x, y: q.y, ...f })} rot ${q.rot} · label ${seenEdge(k, q.spec, q.rot)} · X ${q.spec.zonesX}`; };
@@ -63,4 +63,13 @@ test("O-04b: panel − / + take the next size that fits", async () => {
   assert.equal(stepSize("320", { ...q, spec: bin(1, 2) }, "x", -1, []), null, "never under 1 outside the half column");
   assert.equal(sz(stepSize("320", { ...q, spec: bin(2.5, 2) }, "x", -1, [])), "2x2@2,2", "2.5 goes to 2");
   assert.equal(sz(stepSize("320", q, "x", 1, [{ x: 4.5, y: 0, w: 3, h: 6 }, { x: 0, y: 0, w: 2, h: 6 }])), "2.5x2@2,2", "a half fills a half gap");
+});
+
+test("T206: a bin with a half in both axes has its half strips on one diagonal (right+back, or left+front when turned 180)", () => {
+  const spec = bin(2, 2), ok = (x: number, y: number) => !!shape("320", spec, 0, { x, y, w: 2.5, h: 2.5 }, [], true);
+  assert.deepEqual([ok(2, 2), ok(1.5, 1.5), ok(2, 1.5), ok(1.5, 2)], [true, true, false, false]); // corners right-back, left-front: yes; right-front, left-back: no
+  // so those two corners step the axis that fits and the other by a whole cell
+  const q = { x: 2, y: 2, rot: 0 as const, spec };
+  const r = resize("320", resize("320", q, "right", 2.5 + 2, []), "front", 1.5, []);
+  assert.equal(`${L.footprint(r.spec, r.rot).w}x${L.footprint(r.spec, r.rot).h}`, "2.5x2");
 });
