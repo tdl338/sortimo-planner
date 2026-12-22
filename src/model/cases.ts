@@ -68,7 +68,7 @@ export const heightClass = (kind: CaseKind): "H63" | "H95" => (CASES[kind].maxBi
 /** "8 × 6 cells · H63 bins": one line about a case kind, read from the model (I-11). A kind that hooks onto a lid says so. */
 export function kindSubtitle(kind: CaseKind): string {
   const c = CASES[kind], hosts = Object.values(CASES).filter((d) => d.lidSpots > 0).map((d) => d.kind).join("/");
-  return `${c.cellsX} × ${c.cellsY} cells · ${heightClass(kind)} bins${c.lidSpots === 0 && hosts ? ` · sits on a ${hosts} lid` : ""}`;
+  return `${c.cellsX} × ${c.cellsY} cells · ${heightClass(kind)} bins${c.lidSpots === 0 && hosts ? ` · sits on a ${hosts} lid or another ${kind}` : ""}`;
 }
 
 /** Row names as the plan draws them: A is the hinge (back) row, at the top. */

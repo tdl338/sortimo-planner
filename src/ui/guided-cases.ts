@@ -4,6 +4,7 @@
 import { CASES, kindSubtitle, type CaseKind } from "../model/cases.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { caseLabel } from "../model/layout.ts";
+import { canStack, removeCase, spotsOf, stack, unstack } from "../model/stack.ts";
 import { newId, store } from "../state.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg } from "./case-draw.ts";
 
@@ -30,20 +31,11 @@ export function spotOf(p: Project, small: CaseInstance): string {
   return "loose";
 }
 
-/** Puts a 120 on a lid spot ("<case id>:<0|1>") or loose; a 120 sits on one spot, so it leaves the old one. */
+/** Puts a 120 on a lid spot ("<case id>:<i>": a 320/330 lid spot, or the top of another 120) or loose; it leaves the old one. */
 export function setSpot(p: Project, smallId: string, where: string) {
-  for (const c of p.cases) if (c.lidSpots?.includes(smallId)) c.lidSpots = c.lidSpots.map((s) => (s === smallId ? null : s)) as [string | null, string | null];
-  const m = /^(.+):([01])$/.exec(where);
-  const lid = m && p.cases.find((c) => c.id === m[1] && CASES[c.kind].lidSpots > 0);
-  if (!m || !lid) return;
-  const spots = lid.lidSpots ?? [null, null];
-  spots[Number(m[2])] = smallId;
-  lid.lidSpots = spots;
-}
-
-function removeCase(p: Project, id: string) {
-  p.cases = p.cases.filter((x) => x.id !== id);
-  for (const x of p.cases) if (x.lidSpots) x.lidSpots = x.lidSpots.map((s) => (s === id ? null : s)) as [string | null, string | null];
+  unstack(p, smallId);
+  const m = /^(.+):(\d)$/.exec(where);
+  if (m) stack(p, smallId, m[1]!, Number(m[2]));
 }
 
 /** Asks first when the case already holds bins, like the Planner. */
@@ -95,6 +87,7 @@ export function mountCasesStep(el: HTMLElement) {
     // Each 120: loose, or on the left or right spot of any 320/330. A taken spot is off until its 120 moves.
     const lids = p.cases.filter((c) => CASES[c.kind].lidSpots > 0);
     const smalls = p.cases.filter((c) => c.kind === "120");
+    // T144: or on top of another 120 (not itself, not one that stands on it).
     $("#smalls").innerHTML = smalls.map((s) => {
       const at = spotOf(p, s), name = `spot-${s.id}`;
       const opt = (value: string, label: string, taker?: CaseInstance) =>
@@ -104,6 +97,10 @@ export function mountCasesStep(el: HTMLElement) {
           const taker = p.cases.find((x) => x.id === l.lidSpots?.[i] && x.id !== s.id);
           return opt(`${l.id}:${i}`, `${side} on ${caseLabel(p, l)}`, taker);
         })).join("") +
+        smalls.filter((h) => h.id !== s.id).map((h) => {
+          const taker = p.cases.find((x) => x.id === spotsOf(h)[0] && x.id !== s.id);
+          return canStack(p, s.id, h.id) ? opt(`${h.id}:0`, `On top of ${caseLabel(p, h)}`, taker) : "";
+        }).join("") +
         (lids.length ? "" : `<p class="muted">Add a 320 or 330 to hook it onto a lid.</p>`) + `</fieldset>`;
     }).join("");
 

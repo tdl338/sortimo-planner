@@ -657,7 +657,7 @@ test("I-11 wording: a step line, a Next that names the step, a subtitle per case
   await expect(line).toHaveText("Step 1 of 4");
   await expect(g.locator('.kind[data-kind="320"] .sub')).toHaveText("8 × 6 cells · H63 bins");
   await expect(g.locator('.kind[data-kind="330"] .sub')).toHaveText("8 × 6 cells · H95 bins");
-  await expect(g.locator('.kind[data-kind="120"] .sub')).toHaveText("3.5 × 5 cells · H63 bins · sits on a 320/330 lid");
+  await expect(g.locator('.kind[data-kind="120"] .sub')).toHaveText("3.5 × 5 cells · H63 bins · sits on a 320/330 lid or another 120");
   await g.getByRole("button", { name: "One more 320" }).click();
   await expect(next).toHaveText("Next: lay out cases");
   // Step 2: "case n of N", the next step named, × in the plan header.

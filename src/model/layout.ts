@@ -4,6 +4,7 @@
 // left (D-04), which is just the first 1.5 cells of x, so no special case is
 // needed beyond the 0.5 grid.
 import { checkBin, heightMm, type BinSpec, type Edge } from "./bin.ts";
+import { below, spotCount } from "./stack.ts";
 import { CASES, nodeLines, type CaseKind } from "./cases.ts";
 import type { CaseInstance, LibraryBin, Placement, Project } from "./project.ts";
 
@@ -229,14 +230,14 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
   return out;
 }
 
-/** P-01/P-02: only 320/330 have lid spots; each spot holds a 120 case; a 120 sits on one lid spot at most. */
+/** P-01/P-02, T144: a 320/330 lid has two spots, a 120 one; no case sits on itself or in a loop; each spot holds a 120 case; a 120 sits on one lid spot at most. */
 export function lidIssues(project: Project): LayoutIssue[] {
   const out: LayoutIssue[] = [];
   const seen = new Map<string, string>();
   for (const inst of project.cases) {
     if (!inst.lidSpots) continue;
     const name = CASES[inst.kind].name;
-    if (CASES[inst.kind].lidSpots === 0) {
+    if (spotCount(inst.kind) === 0) {
       if (inst.lidSpots.some(Boolean)) out.push({ level: "block", message: `A ${name} has no lid spots.`, caseId: inst.id });
       continue;
     }
@@ -244,6 +245,8 @@ export function lidIssues(project: Project): LayoutIssue[] {
       if (!id) continue;
       const target = project.cases.find((c) => c.id === id);
       if (!target) out.push({ level: "block", message: `Lid spot on ${caseLabel(project, inst)} points at a missing case.`, caseId: inst.id });
+      else if (id === inst.id) out.push({ level: "block", message: `${caseLabel(project, inst)} can't sit on itself.`, caseId: inst.id });
+      else if (below(project, inst.id).some((c) => c.id === id)) out.push({ level: "block", message: `${caseLabel(project, target)} and ${caseLabel(project, inst)} sit on each other.`, caseId: inst.id });
       else if (target.kind !== "120") out.push({ level: "block", message: `Only a T-BOXX 120 hooks onto a lid; ${caseLabel(project, target)} is a ${CASES[target.kind].name}.`, caseId: inst.id });
       else if (seen.has(id)) out.push({ level: "block", message: `${caseLabel(project, target)} is on two lid spots.`, caseId: inst.id });
       else seen.set(id, inst.id);

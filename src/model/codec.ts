@@ -2,6 +2,7 @@
 // through migrate() and a shape check, because files and links come from
 // other people and outlive the code. Share links: #p=<base64url(deflate-raw(json))>.
 import { DEFAULT_BIN, type BinSpec } from "./bin.ts";
+import { spotCount } from "./stack.ts";
 import { CASES } from "./cases.ts";
 import { migrate, type Project } from "./project.ts";
 import { fromShareBytes, toShareBytes } from "./share-bin.ts";
@@ -35,7 +36,7 @@ function checkShape(p: Project): Project {
   }
   for (const c of p.cases) {
     if (typeof c?.id !== "string" || !(c.kind in CASES) || !Array.isArray(c.placements)) bad("a case of unknown kind");
-    if (c.lidSpots !== undefined && (!Array.isArray(c.lidSpots) || c.lidSpots.length > CASES[c.kind].lidSpots || c.lidSpots.some((s) => s !== null && typeof s !== "string"))) bad("bad lid spots");
+    if (c.lidSpots !== undefined && (!Array.isArray(c.lidSpots) || c.lidSpots.length > spotCount(c.kind) || c.lidSpots.some((s) => s !== null && typeof s !== "string"))) bad("bad lid spots");
     for (const q of c.placements) {
       if (!q || typeof q.x !== "number" || typeof q.y !== "number" || ![0, 90, 180, 270].includes(q.rot)) bad("a bad placement");
       if (q.spec !== undefined) {
