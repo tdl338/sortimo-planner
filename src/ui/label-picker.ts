@@ -75,6 +75,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
         <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top.</p>
       </section>
       <div class="lp-legacy" hidden>
+        <input name="cardText" form="bin-form" maxlength="30">
       <section class="lp-picked" aria-label="Picked compartment" hidden><h4 class="lp-list-h">Picked compartment · <span class="lp-picked-name"></span></h4><ul class="lp-faces" aria-label="Faces of the picked compartment"></ul></section>
       <p class="lp-status" aria-live="polite"></p>
       <section class="lp-sec lp-edge-sec" aria-label="Bin edge label">
@@ -95,10 +96,9 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
       </div>
       <section class="lp-sec" id="card-form" data-needs="cards" aria-label="Label cards">
         <h4 class="lp-list-h">Label cards</h4>
-        <label>Card text<input name="cardText" form="bin-form" maxlength="30" aria-describedby="card-text-help"></label>
         <label>Card text size<input name="cardTextSize" form="bin-form" type="number" min="2" max="6" step="0.5" value="${spec.cardTextSize}"></label>
         <label class="check cards-toggle"><input name="cardsInExport" type="checkbox" form="bin-form"${spec.cardsInExport ? " checked" : ""}> <span id="cards-n">0 cards</span> <span>· Add to export</span></label>
-        <small id="card-text-help">Card text is used by every holder that has no text of its own. Cards are rendered with the export; the toggle is saved with the bin.</small>
+        <small id="card-text-help">A holder with no text of its own shows "Label". Cards are rendered with the export; the toggle is saved with the bin.</small>
         <p class="muted cards-list" id="cards-list"></p>
       </section>
     </div>

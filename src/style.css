@@ -1373,7 +1373,6 @@ dialog.gl-save h3 { margin:0 0 6px; }
 
 /* T229 (A62): the Add label dialog. About 720px wide, one screen: types on the left, the place drawing on the right, fields, notes, footer. */
 .label-dialog { width:min(720px, calc(100vw - 32px)); max-height:calc(100vh - 32px); padding:20px; border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--ink); }
-.label-dialog::backdrop { background:rgba(24,32,46,.45); }
 .label-dialog h3 { margin:0 0 12px; font-size:16px; }
 .ld-body { display:grid; grid-template-columns:240px 1fr; gap:16px; align-items:start; }
 .ld-types { display:flex; flex-direction:column; gap:6px; }
