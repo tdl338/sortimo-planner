@@ -102,7 +102,7 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
   await expect(rows.nth(2)).toHaveAttribute("data-status", "done");
   await expect(page.locator("#export-3mf")).toBeDisabled(); // one bin was cancelled, so no 3MF
   await page.click("#export-zip");
-  await expect(page.locator("#export-note")).toContainText("Missing (not rendered): 0.5x1 v1.");
+  await expect(page.locator("#export-note")).toContainText("Missing (not rendered): 0.5 × 1.");
   await page.screenshot({ path: "test-results/export.png", fullPage: true });
 
   // Changing the project adds a bin that is not rendered: the 3MF locks again and the old note goes.

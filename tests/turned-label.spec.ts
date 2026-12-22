@@ -37,7 +37,7 @@ test("a 1.5 × 3 turned to fit the 120 keeps its hinge label in the plan and the
   await expect(bin).toBeVisible();
   const st = await page.evaluate(() => {
     const p = (window as any).sortimo.store.project;
-    return { rot: p.cases[0].placements[0].rot, edge: p.library[0].versions[0].spec.labelEdge };
+    return { rot: p.cases[0].placements[0].rot, edge: p.cases[0].placements[0].spec.labelEdge };
   });
   expect(st).toEqual({ rot: 180, edge: "back" }); // turned to fit, label edge Hinge
 
@@ -57,13 +57,13 @@ test("a 1.5 × 3 turned to fit the 120 keeps its hinge label in the plan and the
   await page.click("#export-start");
   await expect(row).toHaveAttribute("data-status", "done", { timeout: 200_000 });
   const [dl] = await Promise.all([page.waitForEvent("download"), row.locator("[data-dl]").click()]);
-  expect(dl.suggestedFilename()).toBe("1_5x3_v1_turned.stl");
+  expect(dl.suggestedFilename()).toBe("1_5x3_turned.stl"); // O-03: a loose bin has no version
   const turned = centroidY(readFileSync((await dl.path())!));
 
   // The same bin unturned (label on the back), rendered by the same engine: its label pulls the other way.
   const plain = await page.evaluate(async () => {
     const { client, toDefines, store } = (window as any).sortimo;
-    const res = await client.render("sortimo_bin_v1.3.scad", toDefines(store.project.library[0].versions[0].spec)).result;
+    const res = await client.render("sortimo_bin_v1.3.scad", toDefines(store.project.cases[0].placements[0].spec)).result;
     return Array.from(new Uint8Array(res.stl));
   });
   const back = centroidY(Uint8Array.from(plain));

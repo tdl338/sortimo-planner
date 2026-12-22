@@ -67,7 +67,7 @@ export function exportItems(p: Project): ExportItem[] {
     const block = issues.find((i) => i.level === "block");
     const bed = issues.find((i) => i.code === "bed");
     const ver = n > 0 ? ` v${n}` : "";
-    const row: ExportItem = { key: k, name: `${binName}${ver}${turned ? " (turned to fit)" : ""}`, file: `${safeName(binName)}${n > 0 ? `_v${n}` : ""}${turned ? "_turned" : ""}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null };
+    const row: ExportItem = { key: k, name: `${binName}${ver}${turned ? " (turned to fit)" : ""}`, file: `${safeName(binName.replace(/ × /g, "x"))}${n > 0 ? `_v${n}` : ""}${turned ? "_turned" : ""}`, spec, placed: count, cases: ids, blocked: block?.message ?? null, bedWarn: bed?.message ?? null };
     rows.push(row);
     covers.set(row, new Map([[binName, [n]]]));
   };
