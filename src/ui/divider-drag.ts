@@ -3,7 +3,7 @@
 // side. While dragging only the SVG is redrawn, at the scale frozen at the press (N-05b), with pointer
 // capture on the box (which is never replaced). Esc puts it back. More than 48px outside the bin removes it.
 import type { BinSpec } from "../model/bin.ts";
-import { cavityOf, faceAt, mm, move, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis } from "../model/dividers.ts";
+import { add, cavityOf, faceAt, mm, move, nudge, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis } from "../model/dividers.ts";
 import type { DivChange, TopOpts } from "./divider-control.ts";
 
 export interface DragIO {
@@ -40,11 +40,26 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     const dx = Math.max(r.left - cx, cx - r.right, 0), dy = Math.max(r.top - cy, cy - r.bottom, 0);
     return Math.max(dx, dy) > REMOVE_PX;
   };
+  let hovering = false;
+  const addAt = (a: Axis, cx: number, cy: number) => {
+    const spec = io.spec(), w = widthsOf(spec, a), C = cavityOf(spec, a), at = toMm(a, cx, cy, C);
+    return { spec, w, at, r: add(w, at, C) };
+  };
   const end = () => { if (g && box.hasPointerCapture(g.id)) box.releasePointerCapture(g.id); g = null; };
 
   box.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const strip = (e.target as Element).closest<SVGElement>("[data-edge-add]");
+    if (strip) {
+      const a = strip.dataset.edgeAdd as Axis, h = addAt(a, e.clientX, e.clientY);
+      hovering = false;
+      if (!h.r) return;
+      io.select?.({ a, k: h.r.k });
+      io.apply({ [zonesKey(a)]: toRatios(h.r.w), holders: renumberHolders(h.spec, a, { add: h.r.k, w: h.r.w }) });
+      return;
+    }
     const t = (e.target as Element).closest<SVGElement>("[data-dv-k]");
-    if (!t || e.button !== 0) return;
+    if (!t) { io.select?.(null); return; }
     const a = t.dataset.dvAxis as Axis, k = Number(t.dataset.dvK), spec = io.spec();
     const w0 = widthsOf(spec, a), C = cavityOf(spec, a);
     const scale = io.draw(spec, { sel: { a, k } });
@@ -55,7 +70,18 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     e.preventDefault();
   });
   box.addEventListener("pointermove", (e) => {
-    if (!g || e.pointerId !== g.id) return;
+    if (!g) {
+      const strip = (e.target as Element).closest<SVGElement>("[data-edge-add]");
+      if (strip) {
+        const a = strip.dataset.edgeAdd as Axis, h = addAt(a, e.clientX, e.clientY);
+        const bubble = h.r ? `${mm(h.r.w[h.r.k]!)} · ${mm(h.r.w[h.r.k + 1]!)} mm${h.r.tag ? ` · ${h.r.tag}` : ""}` : "No room: each space needs 10 mm";
+        const mid = h.r ? faceAt(h.r.w, h.r.k) + 0.75 : h.at;
+        io.draw(h.spec, { hover: { a, at: mid, ok: !!h.r, bubble } });
+        hovering = true;
+      } else if (hovering) { hovering = false; io.draw(io.spec(), {}); }
+      return;
+    }
+    if (e.pointerId !== g.id) return;
     if (!g.live && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < PRESS_PX) return;
     g.live = true;
     g.removing = outside(e.clientX, e.clientY);
@@ -80,10 +106,24 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     } else io.apply({ [key]: toRatios(d.w) });
   };
   box.addEventListener("pointerup", up);
+  box.addEventListener("pointerleave", () => { if (hovering && !g) { hovering = false; io.draw(io.spec(), {}); } });
   box.addEventListener("pointercancel", (e) => { if (g && e.pointerId === g.id) { const d = g; end(); io.draw(d.spec0, { sel: { a: d.a, k: d.k } }); } });
   // Esc puts it back (and closes the selection when not dragging).
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !box.isConnected) return;
     if (g) { const d = g; end(); io.draw(d.spec0, { sel: { a: d.a, k: d.k } }); return; }
+    io.select?.(null);
   });
+}
+
+/** N-06b: the divider bar's − 1 mm, + 1 mm and Remove. */
+export function wireDividerBar(bar: HTMLElement, io: { spec: () => BinSpec; sel: () => { a: Axis; k: number } | null; apply: (c: DivChange) => void; select: (s: { a: Axis; k: number } | null) => void }) {
+  bar.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>("[data-dvbar]"), sel = io.sel();
+    if (!b || !sel) return;
+    const spec = io.spec(), w = widthsOf(spec, sel.a), key = zonesKey(sel.a);
+    if (b.dataset.dvbar === "remove") { io.select(null); io.apply({ [key]: toRatios(remove(w, sel.k)), holders: renumberHolders(spec, sel.a, { remove: sel.k }) }); }
+    else io.apply({ [key]: toRatios(nudge(w, sel.k, Number(b.dataset.dvbar))) });
+  });
+  bar.addEventListener("keydown", (e) => e.stopPropagation());
 }

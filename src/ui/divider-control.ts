@@ -151,6 +151,8 @@ export interface TopOpts {
   sel?: { a: Axis; k: number } | null;
   /** While dragging: the two spaces beside it light up; `tag` is the snap name; `removing` once off the bin. */
   drag?: { a: Axis; k: number; tag: string; removing: boolean; bubble: string } | null;
+  /** N-06: hovering an edge strip: where a new divider would go (mm of its middle), or no room. */
+  hover?: { a: Axis; at: number; ok: boolean; bubble: string } | null;
 }
 
 /** N-04: the flat top view, hinge at the top, handle at the bottom. Returns the SVG and the px-per-mm it used. */
@@ -237,6 +239,28 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     else if (tw(one) < h * 0.9 && lh < w * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}" transform="rotate(-90 ${n2(cx)} ${n2(cy)})">${one}</text>`;
     out.push(`<g class="dv-space" data-space="${cell.i},${cell.j}" ${size}>${t}</g>`);
   }
+  // N-06: a 24px strip outside the wall adds a divider: hinge and handle for Across, left and right for Front to back.
+  if (o.modes) {
+    const sw = 24 * k, hw = plan.w / 2, hh = plan.h / 2;
+    const cls = (a: Axis) => `dv-add${o.hover && o.hover.a === a && !o.hover.ok ? " full" : ""}`;
+    if (o.modes.x === "custom") for (const e of ["back", "front"] as const)
+      out.push(`<rect class="${cls("x")}" data-edge-add="x" data-edge="${e}" x="${n2(-hw)}" y="${n2(e === "back" ? -oh / 2 - sw : oh / 2)}" width="${n2(plan.w)}" height="${n2(sw)}"/>`);
+    if (o.modes.y === "custom") for (const e of ["left", "right"] as const)
+      out.push(`<rect class="${cls("y")}" data-edge-add="y" data-edge="${e}" x="${n2(e === "left" ? -ow / 2 - sw : ow / 2)}" y="${n2(-hh)}" width="${n2(sw)}" height="${n2(plan.h)}"/>`);
+    const hv = o.hover;
+    if (hv) {
+      const C = hv.a === "x" ? plan.w : plan.h, p = hv.at - C / 2, kr = 9 * k;
+      if (hv.ok) {
+        const da = `stroke-width="${n2(1.5 * k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"`;
+        out.push(hv.a === "x" ? `<line class="dv-addline" x1="${n2(p)}" x2="${n2(p)}" y1="${n2(-hh)}" y2="${n2(hh)}" ${da}/>` : `<line class="dv-addline" y1="${n2(Y(p))}" y2="${n2(Y(p))}" x1="${n2(-hw)}" x2="${n2(hw)}" ${da}/>`);
+        const [px, py] = hv.a === "x" ? [p, -oh / 2 - kr - k] : [-ow / 2 - kr - k, Y(p)];
+        out.push(`<g class="dv-plus"><circle cx="${n2(px)}" cy="${n2(py)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/><text x="${n2(px)}" y="${n2(py)}" font-size="${n2(14 * k)}">+</text></g>`);
+      }
+      const fsb = 12 * k, bw = hv.bubble.length * fsb * CHAR_EM + 16 * k, bh = 24 * k;
+      const bx = hv.a === "x" ? Math.max(-ow / 2 + bw / 2, Math.min(ow / 2 - bw / 2, p)) : -ow / 2 + bw / 2 + 4 * k, by = hv.a === "x" ? -oh / 2 + bh / 2 + 4 * k : Y(p) - bh;
+      out.push(`<g class="dv-bubble${hv.ok ? "" : " removing"}" data-testid="dv-bubble"><rect x="${n2(bx - bw / 2)}" y="${n2(by - bh / 2)}" width="${n2(bw)}" height="${n2(bh)}" rx="${n2(6 * k)}"/><text x="${n2(bx)}" y="${n2(by)}" font-size="${n2(fsb)}">${esc(hv.bubble)}</text></g>`);
+    }
+  }
   // N-05: grab targets (16px bar) and an 18px knob at both ends, just outside the bin, on Custom dividers.
   if (o.modes) plan.dividers.forEach((d, n) => {
     const a: Axis = n < plan.nx - 1 ? "x" : "y", ki = a === "x" ? n : n - (plan.nx - 1);
@@ -265,4 +289,15 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   out.push(cap(0, -oh / 2 - g2, "HINGE"), cap(0, oh / 2 + g2, "HANDLE"), cap(-ow / 2 - g2, 0, "LEFT", -90), cap(ow / 2 + g2, 0, "RIGHT", 90));
   const html = `<svg class="dv-top-svg" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${plan.nx} × ${plan.ny} spaces" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
   return { html, scale };
+}
+
+/** N-06b: one line under the drawing for the selected divider. */
+export function dividerBarHtml(spec: BinSpec, sel: { a: Axis; k: number } | null): string {
+  if (!sel) return "";
+  const w = widthsOf(spec, sel.a);
+  if (sel.k >= w.length - 1) return "";
+  const [lo, hi] = sel.a === "x" ? ["left", "right"] : ["handle side", "hinge side"];
+  return `<span class="dv-bar-name">Divider ${sel.k + 1} of ${w.length - 1} · ${sel.a === "x" ? "across" : "front to back"}</span>`
+    + `<span>${mm(w[sel.k]!)} mm ${lo}</span><span>${mm(w[sel.k + 1]!)} mm ${hi}</span>`
+    + `<button type="button" class="btn sm" data-dvbar="-1">− 1 mm</button><button type="button" class="btn sm" data-dvbar="1">+ 1 mm</button><button type="button" class="btn sm" data-dvbar="remove">Remove</button>`;
 }

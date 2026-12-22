@@ -16,8 +16,8 @@ import { createBinPreview, type BinPreview, type PreviewView } from "./bin-previ
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
-import { dividerBlocksHtml, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
-import { wireTopDrag } from "./divider-drag.ts";
+import { dividerBarHtml, dividerBlocksHtml, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
+import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
 import type { Axis } from "../model/dividers.ts";
 
 let viewer: StlViewer | null = null;
@@ -123,7 +123,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </div>
       <ul class="issues" id="issues"></ul>
       <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
-      <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
+      <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><div class="dv-dbar" id="dv-dbar" data-testid="dv-dbar" hidden></div><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
       <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" || wsView === "top" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
           <figcaption class="muted" id="bin-preview-cap">drawn in the browser, no render</figcaption></figure>
@@ -244,6 +244,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const box = $("dv-top-box"), r = box.getBoundingClientRect();
     const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - 260)), modes: dv?.mode, sel: dvSel, ...o });
     box.innerHTML = t.html;
+    const bar = $("dv-dbar"), h = dividerBarHtml(s, dvSel);
+    if (!o.drag) { bar.innerHTML = h; bar.hidden = !h; } // N-05b: the bar changes only on release
     return t.scale;
   }
   // N-03: the divider control writes the ratio fields (and renumbers holders with them), then read().
@@ -254,7 +256,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     read();
   };
   // N-05: drag a Custom divider in the Top drawing.
-  wireTopDrag($("dv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: (q) => (dvSel = q) });
+  const selDiv = (q: { a: Axis; k: number } | null) => { dvSel = q; if (!q && wsView === "top") drawTop(); };
+  wireTopDrag($("dv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: selDiv });
+  wireDividerBar($("dv-dbar"), { spec: () => spec, sel: () => dvSel, apply: applyDiv, select: selDiv });
   wireDividerBlocks($("dv-blocks"), {
     spec: () => spec,
     state: () => dv!,

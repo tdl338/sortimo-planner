@@ -1170,3 +1170,12 @@ dialog .row > button { height:40px; }
 .dv-top-svg .dv-bubble text { fill:#fff; font-weight:600; text-anchor:middle; dominant-baseline:central; }
 .dv-top-svg .dv-bubble.removing rect { fill:var(--bad); }
 .dv-top-svg .dv-knob, .dv-top-svg .dv-bar { touch-action:none; }
+.dv-top-svg .dv-add { fill:transparent; cursor:copy; }
+.dv-top-svg .dv-add.full { cursor:not-allowed; }
+.dv-top-svg .dv-addline { stroke:var(--accent); }
+.dv-top-svg .dv-plus circle { fill:#fff; stroke:var(--accent); }
+.dv-top-svg .dv-plus text { fill:var(--accent); font-weight:700; text-anchor:middle; dominant-baseline:central; }
+.dv-dbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:13px; }
+.dv-dbar[hidden] { display:none; }
+.dv-bar-name { font-weight:600; }
+.dv-top-svg .dv-plus, .dv-top-svg .dv-addline, .dv-top-svg .dv-bubble, .dv-top-svg .dv-snap, .dv-top-svg .dv-tick, .dv-top-svg .dv-hot { pointer-events:none; }

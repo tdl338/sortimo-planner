@@ -99,3 +99,34 @@ test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts 
   await page.mouse.up();
   await expect(zx).toHaveValue("1");
 });
+
+test("N-06 / N-06b: click the hinge edge to add an Across divider, then − 1 mm, + 1 mm and Remove in the divider bar", async ({ page }) => {
+  await goHash(page, "#workshop");
+  const form = page.locator("#bin-form");
+  await form.locator('input[name="footprintX"]').fill("2");
+  const across = form.locator('.dv-block[data-axis="x"]');
+  await across.getByText("Custom", { exact: true }).click();
+  const zx = form.locator('input[name="zonesX"]');
+  const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
+  const strip = svg.locator('.dv-add[data-edge="back"]');
+  const b = (await strip.boundingBox())!;
+  const pxmm = await svg.evaluate((s) => s.getBoundingClientRect().width / (s as SVGSVGElement).viewBox.baseVal.width);
+  // 30 mm in from the left wall: the new divider's middle.
+  const x = b.x + 30 * pxmm, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await expect(svg.locator(".dv-addline")).toHaveCount(1);
+  await expect(svg.locator(".dv-bubble")).toContainText("29 · 67.5 mm");
+  await page.mouse.down(); await page.mouse.up();
+  await expect(zx).toHaveValue("29,67.5");
+  const bar = page.getByTestId("dv-dbar");
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText("Divider 1 of 1 · across");
+  await expect(bar).toContainText("29 mm left");
+  await bar.getByRole("button", { name: "+ 1 mm" }).click();
+  await expect(zx).toHaveValue("30,66.5");
+  await bar.getByRole("button", { name: "− 1 mm" }).click();
+  await expect(zx).toHaveValue("29,67.5");
+  await bar.getByRole("button", { name: "Remove" }).click();
+  await expect(zx).toHaveValue("1");
+  await expect(bar).toBeHidden();
+});
