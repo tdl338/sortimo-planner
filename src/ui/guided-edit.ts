@@ -52,7 +52,20 @@ export function mountStepEditor(box: HTMLElement) {
       .filter(([x, y]) => fitAt(p, inst.id, sel!.index, { footprintX: x, footprintY: y }) !== null);
     const lib = p.library.filter((b) => b.id !== pl.binId && !tooTallFor(inst.kind, latest(b).spec) && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
     const title = halfCol ? `Fits the ${f.w} column` : "Fits this spot";
+    // T157 O-8: Across / Front to back − / +, the same resize as a size chip; off when that size has no room here.
+    const turned = pl.rot % 180 !== 0, others = inst.placements.flatMap((q, i) => { const r = i !== sel!.index && rectOf(p.library, q); return r ? [r] : []; });
+    const stepTo = (a: "x" | "y", d: number): [number, number] | null => {
+      const st = f.w % 1 || f.h % 1 ? 0.5 : 1, w = a === "x" ? f.w + d * st : f.w, h = a === "y" ? f.h + d * st : f.h;
+      if (w < 0.5 || h < 0.5) return null;
+      const sx = turned ? h : w, sy = turned ? w : h;
+      const ok = shape(inst.kind, spec, pl.rot, { x: pl.x, y: pl.y, w, h }, others, true) || fitAt(p, inst.id, sel!.index, { footprintX: sx, footprintY: sy }) !== null;
+      return ok ? [sx, sy] : null;
+    };
+    const stepRow = (["x", "y"] as const).map((a) => { const name = a === "x" ? "Across" : "Front to back", m = stepTo(a, -1), pz = stepTo(a, 1);
+      const btn = (t: [number, number] | null, sign: string, what: string) => `<button type="button" class="ghost"${t ? ` data-swap-size="${t[0]}x${t[1]}"` : " disabled"} aria-label="${name}: ${what}">${sign}</button>`;
+      return `<div class="sz-axis"><span class="lbl" id="gl-sz-name-${a}">${name}</span><div class="step-row">${btn(m, "−", "smaller")}<output id="gl-sz-${a}" aria-labelledby="gl-sz-name-${a}">${a === "x" ? f.w : f.h}</output>${btn(pz, "+", "bigger")}</div></div>`; }).join("");
     box.innerHTML = `<h3 id="gl-edit-title">${esc(name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
+      <div class="sel-size gl-size" id="gl-size">${stepRow}</div>${pl.binId ? '<p class="muted small" id="gl-sz-loose">A new size makes this bin loose.</p>' : ""}
       <h4>Label edge</h4>
       ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated })}
       <p class="muted small">${spec.label ? `Any edge works on any bin. ${bin ? `Applies to ${esc(name)}${copies > 1 ? " and its copies" : ""}.` : "Changes this bin only."}` : "The label shelf is off: turn it on in step 3."}</p>

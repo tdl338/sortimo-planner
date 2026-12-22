@@ -82,3 +82,19 @@ test("n-8 phone: the divider bar reads '− 1 mm'", async ({ page }, info) => {
   await expect(bar.locator('[data-dvbar="-1"]')).toHaveText("− 1 mm");
   await expect(bar.locator('[data-dvbar="1"]')).toHaveText("+ 1 mm");
 });
+
+test("O-8: the step 2 panel has Across / Front to back − / + that resize the bin", async ({ page }) => {
+  await goHash(page, "#guided/cases");
+  await seed(page, [{ id: "c1", kind: "320", placements: [{ id: "a", spec: { footprintX: 1, footprintY: 1 }, name: "Spare parts", x: 0, y: 0, rot: 0 }] }]);
+  await goHash(page, "#guided/layout");
+  await page.reload();
+  await page.locator("#grid g.bin").first().click();
+  const panel = page.locator("#gl-edit");
+  await expect(panel.locator("#gl-sz-x")).toHaveText("1");
+  await expect(panel.getByRole("button", { name: "Across: smaller" })).toBeDisabled();
+  await panel.getByRole("button", { name: "Across: bigger" }).click();
+  await expect(panel.locator("#gl-sz-x")).toHaveText("2");
+  await panel.getByRole("button", { name: "Front to back: bigger" }).click();
+  await expect(panel.locator("#gl-sz-y")).toHaveText("2");
+  expect(await page.evaluate(() => { const q = (window as any).sortimo.store.project.cases[0].placements[0]; return [q.spec.footprintX, q.spec.footprintY]; })).toEqual([2, 2]);
+});
