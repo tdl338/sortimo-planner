@@ -214,7 +214,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     <form class="bin grouped" id="bin-form">
       <fieldset class="grp"><legend>Size <span class="muted size-hint">up to 6 × 8</span></legend>
         <label>Case<select name="caseKind">${Object.values(CASES).map((c) => `<option value="${c.kind}"${c.kind === caseKind ? " selected" : ""}>${c.name}</option>`).join("")}</select></label>
-        <div class="fp-pair">${stepper("footprintX", "Footprint X (cells)", spec.footprintX)}${stepper("footprintY", "Footprint Y (cells)", spec.footprintY)}</div>
+        <div class="fp-pair">${stepper("footprintX", "Across (cells)", spec.footprintX)}${stepper("footprintY", "Front to back (cells)", spec.footprintY)}</div>
         <p class="size-line" id="size-line"><span id="size-mm"></span> · <button type="button" class="ghost link-btn" id="ws-bed-edit" aria-expanded="false" aria-controls="ws-bed">Edit bed</button> ${bedFieldHtml("ws-bed").replace("<span ", "<span hidden ")}</p>
         <p class="muted ws-size-why" id="ws-size-why" hidden></p>
       </fieldset>
@@ -544,7 +544,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     // L-07: three chips, size and height (neutral), the version (blue) and saved (green) or not saved (orange).
     const m = /^(v\d+(?: of \d+)?)?\s*(saved|not saved)?$/.exec(ver)!;
     const sizeTag = `${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}`;
-    $("ws-chip").innerHTML = `<span class="chip">${sizeTag}</span>` + (m[1] ? ` <span class="chip ver">${m[1]}</span>` : "") + (m[2] ? ` <span class="chip ${m[2] === "saved" ? "ok" : "warn"}">${m[2]}</span>` : "");
+    $("ws-chip").innerHTML = `<span class="chip">${sizeTag}</span>` + (m[1] ? ` <span class="chip ver">${from && eb ? "linked · " : ""}${m[1]}</span>` : "") + (m[2] ? ` <span class="chip ${m[2] === "saved" ? "ok" : "warn"}">${m[2]}</span>` : "");
     $("ws-chip").classList.toggle("unsaved", ver.endsWith("not saved"));
     if (!eb || !editing || !opened || !top) { libStateEl.textContent = "Not in the library yet."; return; }
     saveOpen.disabled = false;

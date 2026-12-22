@@ -144,7 +144,7 @@ function renderStep(el: HTMLElement) {
           <div class="dv-blocks" id="gdv-blocks">${dividerBlocksHtml(spec, dv, "gdv")}</div>
           <div class="dv-dbar" id="gdv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="gdv-warn" data-testid="dv-warn" role="status" hidden></div></fieldset>
         <fieldset><legend>Label</legend>
-          <label class="check switch"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
+          <label class="check switch"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
           <div class="seg gb-edge" role="radiogroup" aria-label="Label edge"${spec.label ? "" : " hidden"}>${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}><span>${EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase())}</span></label>`).join("")}</div>
           ${spec.label && rotNote ? `<p class="ep-rotated" role="note"><b>Rotated to fit.</b> ${rotNote} The label edge is your choice, separate from the rotation.</p>` : ""}
           <label${spec.label ? "" : " hidden"}>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(name)}"></label></fieldset>

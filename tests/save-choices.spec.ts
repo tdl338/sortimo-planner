@@ -67,8 +67,8 @@ test("opened from a library card: the third choice is a separate type", async ({
 test("Update is off when a bin on v1 has no room for the new size", async ({ page }) => {
   await page.locator("#grid g.bin").nth(1).click();
   await page.locator("#edit").click();
-  await page.getByRole("button", { name: "Footprint X (cells) plus" }).click();
-  await page.getByRole("button", { name: "Footprint X (cells) plus" }).click(); // 0.5 steps: 3 wide; three 3-wide bins next to each other do not fit 8
+  await page.getByRole("button", { name: "Across (cells) plus" }).click();
+  await page.getByRole("button", { name: "Across (cells) plus" }).click(); // 0.5 steps: 3 wide; three 3-wide bins next to each other do not fit 8
   await page.locator("#save-open").click();
   await expect(page.locator("#sv-upd-sub")).toHaveText("No room for 3 × 2 in 320 #1.");
   await expect(page.locator("#sv-upd-card input")).toBeDisabled();
@@ -86,7 +86,7 @@ test("O-10: in the update dialog a bin with no room for the new size is unticked
   await page.locator("#grid g.bin").nth(1).click();
   await page.locator("#edit").click();
   await expect(page).toHaveURL(/#workshop$/);
-  const yPlus = page.getByRole("button", { name: "Footprint Y (cells) plus" });
+  const yPlus = page.getByRole("button", { name: "Front to back (cells) plus" });
   await yPlus.click();
   await yPlus.click();
   await page.locator("#save-open").click();

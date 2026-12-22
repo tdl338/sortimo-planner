@@ -32,7 +32,7 @@ test("Edit in Workshop: changes apply at once, chips say loose and the place, Un
   await expect(page.locator("#ws-undo")).toBeVisible();
 
   // O-07a: X + grows while it fits (hinge-left corner stays, so it grows right, then left past Ferrules is blocked).
-  const plusX = page.getByRole("button", { name: "Footprint X (cells) plus" });
+  const plusX = page.getByRole("button", { name: "Across (cells) plus" });
   await plusX.click();
   let q = await q0(page);
   expect([q.spec.footprintX, q.x]).toEqual([2.5, 1.5]);
