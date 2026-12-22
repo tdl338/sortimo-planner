@@ -39,12 +39,19 @@ export const TICK_STEP_MM = CELL_MM / 2;              // wall ticks every half c
 export const TICK_FULL_MM = 6, TICK_HALF_MM = 3.5, TICK_GAP_MM = 1.5;
 export const COORD_PX = 10;                           // coordinate text, screen px
 
-/** Colors: neutral grays from the spec. */
+/** Colors: the case tokens (T224). styled() moves them into style="", where var() is certain to resolve. */
 export const COL = {
-  shell: "#DCE0E6", shellEdge: "#8A93A1", handle: "#9AA3B0", grip: "#6B7584",
-  well: "#F1F3F5", shadow: "#18202E", lattice: "#CDD3DC", emboss: "#FFFFFF", cell: "#DDE2E9",
-  hatch: "#7D8796", tick: "#8A93A1", text: "#5B6577", lidSpot: "#5B6577",
+  shell: "var(--case-shell)", shellEdge: "var(--case-edge)", handle: "var(--case-edge)", grip: "var(--case-grip)",
+  well: "var(--case-well)", shadow: "#000000", lattice: "var(--case-lattice)", emboss: "var(--case-emboss)", cell: "var(--case-lattice)",
+  hatch: "var(--case-hatch)", tick: "var(--case-edge)", text: "var(--case-text)", lidSpot: "var(--case-text)",
 } as const;
+
+/** Turns `fill="var(--x)"` / `stroke="var(--x)"` in each tag into one style attribute. */
+const styled = (svg: string) => svg.replace(/<[^<>]+>/g, (tag) => {
+  const css: string[] = [];
+  const out = tag.replace(/ (fill|stroke)="(var\([^"]*\))"/g, (_, k: string, v: string) => { css.push(`${k}:${v}`); return ""; });
+  return css.length ? out.replace(/\s*(\/?>)$/, ` style="${css.join(";")}"$1`) : tag;
+});
 
 /** Level of detail, by px per mm: "full" >= 1.6, "mid" 0.9 to 1.6, "plain" < 0.9 (thumbnails, lid map). */
 export type Lod = "full" | "mid" | "plain";
@@ -175,7 +182,7 @@ export function caseLayersSvg(kind: CaseKind, pxPerMm: number): string {
     rowNames(kind).forEach((name, j) => { t += `<text x="${f(gx - 9)}" y="${f(gy + j * CELL_MM + CELL_MM / 2)}" dominant-baseline="central">${name}</text>`; });
     s += `<g class="cd-coords" font-family="system-ui, sans-serif" font-size="${px(COORD_PX)}" fill="${COL.text}" text-anchor="middle">${t}</g>`;
   }
-  return s;
+  return styled(s);
 }
 
 /**
@@ -191,8 +198,8 @@ export function lidSpotsSvg(names: readonly (string | null | undefined)[], pxPer
   lidSpotCenters(kind).forEach((sp, i) => {
     const x = W / 2 + sp.cx - sp.sx / 2, y = H / 2 + sp.cy - sp.sy / 2, name = names[i];
     s += `<g class="cd-spot${name ? " filled" : ""}" data-spot="${i}">` +
-      rect(x, y, sp.sx, sp.sy, name ? `fill="#FFFFFF" stroke="${COL.shellEdge}" stroke-width="${px(1.5)}"` : `fill="none" stroke="${COL.lidSpot}" stroke-width="${px(1.5)}" stroke-dasharray="${px(6)} ${px(4)}"`, LID_SPOT_RADIUS) +
-      `<text x="${f(x + sp.sx / 2)}" y="${f(y + sp.sy / 2)}" font-family="system-ui, sans-serif" font-size="${px(12)}" font-weight="600" fill="${name ? COL.shadow : COL.lidSpot}" text-anchor="middle" dominant-baseline="central">${name ? esc(name) : one ? "Top spot" : i ? "Right spot" : "Left spot"}</text></g>`;
+      rect(x, y, sp.sx, sp.sy, name ? `fill="var(--lid-fill)" stroke="${COL.shellEdge}" stroke-width="${px(1.5)}"` : `fill="none" stroke="${COL.lidSpot}" stroke-width="${px(1.5)}" stroke-dasharray="${px(6)} ${px(4)}"`, LID_SPOT_RADIUS) +
+      `<text x="${f(x + sp.sx / 2)}" y="${f(y + sp.sy / 2)}" font-family="system-ui, sans-serif" font-size="${px(12)}" font-weight="600" fill="${COL.lidSpot}" text-anchor="middle" dominant-baseline="central">${name ? esc(name) : one ? "Top spot" : i ? "Right spot" : "Left spot"}</text></g>`;
   });
-  return s + "</g>";
+  return styled(s + "</g>");
 }

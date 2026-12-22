@@ -407,8 +407,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       // T183: only where the tag fits beside the size (the Selected panel says "rotated to fit" too)
       if (c.halfColumn && halfStripSides(s, pl.rot).includes("left") && ppm >= 0.9 && o.w * ppm >= 60 && o.h * ppm >= 50) {
         const tw = 52 / ppm;
-        g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
-          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
+        g += `<g class="rotated-tag"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" style="fill:var(--tag-bg)"/>` +
+          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" style="fill:var(--tag-ink)" text-anchor="middle" dominant-baseline="central">rotated</text></g>`;
         ty -= th + 3 / ppm; onChipRow = false;
       }
       // PL-08: a dark "v2 · v3 available" tag on a copy older than the library's latest version.
@@ -424,8 +424,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         const room = sameRow ? free : binPx, text = room >= 92 ? full : room >= 46 ? short : `v${latest(lb).n}`;
         const tw = Math.min(text === full ? 92 : text === short ? 46 : 22, room) / ppm;
         if (!sameRow) ty -= th + 3 / ppm;
-        g += `<g class="outdated"><title>${full}</title><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
-          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">${text}</text></g>`;
+        g += `<g class="outdated"><title>${full}</title><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="${th / 2}" style="fill:var(--tag-bg)"/>` +
+          `<text x="${tx + tw / 2}" y="${ty + th / 2}" font-size="${10 / ppm}" font-weight="600" style="fill:var(--tag-ink)" text-anchor="middle" dominant-baseline="central">${text}</text></g>`;
       } else if (lb && ppm >= 0.9) {
         // O-06b: a linked bin has a 16 px white round link mark at the bottom left; loose bins have none.
         const d = 16 / ppm, k = 1 / ppm, cx = tx + d / 2, cy = ty + th - d / 2;
@@ -462,9 +462,9 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const cornerHit = matchMedia("(max-width: 900px), (pointer: coarse)").matches
       ? corners.map(([h, v, cx, cy]) => { const P = Math.min(44 / ppm, Math.min(o.w, o.h) / 2.5); return `<rect class="rzc rzc-hit" data-edge="${h}" data-edge2="${v}" x="${cx - P / 2}" y="${cy - P / 2}" width="${P}" height="${P}" fill="transparent"/>`; }).join("") : "";
     const cornerDots = corners.map(([h, v, cx, cy]) =>
-      `<circle class="rzc rzc-dot" data-edge="${h}" data-edge2="${v}" cx="${cx}" cy="${cy}" r="${C}" fill="#fff" stroke="#2F6FDB" stroke-width="${1.5 / ppm}" style="cursor:${(h === "left") === (v === "back") ? "nwse" : "nesw"}-resize"/>`).join("");
+      `<circle class="rzc rzc-dot" data-edge="${h}" data-edge2="${v}" cx="${cx}" cy="${cy}" r="${C}" stroke-width="${1.5 / ppm}" style="fill:var(--handle-fill);stroke:var(--sel);cursor:${(h === "left") === (v === "back") ? "nwse" : "nesw"}-resize"/>`).join("");
     return `<g class="rz-handles" aria-hidden="true">${cornerDots}${cornerHit}${hit}${at.map(([e, x, y, w, h]) =>
-      `<rect class="rz" data-edge="${e}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${T / 2}" fill="#fff" stroke="#2F6FDB" stroke-width="${1.5 / ppm}" style="cursor:${e === "left" || e === "right" ? "ew" : "ns"}-resize"/>`).join("")}</g>`;
+      `<rect class="rz" data-edge="${e}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${T / 2}" stroke-width="${1.5 / ppm}" style="fill:var(--handle-fill);stroke:var(--sel);cursor:${e === "left" || e === "right" ? "ew" : "ns"}-resize"/>`).join("")}</g>`;
   }
 
   // --- actions -------------------------------------------------------------
@@ -657,7 +657,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const c = CASES[inst.kind], S = CELL_MM, rect = { x: sp.x * S, y: (c.cellsY - sp.y - f.h) * S, w: f.w * S, h: f.h * S };
     const o = outlineOf(rect), ppm = drawnPpm;
     const label = sp.tall ? "Too tall for this case" : !sp.valid ? "No room here" : sp.trim ? `Trims to ${f.w} × ${f.h}` : "Fits · drop here";
-    const tag = `<text x="${o.x + o.w / 2}" y="${o.y + 14 / ppm}" font-size="${12 / ppm}" font-weight="700" fill="${sp.valid ? "#15803D" : "#B91C1C"}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+    const tag = `<text x="${o.x + o.w / 2}" y="${o.y + 14 / ppm}" font-size="${12 / ppm}" font-weight="700" fill="${sp.valid ? "#1d6b45" : "#b42318"}" stroke="#fff" stroke-width="${3 / ppm}" paint-order="stroke" text-anchor="middle" dominant-baseline="central">${label}</text>`;
     svg.querySelector("#drop-ghost")?.remove();
     svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}${sp.trim ? " trim" : ""}" data-size="${f.w}x${f.h}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm)}${tag}</g>`);
   }
@@ -702,19 +702,24 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!rz || !inst) return;
     const c = CASES[inst.kind], S = CELL_MM, ppm = drawnPpm;
     const mm = (r: { x: number; y: number; w: number; h: number }) => outlineOf({ x: r.x * S, y: (c.cellsY - r.y - r.h) * S, w: r.w * S, h: r.h * S });
+    // T224: the light ring under each ghost outline drawn over bins.
+    const halo = (r: { x: number; y: number; w: number; h: number }, width: number, dash = "") =>
+      `<rect class="rz-halo" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" style="fill:none;stroke:var(--sel-halo)" stroke-width="${width / ppm}"${dash && ` stroke-dasharray="${dash}"`}/>`;
     const a = mm(rzRect(rz.q0)), b = mm(rzRect(rz.res)), f = footprint(rz.res.spec, rz.res.rot);
     const st = beyond ? stopAt(inst.kind, rz.res, rz.edge, rz.others) : null;
     const nb = typeof st === "number" ? inst.placements[rz.idx[st]!] : undefined;
     let tag = `${f.w} × ${f.h} · ${Math.round(f.w * S)} × ${Math.round(f.h * S)} mm`, stop = ""; // O-1: cells and mm
-    if (nb) { tag += ` · stops at ${placed(p, nb)?.name ?? "a bin"}`; const n = mm(rz.others[st as number]!); stop = `<rect class="rz-stop" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="none" stroke="#B4470B" stroke-width="${2 / ppm}"/>`; }
+    if (nb) { tag += ` · stops at ${placed(p, nb)?.name ?? "a bin"}`; const n = mm(rz.others[st as number]!); stop = `<rect class="rz-stop" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" style="fill:none;stroke:var(--on-bin-warn)" stroke-width="${2 / ppm}"/>`; stop = halo(n, 6) + stop; }
     const xmm = rz.res.spec.footprintX * CELL_MM, ymm = rz.res.spec.footprintY * CELL_MM, bed = p.settings;
     if (!((xmm <= bed.bedX && ymm <= bed.bedY) || (xmm <= bed.bedY && ymm <= bed.bedX))) tag += " · bigger than your print bed";
     const th = 16 / ppm, tw = (tag.length * 6.4 + 14) / ppm;
     svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="rz-ghost" data-size="${f.w}x${f.h}">` +
-      `<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="none" stroke="var(--muted, #6B7280)" stroke-width="${1.25 / ppm}" stroke-dasharray="${4 / ppm} ${3 / ppm}"/>` +
-      `<rect class="rz-new" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="rgba(47,111,219,.12)" stroke="#2F6FDB" stroke-width="${2 / ppm}"/>${stop}` +
-      `<g class="rz-tag"><rect x="${b.x + b.w / 2 - tw / 2}" y="${b.y + b.h / 2 - th / 2}" width="${tw}" height="${th}" rx="${th / 2}" fill="#18202E"/>` +
-      `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" font-size="${11 / ppm}" fill="#fff" text-anchor="middle" dominant-baseline="central">${esc(tag)}</text></g></g>`);
+      halo(a, 3.25, `${4 / ppm} ${3 / ppm}`) +
+      `<rect x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" style="fill:none;stroke:var(--on-bin-muted)" stroke-width="${1.25 / ppm}" stroke-dasharray="${4 / ppm} ${3 / ppm}"/>` +
+      halo(b, 6) +
+      `<rect class="rz-new" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" style="fill:var(--sel);stroke:var(--sel)" fill-opacity=".12" stroke-width="${2 / ppm}"/>${stop}` +
+      `<g class="rz-tag"><rect x="${b.x + b.w / 2 - tw / 2}" y="${b.y + b.h / 2 - th / 2}" width="${tw}" height="${th}" rx="${th / 2}" style="fill:var(--tag-bg)"/>` +
+      `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2}" font-size="${11 / ppm}" style="fill:var(--tag-ink)" text-anchor="middle" dominant-baseline="central">${esc(tag)}</text></g></g>`);
   };
   const endRz = (keep: boolean) => {
     const r = rz; rz = null;

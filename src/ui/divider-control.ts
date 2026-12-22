@@ -237,7 +237,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   }
   // N-04a: card holders at their real place, shown only.
   const { faces } = faceStatuses(s, plan);
-  out.push(`<defs><pattern id="${idp}-hatch" patternUnits="userSpaceOnUse" width="${n2(4 * k)}" height="${n2(4 * k)}" patternTransform="rotate(45)"><rect width="${n2(4 * k)}" height="${n2(4 * k)}" fill="#f6d5d5"/><rect width="${n2(1.5 * k)}" height="${n2(4 * k)}" fill="#a12d2d"/></pattern></defs>`);
+  out.push(`<defs><pattern id="${idp}-hatch" patternUnits="userSpaceOnUse" width="${n2(4 * k)}" height="${n2(4 * k)}" patternTransform="rotate(45)"><rect width="${n2(4 * k)}" height="${n2(4 * k)}" style="fill:var(--bad-l)"/><rect width="${n2(1.5 * k)}" height="${n2(4 * k)}" style="fill:var(--bad)"/></pattern></defs>`);
   for (const cell of plan.cells) for (const f of FACES) {
     const key = `${cell.i},${cell.j},${f}`, st = faces.get(key);
     if (!st?.placed) continue;
@@ -338,7 +338,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   const cap = (x: number, y: number, t: string, rot = 0) => `<text class="dv-edge" x="${n2(x)}" y="${n2(y)}" font-size="${n2(11 * k)}" letter-spacing="${n2(1.54 * k)}"${rot ? ` transform="rotate(${rot} ${n2(x)} ${n2(y)})"` : ""}>${t}</text>`;
   const g2 = (stripPx + 9) * k; // T193: the name's middle, in a 16px band outside the add strip
   out.push(cap(0, -oh / 2 - g2, "HINGE"), cap(0, oh / 2 + g2, "HANDLE"), cap(-ow / 2 - g2, 0, "LEFT", -90), cap(ow / 2 + g2, 0, "RIGHT", 90));
-  const html = `<svg class="dv-top-svg" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${plan.nx} × ${plan.ny} spaces" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
+  const html = `<svg class="dv-top-svg" style="--dv-ink:${c.ink}" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${plan.nx} × ${plan.ny} spaces" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
   return { html: (o.modes ? `<p class="dv-hint" data-testid="dv-hint">${topHint(s, touch)}</p>` : "") + html, scale };
 }
 

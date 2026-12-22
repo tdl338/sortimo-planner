@@ -96,7 +96,7 @@ export function tintColors(tint: Tint): { bg: string; bd: string; dk: string; fr
   return { bg: tint, bd: mix(tint, toward, 0.45), dk: mix(tint, toward, 0.16), fr, ink: inkOn(tint), frInk: inkOn(fr) };
 }
 
-const GREEN = "#2E7D4F", GREEN_FILL = "#E3F3E9", RED = "#B42318", RED_FILL = "#FDE7E4", BLUE = "#2B59C3";
+const GREEN = "#2E7D4F", GREEN_FILL = "#E3F3E9", RED = "#B42318", RED_FILL = "#FDE7E4";
 
 // ---- small helpers --------------------------------------------------------------------------------
 const f = (n: number) => String(+n.toFixed(2));
@@ -334,6 +334,7 @@ export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect:
 export function selectionSvg(rect: MmRect, pxPerMm: number): string {
   const px = (n: number) => n / pxPerMm, o = outlineOf(rect), g = 1.6;
   const x = o.x - g, y = o.y - g, w = o.w + 2 * g, h = o.h + 2 * g;
-  let s = `<g class="bin-selection"><path d="${chamferPath(x, y, w, h, CHAMFER_MM + g * 0.4)}" fill="none" stroke="${BLUE}" stroke-width="${f(px(2.5))}"/>`;
-  return s + `</g>`;
+  // T224: a light ring under the outline (--sel-halo, then --sel), so it shows on a light bin and on the dark case.
+  const d = chamferPath(x, y, w, h, CHAMFER_MM + g * 0.4);
+  return `<g class="bin-selection"><path class="sel-halo" d="${d}" style="fill:none;stroke:var(--sel-halo)" stroke-width="${f(px(6.5))}"/><path d="${d}" style="fill:none;stroke:var(--sel)" stroke-width="${f(px(2.5))}"/></g>`;
 }

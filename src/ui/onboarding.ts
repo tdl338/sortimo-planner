@@ -121,5 +121,5 @@ function miniPlan(): string {
   ];
   const body = bins.map(([x, y, w, h, t]) => `<path d="${chamferPath(x * u + 1.5, y * u + 1.5, w * u - 3, h * u - 3, 3)}" fill="${TINTS[t].bg}" stroke="${TINTS[t].bd}" stroke-width="1"/>`
     + `<rect x="${x * u + 4}" y="${y * u + 4}" width="${w * u - 8}" height="4" rx="1" fill="${TINTS[t].fr}"/>`).join("");
-  return `<svg class="onb-plan" viewBox="-4 -4 168 128" width="180" height="136"><rect x="-3" y="-3" width="166" height="126" rx="6" fill="#fff" stroke="#9aa6b8"/>${body}</svg>`;
+  return `<svg class="onb-plan" viewBox="-4 -4 168 128" width="180" height="136"><rect x="-3" y="-3" width="166" height="126" rx="6" style="fill:var(--case-well);stroke:var(--case-edge)"/>${body}</svg>`;
 }
