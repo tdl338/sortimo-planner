@@ -6,7 +6,7 @@
 // read() takes them like any other field. This file never rebuilds them.
 import { checkBin, EDGE_LABEL, holderTextOf, LABEL_STYLE_NAME, type BinSpec, type Edge, type LabelStyle } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
-import { faceKey, faceStatuses, innerFaces, planOf, removeEntry, toggleFace, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
+import { FACES, faceKey, faceStatuses, planOf, removeEntry, toggleFace, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n1 = (x: number) => String(Math.round(x * 100) / 100);
@@ -86,7 +86,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
       <section class="lp-sec" aria-label="Holders">
         <h4 class="lp-list-h">Holders · <span class="lp-count">0</span></h4>
         <ul class="lp-list" aria-label="Card holders"></ul>
-        <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top. Outer walls take no holder.</p>
+        <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top.</p>
       </section>
       <section class="lp-sec" id="card-form" data-needs="cards" aria-label="Label cards">
         <h4 class="lp-list-h">Label cards</h4>
@@ -133,6 +133,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
 
   let spec: BinSpec | null = null;
   let sel: { i: number; j: number } | null = null;
+  let autoPicked = false; // sel came from there being one compartment
   let note = "", moved = "";
   let focusSel = "";
   let noSide = new Map<Edge, string>();
@@ -268,9 +269,10 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const ordered = [...plan.cells].sort((a, b) => Number(sel?.i === a.i && sel.j === a.j) - Number(sel?.i === b.i && sel.j === b.j));
     for (const c of ordered) {
       const on = sel?.i === c.i && sel.j === c.j;
-      for (const f of innerFaces(plan, c.i, c.j)) {
+      for (const f of FACES) {
         const key = faceKey(c.i, c.j, f), st = faces.get(key)!;
-        if (!on && !st.placed && st.ok) continue;
+        // Unpicked compartments show holders and dividers with no room; a wall with no room shows only when picked.
+        if (!on && !st.placed && (st.ok || isOuter(plan, c.i, c.j, f))) continue;
         const r = strip(c, f);
         const cls = `lp-face ${st.ok ? (st.placed ? "held" : "free") : "nofit"}${on ? " live" : ""}`;
         const fill = st.ok ? "" : ` fill="url(#${id})"`;
@@ -294,18 +296,19 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   }
 
   // --- the side column: the picked compartment and the holders ----------------------
-  function drawPicked(plan: Plan, faces: Map<string, FaceStatus>) {
+  function drawPicked(s: BinSpec, plan: Plan, faces: Map<string, FaceStatus>) {
     pickedEl.hidden = !sel;
     if (!sel) { facesEl.innerHTML = ""; return; }
     const { i, j } = sel;
     q(".lp-picked-name").textContent = cellName(plan, i, j);
-    facesEl.innerHTML = innerFaces(plan, i, j).map((f) => {
+    facesEl.innerHTML = FACES.map((f) => {
       const key = faceKey(i, j, f), st = faces.get(key)!, name = faceName(plan, i, j, f);
       const state = st.ok ? (st.placed ? "held" : "free") : "nofit";
       const what = state === "held" ? "Holder added" : state === "free" ? `a ${st.cardLength} mm card fits` : `no card fits: ${uiWords(st.reason)}`;
       const btn = state === "held" ? `<button type="button" class="ghost" data-edit="${key}" aria-label="Edit text of the holder on the ${esc(name.toLowerCase())}">Edit text</button>`
         : state === "free" ? `<button type="button" class="primary" data-add="${key}" aria-label="Add a holder on the ${esc(name.toLowerCase())}">Add</button>` : "";
-      return `<li class="lp-face-row ${state}" data-face-row="${key}" data-state="${state}"><span><strong>${esc(name)}</strong> · ${esc(what)}</span>${btn}</li>`;
+      const lip = s.stackingLip && st.ok && isOuter(plan, i, j, f) ? `<small class="lp-lip">The lip is cut over the card so it drops in.</small>` : "";
+      return `<li class="lp-face-row ${state}" data-face-row="${key}" data-state="${state}"><span><strong>${esc(name)}</strong> · ${esc(what)}${lip}</span>${btn}</li>`;
     }).join("");
   }
 
@@ -350,11 +353,14 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     if (!spec) return;
     const plan = planOf(spec);
     if (sel && (sel.i >= plan.nx || sel.j >= plan.ny)) sel = null;
+    // One compartment is always picked; that pick ends when dividers split it.
+    if (plan.cells.length === 1) { sel = { i: 0, j: 0 }; autoPicked = true; }
+    else if (autoPicked) { sel = null; autoPicked = false; }
     const { results, faces } = faceStatuses(spec, plan);
     renderEdge(spec);
     drawPlan(spec, plan, faces);
-    drawPicked(plan, faces);
-    statusEl.textContent = plan.cells.length === 1 ? "No dividers yet. Holders go on dividers." : note;
+    drawPicked(spec, plan, faces);
+    statusEl.textContent = note;
     drawList(spec, plan, results);
     if (focusSel) { host.querySelector<SVGElement>(focusSel)?.focus({ preventScroll: true }); focusSel = ""; }
   }
@@ -375,9 +381,9 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   }
   /** Touch: the strips are thin, so a tap in the picked compartment takes the nearest face close enough. */
   function nearFace(cell: Element, x: number, y: number): string | null {
-    const r = cell.getBoundingClientRect(), plan = planOf(spec!), { i, j } = sel!;
+    const r = cell.getBoundingClientRect(), { i, j } = sel!;
     let best: string | null = null, dist = Infinity;
-    for (const f of innerFaces(plan, i, j)) {
+    for (const f of FACES) {
       const d = f === "left" ? x - r.left : f === "right" ? r.right - x : f === "front" ? r.bottom - y : y - r.top;
       const reach = Math.min(44, (f === "left" || f === "right" ? r.width : r.height) / 3);
       if (d <= reach && d < dist) { dist = d; best = faceKey(i, j, f); }
@@ -395,7 +401,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     let key = picked && face?.classList.contains("live") ? face.dataset.face! : null;
     if (picked && point && coarse()) key = nearFace(cell, point.x, point.y) ?? key;
     if (key) { focusSel = `[data-face="${key}"]`; useFace(key); focusSel = ""; return; }
-    sel = picked ? null : { i, j };
+    sel = picked && planOf(spec).cells.length > 1 ? null : { i, j };
     note = "";
     moved = "";
     focusSel = `[data-cell="${i},${j}"]`;

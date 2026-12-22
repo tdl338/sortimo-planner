@@ -4,6 +4,7 @@
 import { BIN_FLOOR_MM, checkDividerLabels, dividerCenters, geometry, withDefaults, type BinSpec, type DividerLabelResult } from "./bin.ts";
 
 export type Face = "left" | "right" | "front" | "back";
+/** Every side of a compartment takes a holder: a divider or an outer wall (T184). */
 export const FACES: readonly Face[] = ["left", "right", "front", "back"];
 
 export interface Cell { i: number; j: number; x0: number; x1: number; y0: number; y1: number }
@@ -33,11 +34,6 @@ export function planOf(spec: BinSpec): Plan {
     ...dy.map((d) => ({ x0: -w / 2, x1: w / 2, y0: d - WALL_MM / 2, y1: d + WALL_MM / 2 })),
   ];
   return { nx, ny, w, h, cells, dividers };
-}
-
-/** The faces of compartment [i, j] that are a divider. Outer walls are never listed (not targets). */
-export function innerFaces(plan: Pick<Plan, "nx" | "ny">, i: number, j: number): Face[] {
-  return FACES.filter((f) => (f === "left" ? i > 0 : f === "right" ? i < plan.nx - 1 : f === "front" ? j > 0 : j < plan.ny - 1));
 }
 
 export const faceKey = (i: number, j: number, f: string) => `${i},${j},${f}`;
@@ -76,7 +72,7 @@ export interface FaceStatus {
 }
 
 /**
- * Per inner face: is a holder there, and does a card fit? For an empty face this asks the
+ * Per face: is a holder there, and does a card fit? For an empty face this asks the
  * real check with the face added, so the corner rule (a front/back holder takes room from a
  * left/right one) shows as it would in the generator.
  */
@@ -88,7 +84,7 @@ export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">): { re
   const faces = new Map<string, FaceStatus>();
   for (let j = 0; j < plan.ny; j++)
     for (let i = 0; i < plan.nx; i++)
-      for (const f of innerFaces(plan, i, j)) {
+      for (const f of FACES) {
         const k = faceKey(i, j, f), p = placed.get(k);
         if (p) { faces.set(k, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y }); continue; }
         const probe = checkDividerLabels({ ...s, dividerLabels: join([...kept(s.dividerLabels), k]) }).find((r) => r.entry === k);

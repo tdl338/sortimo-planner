@@ -63,7 +63,6 @@ test("the Labels tab always shows; the label and card fields are there once and 
   await expect(page.locator('[name="labelStyle"]')).toHaveCount(3);
   await expect(page.locator('[name="labelEdge"]')).toHaveCount(4);
   await expect(view(page).locator(".lp-edge")).toHaveText(["HINGE", "HANDLE", "LEFT", "RIGHT"]);
-  await expect(view(page).locator(".lp-status")).toHaveText("No dividers yet. Holders go on dividers.");
 });
 
 test("the label survives edits elsewhere, and the drawing shows it inside its wall", async ({ page }) => {
@@ -167,8 +166,8 @@ test("click a compartment, then a face: a holder is added; a held face goes to i
   expect((await cell(page, "0,0").boundingBox())!.y).toBeGreaterThan((await cell(page, "0,1").boundingBox())!.y);
 
   await pickCell(page, "0,0");
-  await expect(p.locator('[data-face^="0,0,"]')).toHaveCount(2);
-  await expect(p.locator("[data-face-row] strong")).toHaveText(["Right divider", "Hinge divider"]);
+  await expect(p.locator('[data-face^="0,0,"]')).toHaveCount(4);
+  await expect(p.locator("[data-face-row] strong")).toHaveText(["Left wall", "Right divider", "Handle wall", "Hinge divider"]);
   // A face strip adds on a mouse click (a tap is tested below).
   if (isMobile) await p.locator('[data-add="0,0,right"]').click();
   else await face(page, "0,0,right").click();
@@ -295,6 +294,7 @@ test("phone: no sideways scroll, 44px targets, a tap near a face adds and one in
 // T191: a holder is drawn where the generator puts it, in the Labels view and in Top (0.1 mm).
 for (const [name, spec, at] of [
   ["1x1, clamped off the label shelf", { height: 45, zonesX: "1,1", dividerLabels: "0,0,right" }, { key: "0,0,right", axis: "y", mm: -2.125 }],
+  ["2x2 outer wall, off the mid-face", { height: 45, footprintX: 2, footprintY: 2, zonesX: "1,1", zonesY: "1,1", stackingLip: true, wallThickness: 2.5, dividerThickness: 2.5, dividerLabels: "1,1,right" }, { key: "1,1,right", axis: "y", mm: 22.75 }],
   ["2x2 grid", { height: 45, footprintX: 2, footprintY: 2, zonesX: "1,1", zonesY: "1,1", label: false, dividerLabels: "0,0,back" }, { key: "0,0,back", axis: "x", mm: -24.875 }],
 ] as const) {
   test(`holder position matches the render: ${name}`, async ({ page }) => {
@@ -310,3 +310,23 @@ for (const [name, spec, at] of [
     expect(Math.abs((await center(page.locator(`.dv-holder[data-holder="${at.key}"]`))) - at.mm)).toBeLessThanOrEqual(0.1);
   });
 }
+
+// T185 (spec section 9, item 11): outer walls take holders.
+test("one compartment: four walls, add on one, the label wall says why, the lip note", async ({ page }) => {
+  await open(page);
+  const p = view(page);
+  await expect(cell(page, "0,0")).toHaveAttribute("aria-pressed", "true");
+  await expect(p.locator("[data-face-row] strong")).toHaveText(["Left wall", "Right wall", "Handle wall", "Hinge wall"]);
+  await expect(p.locator('[data-face-row="0,0,back"]')).toContainText("the hinge wall has the label shelf");
+  await expect(p.locator('[data-add="0,0,back"]')).toHaveCount(0);
+  await expect(p.locator(".lp-lip")).toHaveCount(0);
+  await p.locator('[data-add="0,0,left"]').click();
+  await expect(p.locator("li.ok .lp-where small")).toHaveText("Left wall");
+  await expect(page.locator("#issues li.block")).toHaveCount(0);
+  // A click in the middle keeps the only compartment picked.
+  await cell(page, "0,0").click();
+  await expect(cell(page, "0,0")).toHaveAttribute("aria-pressed", "true");
+  await page.locator('#bin-form input[name="stackingLip"]').check();
+  await expect(p.locator('[data-face-row="0,0,left"] .lp-lip')).toHaveText("The lip is cut over the card so it drops in.");
+  await expect(p.locator('[data-face-row="0,0,back"] .lp-lip')).toHaveCount(0);
+});
