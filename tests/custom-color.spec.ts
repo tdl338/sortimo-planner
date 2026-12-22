@@ -131,7 +131,8 @@ test("a custom pick shows everywhere and survives a reload and a share link", as
   await other.goto(link);
   await expect(body(other, 0, DARK)).toBeAttached();
   await expect(body(other, 1, LIGHT)).toBeAttached();
-  expect(await tintOf(other, "s")).toBe(DARK);
+  // The link gives types short ids (O-02), so find Screws by name.
+  expect(await other.evaluate(() => (window as unknown as W).sortimo.store.project.library.find((b) => (b as { name?: string }).name === "Screws")!.tint)).toBe(DARK);
   await fresh.close();
 });
 
