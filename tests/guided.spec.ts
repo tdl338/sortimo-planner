@@ -127,7 +127,7 @@ test("a 120 radio list sets its lid spot and the lid map shows it; removing the 
   const first = g.locator('fieldset.where >> nth=0'), second = g.locator('fieldset.where >> nth=1');
   await expect(first.locator("legend")).toHaveText("120 #1");
   await expect(first.locator("input")).toHaveCount(6); // loose + left/right on the 330 and the 320 + on top of 120 #2 (A36)
-  await expect(first.getByLabel("Loose")).toBeChecked();
+  await expect(first.getByLabel("Not on a lid")).toBeChecked();
   await expect(g.locator(".lid")).toHaveCount(2);
   await expect(g.locator(".lid .cd-lid text")).toHaveText(["Left spot", "Right spot", "Left spot", "Right spot"]);
 
@@ -147,13 +147,13 @@ test("a 120 radio list sets its lid spot and the lid map shows it; removing the 
   await first.getByLabel("Left spot on 320 #1").check();
   await expect(g.locator('.lid >> nth=0').locator("text")).toHaveText(["120 #2", "Right spot"]);
   await expect(g.locator('.lid >> nth=1').locator("text")).toHaveText(["120 #1", "Right spot"]);
-  await first.getByLabel("Loose").check();
+  await first.getByLabel("Not on a lid").check();
   await expect(g.locator('.lid >> nth=1').locator("text")).toHaveText(["Left spot", "Right spot"]);
 
   // Removing the lid's case leaves the 120 loose.
   await first.getByLabel("Right spot on 320 #1").check();
   await g.getByRole("button", { name: "Remove 320 #1" }).click();
-  await expect(g.locator("fieldset.where >> nth=0").getByLabel("Loose")).toBeChecked();
+  await expect(g.locator("fieldset.where >> nth=0").getByLabel("Not on a lid")).toBeChecked();
   expect(await lidSpots(page, 0)).toEqual([await page.evaluate(() => (window as any).sortimo.store.project.cases[2].id), null]);
   // The Planner (free canvas) sees the same lid spots.
   await page.locator('#mode-switch button[data-mode="free"]').click();

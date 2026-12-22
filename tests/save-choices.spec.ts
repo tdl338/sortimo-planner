@@ -73,8 +73,8 @@ test("O-7: Update stays on when a bin on v1 has no room for the new size; that b
   await page.getByRole("button", { name: "Across (cells) plus" }).click();
   await page.getByRole("button", { name: "Across (cells) plus" }).click(); // 0.5 steps: 3 wide; three 3-wide bins next to each other do not fit 8
   await page.locator("#save-open").click();
-  await expect(page.locator("#sv-upd-sub")).toContainText("no room for 3 × 2 and become");
-  await expect(page.locator("#sv-upd-sub")).toContainText("loose: 320 #1, ");
+  await expect(page.locator("#sv-upd-sub")).toContainText("no room for 3 × 2 and are no longer linked");
+  await expect(page.locator("#sv-upd-sub")).toContainText("no longer linked: 320 #1, ");
   await expect(page.locator("#sv-upd-card input")).toBeEnabled();
   const snap = () => page.evaluate(() => { const { edited, ...p } = (window as any).sortimo.store.project; return JSON.stringify(p); });
   const before = await snap();

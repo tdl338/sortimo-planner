@@ -1285,3 +1285,12 @@ dialog.gl-save h3 { margin:0 0 6px; }
   .ws-cols > .ws-side { order:1; }
   .ws-cols .ws-foot { order:2; }
 }
+
+/* T210: the top bar never runs past the right edge on a desktop (1000 to 1920 px): a long project name and the export pill give way
+   (ellipsis); the brand, the "Not affiliated" notice, the tabs and the right-hand buttons keep their size (A11). */
+@media (min-width: 1000px) {
+  .topbar > .top-row > #projectbar { flex:0 1 auto; min-width:0; }
+  .projectbar #project-name { flex:0 1 auto; min-width:6ch; text-overflow:ellipsis; }
+  .topbar > .top-row > #export-pill { flex:0 1 auto; min-width:0; }
+  .export-pill .pill-text { min-width:0; white-space:nowrap; }
+}
