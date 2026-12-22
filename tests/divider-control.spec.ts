@@ -58,3 +58,44 @@ test("Top draws the label shelf at its edge and a card holder; − takes the hol
   await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("");
   await expect(svg.locator(".dv-holder")).toHaveCount(0);
 });
+
+test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts it back, off the bin removes it", async ({ page }) => {
+  await goHash(page, "#workshop");
+  const form = page.locator("#bin-form");
+  await form.locator('input[name="footprintX"]').fill("2");
+  const across = form.locator('.dv-block[data-axis="x"]');
+  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await across.getByText("Custom", { exact: true }).click();
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
+  const zx = form.locator('input[name="zonesX"]');
+  await zx.fill("40,56.5");
+  const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
+  await expect(svg.locator('.dv-space[data-space="0,0"]')).toHaveAttribute("data-size", /^40 × /);
+  // px per mm, from the drawn size and the viewBox.
+  const pxmm = async () => svg.evaluate((s) => s.getBoundingClientRect().width / (s as SVGSVGElement).viewBox.baseVal.width);
+  const knob = async () => (await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().boundingBox())!;
+  const drag = async (dmm: number, dyPx = 0, release: "up" | "esc" = "up") => {
+    const b = await knob(), s = await pxmm(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 2, y, { steps: 2 });
+    await page.mouse.move(x + dmm * s, y + dyPx, { steps: 6 });
+    if (release === "esc") { await page.keyboard.press("Escape"); await page.mouse.up(); } else await page.mouse.up();
+  };
+
+  await drag(15.2);
+  await expect(zx).toHaveValue("55,41.5");
+  await drag(-6.6); // 48.4: within 1.5 mm of 1/2 (48.25), so it snaps there
+  await expect(zx).toHaveValue("1,1");
+  await zx.fill("40,56.5");
+  await drag(12, 0, "esc");
+  await expect(zx).toHaveValue("40,56.5");
+  await expect(svg.locator(".dv-bubble")).toHaveCount(0);
+  // Off the bin, by more than 48px: the bubble says so, and letting go removes it.
+  const b = await knob(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x, y - 90, { steps: 6 });
+  await expect(svg.locator(".dv-bubble")).toContainText("Let go to remove");
+  await page.mouse.up();
+  await expect(zx).toHaveValue("1");
+});

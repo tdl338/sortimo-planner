@@ -4,7 +4,7 @@
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
 import { BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { faceStatuses, innerFaces, planOf } from "../model/label-picker.ts";
-import { isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
+import { T, fractions, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 
 export interface DivState {
@@ -145,6 +145,12 @@ export interface TopOpts {
   /** Freeze the scale (px per mm), from press to release (N-05b). */
   scale?: number;
   idp?: string;
+  /** N-05: knobs and grab bars on the dividers of these Custom directions. */
+  modes?: Record<Axis, Mode>;
+  /** The selected divider (knobs filled). */
+  sel?: { a: Axis; k: number } | null;
+  /** While dragging: the two spaces beside it light up; `tag` is the snap name; `removing` once off the bin. */
+  drag?: { a: Axis; k: number; tag: string; removing: boolean; bubble: string } | null;
 }
 
 /** N-04: the flat top view, hinge at the top, handle at the bottom. Returns the SVG and the px-per-mm it used. */
@@ -175,7 +181,22 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     out.push(`<rect class="dv-scoop" data-scoop="${e}" ${rect(x0, y0, x1, y1)} fill="url(#${idp}-scoop-${e})"/>`);
     out.push(`<defs><linearGradient id="${idp}-scoop-${e}" gradientTransform="rotate(${rot} .5 .5)"><stop offset="0" stop-color="${c.bd}" stop-opacity=".45"/><stop offset="1" stop-color="${c.bd}" stop-opacity="0"/></linearGradient></defs>`);
   }
-  for (const d of plan.dividers) out.push(`<rect class="dv-div" ${rect(d.x0, d.y0, d.x1, d.y1)} style="fill:${c.bd}"/>`);
+  const dr = o.drag, hot = (i: number, j: number) => !!dr && !dr.removing && (dr.a === "x" ? i : j) >= dr.k && (dr.a === "x" ? i : j) <= dr.k + 1;
+  if (dr) for (const cell of plan.cells) if (hot(cell.i, cell.j)) out.push(`<rect class="dv-hot" data-hot="${cell.i},${cell.j}" ${rect(cell.x0, cell.y0, cell.x1, cell.y1)}/>`);
+  plan.dividers.forEach((d, n) => {
+    const a: Axis = n < plan.nx - 1 ? "x" : "y", k = a === "x" ? n : n - (plan.nx - 1);
+    const on = dr && dr.a === a && dr.k === k;
+    out.push(`<rect class="dv-div${on ? (dr!.removing ? " removing" : " drag") : ""}" data-div="${a}${k}" ${rect(d.x0, d.y0, d.x1, d.y1)} style="fill:${c.bd}"/>`);
+  });
+  // N-05a: while dragging, the five snap places as ticks on the edge, and a dashed line when one is taken.
+  if (dr && !dr.removing) {
+    const C = dr.a === "x" ? plan.w : plan.h;
+    for (const f of fractions(C)) {
+      const p = f.at + T / 2 - C / 2, tk = 5 * k;
+      out.push(dr.a === "x" ? `<line class="dv-tick" x1="${n2(p)}" x2="${n2(p)}" y1="${n2(plan.h / 2 + rim)}" y2="${n2(plan.h / 2 + rim + tk)}" stroke-width="${n2(k)}"/>` : `<line class="dv-tick" y1="${n2(Y(p))}" y2="${n2(Y(p))}" x1="${n2(-plan.w / 2 - rim)}" x2="${n2(-plan.w / 2 - rim - tk)}" stroke-width="${n2(k)}"/>`);
+      if (f.name === dr.tag) out.push(dr.a === "x" ? `<line class="dv-snap" x1="${n2(p)}" x2="${n2(p)}" y1="${n2(-oh / 2)}" y2="${n2(oh / 2)}" stroke-width="${n2(k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"/>` : `<line class="dv-snap" y1="${n2(Y(p))}" y2="${n2(Y(p))}" x1="${n2(-ow / 2)}" x2="${n2(ow / 2)}" stroke-width="${n2(k)}" stroke-dasharray="${n2(4 * k)} ${n2(3 * k)}"/>`);
+    }
+  }
   // The label shelf, over the spaces at its real depth, fr at 75%.
   if (s.label) {
     const sd = s.labelHeight, hw = plan.w / 2, hh = plan.h / 2;
@@ -215,6 +236,29 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     else if (Math.max(tw(`${a} ×`), tw(b)) < w * 0.9 && 2 * lh < h * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy - lh / 2)}" font-size="${n2(fs)}"><tspan x="${n2(cx)}">${a} ×</tspan><tspan x="${n2(cx)}" dy="${n2(lh)}">${b}</tspan></text>`;
     else if (tw(one) < h * 0.9 && lh < w * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}" transform="rotate(-90 ${n2(cx)} ${n2(cy)})">${one}</text>`;
     out.push(`<g class="dv-space" data-space="${cell.i},${cell.j}" ${size}>${t}</g>`);
+  }
+  // N-05: grab targets (16px bar) and an 18px knob at both ends, just outside the bin, on Custom dividers.
+  if (o.modes) plan.dividers.forEach((d, n) => {
+    const a: Axis = n < plan.nx - 1 ? "x" : "y", ki = a === "x" ? n : n - (plan.nx - 1);
+    if (o.modes![a] !== "custom") return;
+    const on = (dr && dr.a === a && dr.k === ki) || (o.sel && o.sel.a === a && o.sel.k === ki);
+    const id = `data-dv-axis="${a}" data-dv-k="${ki}"`, hb = 8 * k, kr = 9 * k, off = kr + 1 * k;
+    const cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2;
+    if (a === "x") {
+      out.push(`<rect class="dv-bar" ${id} x="${n2(cx - hb)}" y="${n2(-oh / 2)}" width="${n2(2 * hb)}" height="${n2(oh)}"/>`);
+      for (const yy of [-oh / 2 - off, oh / 2 + off]) out.push(`<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(cx)}" cy="${n2(yy)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
+    } else {
+      out.push(`<rect class="dv-bar" ${id} x="${n2(-ow / 2)}" y="${n2(Y(cy) - hb)}" width="${n2(ow)}" height="${n2(2 * hb)}"/>`);
+      for (const xx of [-ow / 2 - off, ow / 2 + off]) out.push(`<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(xx)}" cy="${n2(Y(cy))}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
+    }
+  });
+  if (dr) {
+    const d = plan.dividers[dr.a === "x" ? dr.k : plan.nx - 1 + dr.k];
+    if (d) {
+      const fsb = 12 * k, bw = dr.bubble.length * fsb * CHAR_EM + 16 * k, bh = 24 * k;
+      const bx = dr.a === "x" ? (d.x0 + d.x1) / 2 : -ow / 2 + bw / 2 + 4 * k, by = dr.a === "x" ? -oh / 2 + bh / 2 + 4 * k : Y((d.y0 + d.y1) / 2) - bh;
+      out.push(`<g class="dv-bubble${dr.removing ? " removing" : ""}" data-testid="dv-bubble"><rect x="${n2(bx - bw / 2)}" y="${n2(by - bh / 2)}" width="${n2(bw)}" height="${n2(bh)}" rx="${n2(6 * k)}"/><text x="${n2(bx)}" y="${n2(by)}" font-size="${n2(fsb)}">${esc(dr.bubble)}</text></g>`);
+    }
   }
   const cap = (x: number, y: number, t: string, rot = 0) => `<text class="dv-edge" x="${n2(x)}" y="${n2(y)}" font-size="${n2(11 * k)}" letter-spacing="${n2(1.54 * k)}"${rot ? ` transform="rotate(${rot} ${n2(x)} ${n2(y)})"` : ""}>${t}</text>`;
   const g2 = pad / 2;

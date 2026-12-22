@@ -1,0 +1,89 @@
+// Lane N (T122) N-05 / N-06a: drag a Custom divider in the Top drawing. Only the two spaces beside it change;
+// it stops 10 mm before its neighbor; snaps to 1/2, 1/3, 2/3, 1/4, 3/4, else whole mm on the left (handle)
+// side. While dragging only the SVG is redrawn, at the scale frozen at the press (N-05b), with pointer
+// capture on the box (which is never replaced). Esc puts it back. More than 48px outside the bin removes it.
+import type { BinSpec } from "../model/bin.ts";
+import { cavityOf, faceAt, mm, move, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis } from "../model/dividers.ts";
+import type { DivChange, TopOpts } from "./divider-control.ts";
+
+export interface DragIO {
+  spec: () => BinSpec;
+  /** Redraw the box's SVG for this spec with these options; returns the scale used. */
+  draw: (spec: BinSpec, o: Partial<TopOpts>) => number;
+  /** On release: write the change and call read(). */
+  apply: (c: DivChange) => void;
+  /** Selection changes (for the divider bar, N-06b). */
+  select?: (sel: { a: Axis; k: number } | null) => void;
+}
+
+export const PRESS_PX = 3, REMOVE_PX = 48;
+
+/** The bubble text: "40 · 56.5 mm", plus the snap name. */
+export const bubbleOf = (w: number[], k: number, tag: string) => `${mm(w[k]!)} · ${mm(w[k + 1]!)} mm${tag ? ` · ${tag}` : ""}`;
+
+export function wireTopDrag(box: HTMLElement, io: DragIO) {
+  let g: {
+    a: Axis; k: number; id: number; x0: number; y0: number; w0: number[]; C: number; grab: number;
+    scale: number; live: boolean; w: number[]; tag: string; removing: boolean; spec0: BinSpec;
+  } | null = null;
+  const svg = () => box.querySelector<SVGSVGElement>("svg.dv-top-svg");
+  /** Pointer to mm from the left (x) or handle (y) inner wall. */
+  const toMm = (a: Axis, cx: number, cy: number, C: number) => {
+    const s = svg(), m = s?.getScreenCTM();
+    if (!s || !m) return 0;
+    const p = new DOMPoint(cx, cy).matrixTransform(m.inverse());
+    return a === "x" ? p.x + C / 2 : -p.y + C / 2;
+  };
+  const outside = (cx: number, cy: number) => {
+    const r = box.querySelector(".dv-rim")?.getBoundingClientRect();
+    if (!r) return false;
+    const dx = Math.max(r.left - cx, cx - r.right, 0), dy = Math.max(r.top - cy, cy - r.bottom, 0);
+    return Math.max(dx, dy) > REMOVE_PX;
+  };
+  const end = () => { if (g && box.hasPointerCapture(g.id)) box.releasePointerCapture(g.id); g = null; };
+
+  box.addEventListener("pointerdown", (e) => {
+    const t = (e.target as Element).closest<SVGElement>("[data-dv-k]");
+    if (!t || e.button !== 0) return;
+    const a = t.dataset.dvAxis as Axis, k = Number(t.dataset.dvK), spec = io.spec();
+    const w0 = widthsOf(spec, a), C = cavityOf(spec, a);
+    const scale = io.draw(spec, { sel: { a, k } });
+    io.select?.({ a, k });
+    const at = toMm(a, e.clientX, e.clientY, C);
+    g = { a, k, id: e.pointerId, x0: e.clientX, y0: e.clientY, w0, C, grab: at - faceAt(w0, k), scale, live: false, w: w0, tag: "", removing: false, spec0: spec };
+    box.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    if (!g.live && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < PRESS_PX) return;
+    g.live = true;
+    g.removing = outside(e.clientX, e.clientY);
+    const key = zonesKey(g.a);
+    if (g.removing) {
+      const j = remove(g.w0, g.k);
+      io.draw(g.spec0, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: "", removing: true, bubble: `Let go to remove · ${mm(j[g.k]!)} mm` } });
+      return;
+    }
+    const r = move(g.w0, g.k, toMm(g.a, e.clientX, e.clientY, g.C) - g.grab, g.C);
+    g.w = r.w; g.tag = r.tag;
+    io.draw({ ...g.spec0, [key]: toRatios(r.w) }, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: r.tag, removing: false, bubble: bubbleOf(r.w, g.k, r.tag) } });
+  });
+  const up = (e: PointerEvent) => {
+    if (!g || e.pointerId !== g.id) return;
+    const d = g; end();
+    if (!d.live) return; // a press that moved less than 3px only selects
+    const key = zonesKey(d.a);
+    if (d.removing) {
+      io.select?.(null);
+      io.apply({ [key]: toRatios(remove(d.w0, d.k)), holders: renumberHolders(d.spec0, d.a, { remove: d.k }) });
+    } else io.apply({ [key]: toRatios(d.w) });
+  };
+  box.addEventListener("pointerup", up);
+  box.addEventListener("pointercancel", (e) => { if (g && e.pointerId === g.id) { const d = g; end(); io.draw(d.spec0, { sel: { a: d.a, k: d.k } }); } });
+  // Esc puts it back (and closes the selection when not dragging).
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !box.isConnected) return;
+    if (g) { const d = g; end(); io.draw(d.spec0, { sel: { a: d.a, k: d.k } }); return; }
+  });
+}

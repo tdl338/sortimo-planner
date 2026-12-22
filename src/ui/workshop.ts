@@ -16,7 +16,9 @@ import { createBinPreview, type BinPreview, type PreviewView } from "./bin-previ
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
-import { dividerBlocksHtml, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState } from "./divider-control.ts";
+import { dividerBlocksHtml, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
+import { wireTopDrag } from "./divider-drag.ts";
+import type { Axis } from "../model/dividers.ts";
 
 let viewer: StlViewer | null = null;
 let preview: BinPreview | null = null;
@@ -237,20 +239,26 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   // I-13: the centre column shows the holder picker or the 3D preview. Both stay in the page (hidden), so
   // the picker keeps its selection and the preview keeps its size; the 3D view resizes itself when it shows.
   // N-04: Top is a flat drawing from planOf(), not the 3D camera.
-  function drawTop() {
+  let dvSel: { a: Axis; k: number } | null = null;
+  function drawTop(s: BinSpec = spec, o: Partial<TopOpts> = {}): number {
     const box = $("dv-top-box"), r = box.getBoundingClientRect();
-    box.innerHTML = topSvg(spec, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - 260)) }).html;
+    const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - 260)), modes: dv?.mode, sel: dvSel, ...o });
+    box.innerHTML = t.html;
+    return t.scale;
   }
   // N-03: the divider control writes the ratio fields (and renumbers holders with them), then read().
+  const applyDiv = (c: DivChange) => {
+    if (c.zonesX !== undefined) (form.elements.namedItem("zonesX") as HTMLInputElement).value = c.zonesX;
+    if (c.zonesY !== undefined) (form.elements.namedItem("zonesY") as HTMLInputElement).value = c.zonesY;
+    if (c.holders) { labelsIn.value = c.holders.dividerLabels; spec = { ...spec, holderTexts: c.holders.holderTexts }; }
+    read();
+  };
+  // N-05: drag a Custom divider in the Top drawing.
+  wireTopDrag($("dv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: (q) => (dvSel = q) });
   wireDividerBlocks($("dv-blocks"), {
     spec: () => spec,
     state: () => dv!,
-    apply: (c: DivChange) => {
-      if (c.zonesX !== undefined) (form.elements.namedItem("zonesX") as HTMLInputElement).value = c.zonesX;
-      if (c.zonesY !== undefined) (form.elements.namedItem("zonesY") as HTMLInputElement).value = c.zonesY;
-      if (c.holders) { labelsIn.value = c.holders.dividerLabels; spec = { ...spec, holderTexts: c.holders.holderTexts }; }
-      read();
-    },
+    apply: applyDiv,
     refresh: () => updateDividerBlocks(form, spec, dv!),
     onMode: (_a, m) => { if (m === "custom") showView("top"); },
   });

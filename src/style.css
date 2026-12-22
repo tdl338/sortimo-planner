@@ -1156,3 +1156,17 @@ dialog .row > button { height:40px; }
 #share-pop p { margin:0 0 8px; }
 #share-pop input { box-sizing:border-box; width:100%; margin-bottom:8px; font-size:16px; } /* 16px: no zoom on iOS focus */
 .share-pop-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+/* N-05: drag a Custom divider */
+.dv-top-svg .dv-bar { fill:transparent; cursor:ew-resize; }
+.dv-top-svg .dv-bar[data-dv-axis="y"] { cursor:ns-resize; }
+.dv-top-svg .dv-knob { fill:#fff; stroke:var(--accent); cursor:grab; }
+.dv-top-svg .dv-knob.on { fill:var(--accent); }
+.dv-top-svg .dv-div.drag { fill:var(--accent) !important; }
+.dv-top-svg .dv-div.removing { fill:transparent !important; stroke:var(--bad); stroke-dasharray:2 1.5; stroke-width:.6; }
+.dv-top-svg .dv-hot { fill:var(--accent-l); }
+.dv-top-svg .dv-tick { stroke:var(--muted); }
+.dv-top-svg .dv-snap { stroke:var(--accent); }
+.dv-top-svg .dv-bubble rect { fill:#18202e; }
+.dv-top-svg .dv-bubble text { fill:#fff; font-weight:600; text-anchor:middle; dominant-baseline:central; }
+.dv-top-svg .dv-bubble.removing rect { fill:var(--bad); }
+.dv-top-svg .dv-knob, .dv-top-svg .dv-bar { touch-action:none; }
