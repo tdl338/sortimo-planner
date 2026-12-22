@@ -1,0 +1,84 @@
+// T202 (A52): the Settings page: starting values for new bins, saved in this browser on every change.
+import { DEFAULT_BIN, EDGE_LABEL, LABEL_STYLE_NAME, type Edge, type LabelStyle } from "../model/bin.ts";
+import { DEFAULT_RULES, SLOT_CARD_DEPTH_MAX, currentDefaults, newBinSpec, saveDefaults, type DefaultKey, type Defaults } from "../model/defaults.ts";
+import { refreshDraft } from "./workshop.ts";
+
+export const SETTINGS_HASH = "settings";
+
+const EDGES: Edge[] = ["back", "front", "left", "right"];
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+
+const num = (k: DefaultKey, label: string, help = "") => {
+  const r = DEFAULT_RULES[k] as { min: number; max: number; step: number };
+  return `<label>${label}<input name="${k}" type="number" min="${r.min}" max="${r.max}" step="${r.step}">${help ? `<small>${help}</small>` : ""}</label>`;
+};
+const check = (k: DefaultKey, label: string) => `<label class="check wide"><input name="${k}" type="checkbox"> ${label}</label>`;
+const seg = (k: DefaultKey, label: string, options: [value: string, text: string][]) =>
+  `<div class="wide"><span class="lbl">${label}</span><div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, t]) => `<label><input type="radio" name="${k}" value="${v}"><span>${t}</span></label>`).join("")}</div></div>`;
+
+export function mountSettings(el: HTMLElement, done: () => void) {
+  el.innerHTML = `<section class="panel settings">
+    <header class="set-head"><h2>Settings</h2><button type="button" class="primary" id="settings-done">Done</button></header>
+    <p class="muted">Used for new bins. Bins you already have don't change.</p>
+    <form class="bin grouped" id="settings-form">
+      <fieldset class="grp"><legend>Walls</legend>
+        ${num("wallThickness", "Wall thickness (mm)", "The outside stays the same; thicker walls make the inside smaller.")}
+        ${num("dividerThickness", "Divider thickness (mm)")}
+      </fieldset>
+      <fieldset class="grp"><legend>Dividers</legend>
+        ${num("dividerHeight", "Divider height (%)")}
+      </fieldset>
+      <fieldset class="grp"><legend>Label</legend>
+        ${check("label", "Label on the bin edge")}
+        ${seg("labelEdge", "Label edge", EDGES.map((e) => [e, cap(EDGE_LABEL[e])]))}
+        ${seg("labelStyle", "Label style", Object.entries(LABEL_STYLE_NAME) as [LabelStyle, string][])}
+        <small class="wide">A new bin with no room for a card on its label edge starts with a shelf.</small>
+        ${num("textSize", "Text size")}
+      </fieldset>
+      <fieldset class="grp"><legend>Label cards</legend>
+        ${num("cardDepth", "Card depth (mm)")}
+        ${num("cardThickness", "Card thickness (mm)")}
+        ${num("cardTextSize", "Card text size (mm)")}
+        <small class="wide" id="set-depth-note">With a horizontal slot the card depth is at most ${SLOT_CARD_DEPTH_MAX} mm (label height ${DEFAULT_BIN.labelHeight} mm).</small>
+      </fieldset>
+      <fieldset class="grp"><legend>Scoops <span class="muted size-hint">finger scoops, per wall</span></legend>
+        <div class="wide chips" role="group" aria-label="Scoop walls">${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="chip-check"><input name="scoop${w}" type="checkbox" aria-label="Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall"><span>${cap(EDGE_LABEL[w.toLowerCase() as Edge])}</span></label>`).join("")}</div>
+        ${num("scoopRadius", "Scoop radius (mm)")}
+      </fieldset>
+      <fieldset class="grp"><legend>Base</legend>
+        ${check("magnets", "Magnet holes")}
+        ${check("stackingLip", "Stacking lip")}
+        ${num("lipHeight", "Lip height (mm)")}
+      </fieldset>
+    </form>
+  </section>`;
+  const form = el.querySelector<HTMLFormElement>("#settings-form")!;
+
+  /** Writes the saved (or standard) values into the fields, without rebuilding the form. */
+  const fill = () => {
+    const d = currentDefaults();
+    for (const input of form.querySelectorAll("input")) {
+      const v = d[input.name as DefaultKey];
+      if (input.type === "checkbox") input.checked = v === true;
+      else if (input.type === "radio") input.checked = input.value === v;
+      else input.value = String(v);
+    }
+    const slot = d.labelStyle === "slot";
+    (form.elements.namedItem("cardDepth") as HTMLInputElement).max = String(slot ? SLOT_CARD_DEPTH_MAX : DEFAULT_RULES.cardDepth.max);
+    el.querySelector<HTMLElement>("#set-depth-note")!.hidden = !slot;
+  };
+  fill();
+
+  form.addEventListener("change", (ev) => {
+    const input = ev.target as HTMLInputElement, k = input.name as DefaultKey;
+    // An emptied or unreadable number goes back to standard.
+    const v = input.type === "checkbox" ? input.checked : input.type === "radio" ? input.value
+      : input.value.trim() === "" || !Number.isFinite(Number(input.value)) ? DEFAULT_BIN[k] : Number(input.value);
+    const before = newBinSpec();
+    saveDefaults({ [k]: v } as Defaults);
+    refreshDraft(before);
+    fill();
+  });
+  form.addEventListener("submit", (ev) => ev.preventDefault()); // Enter in a number field
+  el.querySelector<HTMLButtonElement>("#settings-done")!.onclick = done;
+}

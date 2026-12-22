@@ -1,8 +1,9 @@
 // Library bins with auto-numbered versions (W-01, W-02). Placements point at
 // one version; saving a new version never moves them unless asked to.
-import { DEFAULT_BIN, EDGE_LABEL, heightMm, withDefaults, type BinSpec, LABEL_STYLE_NAME } from "./bin.ts";
+import { EDGE_LABEL, heightMm, withDefaults, type BinSpec, LABEL_STYLE_NAME } from "./bin.ts";
 import { CASES, planPlace, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
+import { newBinSpec } from "./defaults.ts";
 import { designBin, type LibraryBin, type Project } from "./project.ts";
 
 export const latest = (b: LibraryBin) => b.versions[b.versions.length - 1]!;
@@ -74,7 +75,7 @@ export function addBin(p: Project, id: string, name: string, spec: BinSpec, note
 /** A new library bin of a preset size (PL-03 chips, guided step 2 swaps): "2x3", then "2x3 (2)" ... */
 export function addSizeBin(p: Project, id: string, x: number, y: number): LibraryBin {
   const same = p.library.filter((b) => nameOfDesign(b).startsWith(`${x}x${y}`)).length;
-  return addBin(p, id, `${x}x${y}${same ? ` (${same + 1})` : ""}`, { ...DEFAULT_BIN, footprintX: x, footprintY: y });
+  return addBin(p, id, `${x}x${y}${same ? ` (${same + 1})` : ""}`, newBinSpec(x, y));
 }
 
 /** Appends v(n+1) and returns its number. */
