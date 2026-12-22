@@ -255,7 +255,7 @@ export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
     label: s.label, labelEdge: s.labelEdge, labelH: s.labelHeight, drop: g.drop,
     vslot: g.vslot, wt: g.wall, dt: g.divider });
   return dividerHolders({
-    footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop,
+    footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop, wallTop: s.label ? g.body - 1 : g.body, // T230
     lens: [...CARD_LENGTHS].sort((a, b) => b - a), cardDepth: s.cardDepth, cardThickness: s.cardThickness,
     labelEdge: s.label ? s.labelEdge : "", labelH: s.labelHeight, scoops, scoopR: s.scoopRadius, lip: s.stackingLip, tops,
     vslot: g.vslot, wt: g.wall, dt: g.divider,

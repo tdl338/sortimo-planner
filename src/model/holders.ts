@@ -15,6 +15,8 @@ export interface HolderParams {
   /** the generator's `height`: body height, lip excluded */
   height: number;
   divTop: number;
+  /** T230 wall_top: an outer-wall holder hangs from here (the top of a 100% divider), whatever the divider height */
+  wallTop?: number;
   /** card lengths (or Cullenect label widths), longest first */
   lens: number[];
   cardDepth: number;
@@ -149,7 +151,7 @@ export function dividerHolders(p: HolderParams, entries: Entry[] = []): Holder[]
       && (f === "left" ? ii === 0 : f === "right" ? ii === nx - 1 : f === "front" ? jj === 0 : f === "back" ? jj === ny - 1 : false);
     const div = outer ? (f === "right" ? c0[0] / 2 : f === "left" ? -c0[0] / 2 : f === "back" ? c0[1] / 2 : -c0[1] / 2) : div0;
     const v = div !== undefined;
-    let dtop = p.divTop;
+    let dtop = outer && p.wallTop !== undefined ? p.wallTop : p.divTop;
     if (p.tops && v && !outer) {
       const a = xd ? 0 : 1, k = f === "right" ? ii : f === "left" ? ii - 1 : f === "back" ? jj : jj - 1;
       const t = p.tops[1][k];
@@ -188,10 +190,11 @@ export function dividerHolders(p: HolderParams, entries: Entry[] = []): Holder[]
       : !okIdx ? `no compartment [${i}, ${j}] (${nx} x ${ny})`
       : !v ? `compartment [${i}, ${j}] has no divider on its ${f} side`
       : outer && f === p.labelEdge ? (vslot ? `the ${f} wall holds the label card` : `the ${f} wall has the label shelf (no room for a holder under it)`)
+      : outer && zbot < FLOOR + 1 ? `bin too low for a ${cul ? "Cullenect socket" : `${num(p.cardDepth)} mm card`} on the ${f} wall (needs a ${num(FLOOR + 1 + (cul ? 2 + 14 : p.cardDepth + 0.3) + 1 + T + p.height - dtop)} mm bin body)`
       : zbot < FLOOR + 1 ? (cul ? `divider too low for a Cullenect socket (needs a ${num(FLOOR + 1 + 2 + 14 + 1 + T)} mm divider top)`
         : `divider too low for a ${num(p.cardDepth)} mm card (needs a ${num(FLOOR + 1 + p.cardDepth + 0.3 + 1 + T)} mm divider top)`)
       : spanOk.length === 0 ? `compartment [${i}, ${j}] ${f} side has ${num(round1(hi - lo))} mm clear${partner === "" ? "" : ` (${num(yv)} mm left for the${partner} holder in the same corner)`}; the shortest ${cul ? "label" : "card"} (${num(minLen)} mm) needs ${num(minLen + 3)} mm${cul ? "; needs a wider compartment" : ""}`
-      : fits.length === 0 ? `compartment [${i}, ${j}] ${f} side: a finger scoop rises above the holder's bottom (z ${num(round1(zbot))}); raise the dividers or drop the scoop`
+      : fits.length === 0 ? `compartment [${i}, ${j}] ${f} side: a finger scoop rises above the holder's bottom (z ${num(round1(zbot))}); ${outer ? "use a taller bin" : "raise the dividers"} or drop the scoop`
       : "";
     void quiet;
     if (reason !== "") return { entry, ok: false, reason };

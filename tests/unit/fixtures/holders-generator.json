@@ -1,5 +1,5 @@
 {
- "generator": "9a65080",
+ "generator": "6e17e69",
  "cases": [
   {
    "name": "1x1 all four faces, label back",
@@ -297,7 +297,7 @@
     {
      "entry": "0,0,front",
      "ok": false,
-     "reason": "compartment [0, 0] front side: a finger scoop rises above the holder's bottom (z 33.1); raise the dividers or drop the scoop"
+     "reason": "compartment [0, 0] front side: a finger scoop rises above the holder's bottom (z 33.1); use a taller bin or drop the scoop"
     },
     {
      "entry": "0,0,left",
@@ -665,8 +665,13 @@
     },
     {
      "entry": "0,0,left",
-     "ok": false,
-     "reason": "divider too low for a 8 mm card (needs a 15.9 mm divider top)"
+     "ok": true,
+     "x": -23.125,
+     "y": -24.875,
+     "angle": 90.0,
+     "top": 62.0,
+     "cardLength": 30.0,
+     "outer": true
     }
    ]
   },
@@ -727,7 +732,7 @@
      "x": -23.125,
      "y": -24.875,
      "angle": 90.0,
-     "top": 31.5,
+     "top": 62.0,
      "cardLength": 30.0,
      "outer": true
     },
@@ -737,7 +742,7 @@
      "x": 23.125,
      "y": 23.75,
      "angle": -90.0,
-     "top": 31.5,
+     "top": 62.0,
      "cardLength": 30.0,
      "outer": true
     },

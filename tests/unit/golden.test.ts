@@ -135,7 +135,11 @@ const DRAWN_OFF = new Set(["2x2 corner partners (outer + divider)", "1x1 label s
 for (const c of placing) test(`top view: ${c.name}`, DRAWN_OFF.has(c.name) ? { todo: DRAWN } : {}, () => samePositions(c, drawnBy(c)));
 
 /** The top of the divider each placed holder hangs from; the planner has one top for all dividers. */
-const sameTops = (list: Case[]) => { for (const c of list) for (const h of c.out.holders) if (h.ok) near(geometry(full(c)).divTop, h.top!, `${c.name}: divider top at ${h.entry}`); };
+// T230: a holder on an outer wall hangs from the wall top (the top of a 100% divider), whatever the divider height.
+const sameTops = (list: Case[]) => { for (const c of list) for (const h of c.out.holders) if (h.ok) {
+  const g = geometry(full(c)), wallTop = full(c).label ? g.body - 1 : g.body;
+  near(h.outer ? wallTop : g.divTop, h.top!, `${c.name}: ${h.outer ? "wall" : "divider"} top at ${h.entry}`);
+} };
 test("divider tops: every holder on a divider that is not lowered", () => sameTops(cases.filter((c) => !c.out.lowered.length)));
 test("divider tops: lowered dividers", { todo: T179 }, () => sameTops([caseOf("holders: on a lowered divider")]));
 
