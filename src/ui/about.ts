@@ -46,6 +46,12 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
       <tr><td>Inter (interface font, Latin subset) by Rasmus Andersson</td><td>4.1</td>
         <td>${a(assetUrl("fonts/LICENSE-Inter-OFL.txt"), "SIL OFL 1.1")}</td>
         <td>${a("https://github.com/rsms/inter", "rsms/inter")}</td></tr>
+      <tr><td>Space Grotesk (heading font, Latin subset) by Florian Karsten</td><td>5.3.1</td>
+        <td>${a(assetUrl("fonts/LICENSE-SpaceGrotesk-OFL.txt"), "SIL OFL 1.1")}</td>
+        <td>${a("https://github.com/floriankarsten/space-grotesk", "floriankarsten/space-grotesk")}</td></tr>
+      <tr><td>IBM Plex Mono (dimension font, Latin subset) by IBM</td><td>5.3.2</td>
+        <td>${a(assetUrl("fonts/LICENSE-IBMPlexMono-OFL.txt"), "SIL OFL 1.1")}</td>
+        <td>${a("https://github.com/IBM/plex", "IBM/plex")}</td></tr>
     </table>
     <div class="about-cols">
     <section>

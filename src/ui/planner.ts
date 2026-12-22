@@ -327,6 +327,17 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   /** px per mm the grid is drawn at right now (viewBox is in mm, the width follows the column). */
   let drawnPpm = 0;
+  let lastCount: { id: string; n: number } | null = null;
+  /** T224: a bin just placed draws its outline once. */
+  const drawIn = (id: string, n: number, ppm: number) => {
+    const added = lastCount?.id === id && n === lastCount.n + 1;
+    lastCount = { id, n };
+    if (!added || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const path = svg.querySelector<SVGPathElement>(`g.bin[data-i="${n - 1}"] .bin-draw > path:nth-of-type(2)`);
+    if (!path) return;
+    const len = `${path.getTotalLength() * ppm}`; // non-scaling strokes dash in screen px
+    path.animate([{ strokeDasharray: len, strokeDashoffset: len }, { strokeDasharray: len, strokeDashoffset: "0" }], 200);
+  };
   const measurePpm = (W: number) => (svg.getBoundingClientRect().width > 0 ? svg.getBoundingClientRect().width / W : DEFAULT_PX_PER_MM);
 
   function drawGrid(p: Project, inst: CaseInstance | undefined, issues: ReturnType<typeof projectIssues>) {
@@ -372,6 +383,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
     svg.innerHTML = caseLayersSvg(inst.kind, ppm) +
       `<g class="bins" transform="translate(${gx} ${gy})">${binsSvg(p, inst, bad, warn, ppm)}</g>`;
+    drawIn(inst.id, n, ppm);
   }
 
   /** PL-08: " · 2 bins have a newer version" for the case header, or "". */
