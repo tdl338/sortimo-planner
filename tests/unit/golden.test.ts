@@ -6,10 +6,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { BIN_FLOOR_MM, checkBin, checkDividerLabels, dividerCenters, geometry, heightMm, minHeightMm, toDefines, withDefaults, type BinSpec } from "../../src/model/bin.ts";
+import { BIN_FLOOR_MM, checkBin, dividerCenters, geometry, heightMm, minHeightMm, toDefines, withDefaults, type BinSpec } from "../../src/model/bin.ts";
 import { cavity, cavityOf, widthsOf } from "../../src/model/dividers.ts";
 import { faceStatuses } from "../../src/model/label-picker.ts";
+import { holdersOf } from "../../src/model/plan.ts";
 import { topSvg } from "../../src/ui/divider-control.ts";
+import { answerOf, seed } from "./answers.ts";
 
 interface Holder { entry: string; ok: boolean; reason: string; x?: number; y?: number; angle?: number; top?: number; cardLength?: number; outer?: boolean }
 interface Out {
@@ -81,23 +83,21 @@ const uniq = (a: string[]) => [...new Set(a)].sort();
 
 const sameIssues = (c: Case) =>
   assert.deepEqual(uniq(checkBin(full(c)).map((i) => i.code)), uniq([...c.out.warnings, ...(c.out.assert ? [c.out.assert] : [])].map(codeOf)));
+/** T218: the planner's holders are the rules entry's PLAN (holdersOf); the bin entry must agree with it. */
+const rulesHolders = (c: Case) => { const a = answerOf(full(c)); assert.ok(a.plan, `${c.name}: the rules entry refused: ${a.error}`); return holdersOf(full(c), a.plan); };
 const sameHolders = (c: Case) => assert.deepEqual(
-  checkDividerLabels(full(c)).map((r) => ({ entry: r.entry, ok: r.ok, reason: sixDigits(r.reason), cardLength: r.cardLength })).sort((a, b) => (a.entry < b.entry ? -1 : 1)),
+  rulesHolders(c).map((r) => ({ entry: r.entry, ok: r.ok, reason: sixDigits(r.reason), cardLength: r.cardLength })).sort((a, b) => (a.entry < b.entry ? -1 : 1)),
   c.out.holders.map((h) => ({ entry: h.entry, ok: h.ok, reason: sixDigits(h.reason), cardLength: h.cardLength })).sort((a, b) => (a.entry < b.entry ? -1 : 1)));
 
 // Known drifts at a31cb8e, by case name. Generator lines are lib/sortimo_bin.scad, planner lines src/model/.
 const T179 = "drift: T179 a divider under the label shelf is lowered, and its holder hangs from the lower top (generator sortimo_bin.scad:102-104, 416-419; planner bin.ts:geometry divTop, checkDividerLabels zbot)";
-const CHAMFER = "drift: a scoop also runs up the 7 mm corner chamfers, the planner measures to the flat wall only (generator sortimo_bin.scad:311-326, 444; planner bin.ts:checkDividerLabels dist)";
-const DRIFT: Record<string, string> = {
-  "holders: on a lowered divider, low bin": T179,
-  "holders: scoop corner chamfer": CHAMFER,
-};
-const known = (c: Case) => (DRIFT[c.name] ? { todo: DRIFT[c.name] } : {});
+// T218: the holders and their drawn places are the rules entry's PLAN, so the T179 and corner chamfer drifts of the holder
+// list and the top view are gone (they were the planner's copy).
 
-for (const c of cases) test(`issues: ${c.name}`, DRIFT[c.name] === T179 ? known(c) : {}, () => sameIssues(c));
-for (const c of cases.filter((c) => c.out.holders.length)) test(`holders: ${c.name}`, known(c), () => sameHolders(c));
+for (const c of cases) test(`issues: ${c.name}`, () => sameIssues(c));
+for (const c of cases.filter((c) => c.out.holders.length)) test(`holders: ${c.name}`, () => sameHolders(c));
 for (const c of cases.filter((c) => c.out.faces)) test(`label picker: ${c.name}`, () => {
-  const s = full(c), got = faceStatuses(s, { nx: c.out.centersX.length + 1, ny: c.out.centersY.length + 1 }).faces;
+  const s = full(c), got = faceStatuses(s, { nx: c.out.centersX.length + 1, ny: c.out.centersY.length + 1 }, answerOf(s)).faces;
   assert.deepEqual(Object.fromEntries([...got].map(([k, f]) => [k, { ok: f.ok, reason: sixDigits(f.reason), ...(f.ok ? { cardLength: f.cardLength } : {}) }])),
     Object.fromEntries(Object.entries(c.out.faces!).map(([k, f]) => [k, { ...f, reason: sixDigits(f.reason) }])));
 });
@@ -113,13 +113,14 @@ const samePositions = (c: Case, got: Map<string, { x?: number; y?: number; angle
   }
   assert.deepEqual(off, []);
 };
-const placedBy = (c: Case) => new Map(checkDividerLabels(full(c)).filter((r) => r.ok).map((r) => [r.entry, r]));
+const placedBy = (c: Case) => new Map(rulesHolders(c).filter((r) => r.ok).map((r) => [r.entry, r]));
 const placing = cases.filter((c) => c.out.holders.some((h) => h.ok));
 test("holder positions: some case places a holder", () => assert.ok(placing.length > 0));
 for (const c of placing) test(`holder positions: ${c.name}`, () => samePositions(c, placedBy(c)));
 
-/** The top view's holder bars: the middle along the face comes from the drawing, the rest from checkDividerLabels. */
+/** The top view's holder bars: the middle along the face comes from the drawing, the rest from the PLAN. */
 const drawnBy = (c: Case) => {
+  seed(full(c));
   const { html } = topSvg(full(c), "blue", { touch: false }), out = placedBy(c);
   for (const [entry, r] of out) {
     const at = new RegExp(`data-holder="${entry}"[^>]* x="(\\S+)" y="(\\S+)" width="(\\S+)" height="(\\S+)"`).exec(html)?.slice(1).map(Number);
@@ -129,10 +130,7 @@ const drawnBy = (c: Case) => {
   return out;
 };
 
-const DRAWN = "drift: the top view centers a holder on its compartment, the generator on the span left clear by the label strip, the lip and a corner partner (generator sortimo_bin.scad:437; planner divider-control.ts:topSvg mid). From T189 on the generator starts at the compartment's middle too, but still moves off it where the span is short";
-const DRAWN_OFF = new Set(["2x2 corner partners (outer + divider)", "1x1 label strip clamp", "2x3 grid label back lip, scoop back", "holders: 2x2 corner partners, wall 1, divider 2.5, lip",
-  "holders: span taken by the partner", "holders: partner leaves too little", "holders: entries that can't be read", "faces: 2x2 grid, one placed"]);
-for (const c of placing) test(`top view: ${c.name}`, DRAWN_OFF.has(c.name) ? { todo: DRAWN } : {}, () => samePositions(c, drawnBy(c)));
+for (const c of placing) test(`top view: ${c.name}`, () => samePositions(c, drawnBy(c)));
 
 /** The top of the divider each placed holder hangs from; the planner has one top for all dividers. */
 // T230: a holder on an outer wall hangs from the wall top (the top of a 100% divider), whatever the divider height.

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BIN, checkDividerLabels } from "../../src/model/bin.ts";
+import { DEFAULT_BIN } from "../../src/model/bin.ts";
+import { holdersOf } from "../../src/model/plan.ts";
+import { answerOf } from "./answers.ts";
 import { faceStatuses, planOf, removeEntry, toggleFace } from "../../src/model/label-picker.ts";
 
 const three = { ...DEFAULT_BIN, footprintX: 3, footprintY: 2, zonesX: "1,2,1", zonesY: "1,1" };
@@ -27,17 +29,28 @@ test("toggle adds, removes, and keeps what it doesn't draw", () => {
   assert.equal(removeEntry("0,0,right; x; 1,0,left", 1), "0,0,right; 1,0,left");
 });
 
-test("statuses come from checkDividerLabels, including the corner rule", () => {
-  const spec = { ...three, labelStyle: "slot" as const, dividerLabels: "1,0,left" };
-  const { results, faces } = faceStatuses(spec, planOf(spec));
-  assert.deepEqual(results, checkDividerLabels(spec));
+test("T218: statuses come from the generator: placed faces from PLAN (incl. the corner rule), free faces from PROBE", () => {
+  const spec = { ...three, labelStyle: "slot" as const, dividerLabels: "1,0,left" }, ans = answerOf(spec);
+  const { results, faces, checking } = faceStatuses(spec, planOf(spec), ans);
+  assert.equal(checking, false);
+  assert.deepEqual(results, holdersOf(spec, ans.plan!));
   const held = faces.get("1,0,left")!, [real] = results;
   assert.deepEqual(held, { placed: true, ok: true, reason: "", cardLength: 30, x: real!.x, y: real!.y });
   assert.equal(faces.get("0,0,right")!.placed, false);
-  assert.equal(faces.get("0,0,right")!.ok, true);
+  assert.deepEqual(faces.get("0,0,right"), { placed: false, ...ans.probes!.get("0,0,right")! });
   // A face with no room, as in bin.test.ts: 0.5 x 2 cells, two rows, back face.
   const narrow = { ...DEFAULT_BIN, footprintX: 0.5, footprintY: 2, zonesY: "1,1" };
-  const f = faceStatuses(narrow, planOf(narrow)).faces.get("0,0,back")!;
+  const f = faceStatuses(narrow, planOf(narrow), answerOf(narrow)).faces.get("0,0,back")!;
   assert.equal(f.ok, false);
   assert.match(f.reason, /22 mm clear/);
+});
+
+test("T218: before the generator answers, every face is checking; a refusal gives its reason on every face", () => {
+  const spec = { ...three, dividerLabels: "1,0,left" };
+  const wait = faceStatuses(spec, planOf(spec), undefined);
+  assert.equal(wait.checking, true);
+  assert.ok([...wait.faces.values()].every((f) => f.checking && !f.ok));
+  const no = faceStatuses(spec, planOf(spec), { error: "card depth 10 needs label_height >= 12" });
+  assert.equal(no.checking, false);
+  assert.ok([...no.faces.values()].every((f) => !f.ok && /^the generator refused this bin: card depth/.test(f.reason)));
 });

@@ -194,8 +194,58 @@ export function planIssues(spec: BinSpec, plan: Plan): Issue[] {
   return out;
 }
 
-/** The generator's answer for a bin: its plan, or why it refused the bin (an assert; the form checks say it first). */
-export type PlanAnswer = { plan: Plan; error?: undefined } | { plan?: undefined; error: string };
+/** A scoop's radius as the generator cuts it (after its height and opposite-scoop caps); 0 when there is none. */
+export function scoopRadiusOf(spec: BinSpec, plan: Plan, edge: Edge): number {
+  const k = scoopEdgesOf(withDefaults(spec)).indexOf(edge);
+  return k < 0 ? 0 : Math.max(0, plan.scoops[k]?.r ?? 0);
+}
+
+/**
+ * How far the label shelf reaches over the cavity, from the cavity edge (mm): the cavity's half size along the label
+ * axis (drawing geometry, planOf) less the shelf's front face, which the generator places at shelf_y0 - lh.
+ */
+export function shelfOverlap(plan: Plan, cavity: number): number {
+  const y0 = num(plan.raw.get("shelf_y0")), lh = num(plan.raw.get("lh"));
+  return Number.isFinite(y0) && Number.isFinite(lh) ? Math.max(0, cavity / 2 - (y0 - lh)) : 0;
+}
+
+/** One face of PROBE: the verdict for a holder there, if it were added after the bin's own entries. */
+export interface ProbeFace { ok: boolean; reason: string; cardLength?: number }
+
+/**
+ * T218 (T211 step 4): the rules entry with probe_faces=true also echoes `PROBE = [[[col, row, face], ok, reason,
+ * card length], ...]`: every face of every compartment that is not an entry yet, each checked by the generator's own
+ * holder rule with that face added after the entries (the label picker's "does a card fit here?"). Keyed "col,row,face".
+ */
+export function probesOf(v: ScadValue): Map<string, ProbeFace> {
+  const out = new Map<string, ProbeFace>();
+  for (const p of list(v)) {
+    const e = list(p), at = list(e[0]);
+    if (typeof at[0] !== "number" || typeof at[1] !== "number" || typeof at[2] !== "string") continue;
+    out.set(`${at[0]},${at[1]},${at[2]}`, e[1] === true ? { ok: true, reason: "", cardLength: num(e[3]) } : { ok: false, reason: String(e[2] ?? "") });
+  }
+  return out;
+}
+
+/** The PROBE line's value, or null when the logs have none (a run without probe_faces). */
+export function probesFromLogs(logs: readonly string[]): Map<string, ProbeFace> | null {
+  const line = logs.find((l) => l.startsWith("ECHO: PROBE = "));
+  return line ? probesOf(parseScad(line.slice("ECHO: PROBE = ".length))) : null;
+}
+
+/**
+ * The generator's answer for a bin: its plan (with the face probes when it was asked for them), or why it refused the
+ * bin (an assert; the form checks say it first).
+ */
+export type PlanAnswer = { plan: Plan; probes?: Map<string, ProbeFace>; error?: undefined } | { plan?: undefined; probes?: undefined; error: string };
+
+/** What the screens with no render ask: the answer for a spec now, or undefined while it is being asked (checking). */
+export interface Answers {
+  plan(spec: BinSpec): PlanAnswer | undefined;
+  /** Same, with the face probes (a longer run: only the label picker, the dialog and the Top drawing ask it). While
+   *  the probes are asked this may be the answer without them (no `probes`): read the free faces as checking. */
+  probe(spec: BinSpec): PlanAnswer | undefined;
+}
 
 /**
  * Every issue of a bin with the generator's verdicts from its answer (checkBin's app rules and form checks, plus

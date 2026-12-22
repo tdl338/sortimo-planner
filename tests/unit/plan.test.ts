@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardsFromPlan, holdersOf, issuesFrom, parseScad, planFromLogs, planIssues } from "../../src/model/plan.ts";
+import { cardsFromPlan, holdersOf, issuesFrom, parseScad, planFromLogs, planIssues, probesFromLogs } from "../../src/model/plan.ts";
 import { cardsOf, checkBin, checkDividerLabels, withDefaults } from "../../src/model/bin.ts";
 
 const lines = readFileSync(new URL("./fixtures/plan-lines.echo", import.meta.url), "utf8").split("\n").filter(Boolean);
@@ -29,6 +29,16 @@ test("a real PLAN line: messages with quotes, holders, probe line", () => {
   const probe = parseScad(probe1.slice("ECHO: PROBE = ".length)) as unknown[][];
   assert.ok(probe.length > 10 && probe.every((r) => Array.isArray(r) && r.length === 4));
   assert.equal(planFromLogs(["ECHO: \"x\""]), null);
+});
+
+test("T218: PROBE: one verdict per face that is not an entry, keyed col,row,face", () => {
+  const p = probesFromLogs([probe1])!;
+  // spec1 (2x3, six well-formed entries): 24 faces less the 6 entries
+  assert.equal(p.size, 18);
+  for (const k of ["0,2,back", "1,2,right", "0,1,left", "1,0,front", "0,0,back", "1,1,left"]) assert.equal(p.has(k), false, k);
+  assert.deepEqual(p.get("0,0,left"), { ok: true, reason: "", cardLength: 30 });
+  assert.deepEqual(p.get("1,2,back"), { ok: false, reason: "the back wall has the label shelf (no room for a holder under it)" });
+  assert.equal(probesFromLogs([plan1]), null);
 });
 
 const spec1 = withDefaults({ footprintX: 2, footprintY: 3, zonesX: "1,1", zonesY: "1,1,1", stackingLip: true, scoopBack: true,

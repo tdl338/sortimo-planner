@@ -24,6 +24,7 @@ import { mountProjectBar, openShared } from "./ui/projectbar.ts";
 import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
 import { addIcon, type IconName } from "./ui/icons.ts";
+import { planFor, planStats, probeFor, rulesOnPage } from "./render/plan-client.ts";
 
 initTheme();
 const client = new RenderClient();
@@ -170,4 +171,5 @@ const poll = setInterval(() => {
 }, 250);
 
 // Test hook for the Playwright smoke test (tests/smoke.spec.ts).
-(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store, canStack, autoCache: { size: cacheSize } };
+(window as unknown as { sortimo: unknown }).sortimo = { client, toDefines, cardDefines, DEFAULT_BIN, store, canStack, autoCache: { size: cacheSize },
+  plan: { stats: planStats, onPage: rulesOnPage, planFor, probeFor } };

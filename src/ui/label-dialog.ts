@@ -1,9 +1,11 @@
 // The "Add label" dialog (A62, T229): one native <dialog> for every label on a bin: the three edge styles and the two holders.
 // It keeps its own draft and writes nothing until the main button; Cancel and Esc change nothing. Every "does it fit" answer
-// comes from model/label-draft.ts (checkBin / checkDividerLabels); nothing here decides fit.
+// comes from model/label-draft.ts, which reads the generator's answers (T218: PLAN, and PROBE for free faces); nothing
+// here decides fit. A place whose answer is still out shows "checking" and the dialog repaints when it lands.
 import { EDGE_LABEL, withDefaults, type BinSpec, type Edge } from "../model/bin.ts";
 import { applyDraft, edgeFit, faceKind, holderFit, isEdgeKind, placeName, verdict, type Draft, type Editing, type LabelKind } from "../model/label-draft.ts";
 import { FACES, faceKey, planOf, type Face } from "../model/label-picker.ts";
+import { answers, onPlan } from "../render/plan-client.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SIDES: readonly Edge[] = ["back", "front", "left", "right"];
@@ -24,6 +26,7 @@ export interface DialogIo {
 export interface Preset { kind?: LabelKind; side?: Edge; at?: { i: number; j: number; f: Face }; edit?: Editing }
 
 let dlg: HTMLDialogElement | null = null;
+let unwatch: (() => void) | null = null;
 
 /** Open the dialog. `opener` gets the focus back on close. */
 export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Element | null): void {
@@ -46,11 +49,12 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
   }
   /** A kind is open when some place of it fits (edge: a side; holder: a free face). */
   function tileOk(kind: LabelKind): { ok: boolean; why: string } {
-    if (isEdgeKind(kind)) { const bad = SIDES.map((e) => edgeFit(spec, kind, e)); return bad.some((b) => b.ok) ? { ok: true, why: "" } : { ok: false, why: bad[0]!.reason }; }
+    // While an answer is out the tile stays open: it is only closed on the generator's word.
+    if (isEdgeKind(kind)) { const bad = SIDES.map((e) => edgeFit(spec, kind, e, answers)); return bad.some((b) => b.ok || b.checking) ? { ok: true, why: "" } : { ok: false, why: bad[0]!.reason }; }
     const plan = planOf(spec);
     if (kind === "divider" && plan.nx * plan.ny === 1) return { ok: false, why: "No dividers yet" };
     const held = heldKeys();
-    const any = plan.cells.some((c) => FACES.some((f) => faceKind(spec, { i: c.i, j: c.j, f }) === kind && !held.has(faceKey(c.i, c.j, f)) && holderFit(spec, { i: c.i, j: c.j, f }, editing).ok));
+    const any = plan.cells.some((c) => FACES.some((f) => faceKind(spec, { i: c.i, j: c.j, f }) === kind && !held.has(faceKey(c.i, c.j, f)) && ((r) => r.ok || !!r.checking)(holderFit(spec, { i: c.i, j: c.j, f }, editing, answers))));
     return any ? { ok: true, why: "" } : { ok: false, why: "No place fits" };
   }
   function heldKeys() { return new Set(spec.dividerLabels.split(";").map((e) => e.replace(/\s+/g, "")).filter(Boolean).filter((e) => !(editing && "entry" in editing && editing.entry === e))); }
@@ -70,7 +74,7 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
 
   function placeable(): boolean { return isEdgeKind(d.kind) ? d.side !== undefined : d.at !== undefined; }
   function paint() {
-    const v = verdict(spec, d, editing), plan = planOf(spec);
+    const v = verdict(spec, d, editing, answers), plan = planOf(spec);
     el.querySelector("#ld-title")!.textContent = editing ? "Edit label" : "Add label";
     go.textContent = editing ? "Save" : isEdgeKind(d.kind) && spec.label ? "Change label" : "Add label"; rm.hidden = !editing;
     part("tiles").innerHTML = KINDS.map(({ kind, name, pic }) => {
@@ -86,9 +90,9 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
     let out = `<rect class="ld-box" x="${-plan.w / 2}" y="${-plan.h / 2}" width="${plan.w}" height="${plan.h}"/>` + plan.dividers.map((q) => `<rect class="ld-div" x="${q.x0}" y="${-q.y1}" width="${q.x1 - q.x0}" height="${q.y1 - q.y0}"/>`).join("");
     if (isEdgeKind(d.kind)) {
       for (const e of SIDES) {
-        const f = edgeFit(spec, d.kind, e), on = d.side === e, vert = e === "left" || e === "right";
+        const f = edgeFit(spec, d.kind, e, answers), on = d.side === e, vert = e === "left" || e === "right";
         const [x, y, w, h] = e === "back" ? [-plan.w / 2, plan.h / 2 + 2, plan.w, P - 4] : e === "front" ? [-plan.w / 2, -plan.h / 2 - P + 2, plan.w, P - 4] : e === "left" ? [-plan.w / 2 - P + 2, -plan.h / 2, P - 4, plan.h] : [plan.w / 2 + 2, -plan.h / 2, P - 4, plan.h];
-        out += strip(x, y, w, h, `${f.ok ? "free" : "bad"}${on ? " chosen" : ""}`, `data-side="${e}"`, `${EDGE_LABEL[e]} side${f.ok ? "" : ": " + f.reason}`, f.ok ? `${EDGE_LABEL[e]} side` : f.reason);
+        out += strip(x, y, w, h, `${f.ok ? "free" : f.checking ? "checking" : "bad"}${on ? " chosen" : ""}`, `data-side="${e}"`, `${EDGE_LABEL[e]} side${f.ok ? "" : ": " + f.reason}`, f.ok ? `${EDGE_LABEL[e]} side` : f.reason);
         void vert;
       }
     } else {
@@ -97,8 +101,8 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
         if (faceKind(spec, at) !== d.kind) continue;
         const T = 5, inset = 2, x0 = c.x0 + inset, x1 = c.x1 - inset, y0 = c.y0 + inset, y1 = c.y1 - inset;
         const [x, y, w, h] = f === "left" ? [c.x0, y0, T, y1 - y0] : f === "right" ? [c.x1 - T, y0, T, y1 - y0] : f === "front" ? [x0, c.y0, x1 - x0, T] : [x0, c.y1 - T, x1 - x0, T];
-        const isHeld = held.has(k), fit = holderFit(spec, at, editing), on = d.at && faceKey(d.at.i, d.at.j, d.at.f) === k;
-        out += strip(x, y, w, h, `${isHeld ? "held" : fit.ok ? "free" : "bad"}${on ? " chosen" : ""}`, `data-face="${k}"`, `${placeName(spec, at)}${isHeld ? ", has a holder" : fit.ok ? "" : ": " + fit.reason}`, isHeld ? "Has a holder: click to edit it" : fit.ok ? placeName(spec, at) : fit.reason);
+        const isHeld = held.has(k), fit = holderFit(spec, at, editing, answers), on = d.at && faceKey(d.at.i, d.at.j, d.at.f) === k;
+        out += strip(x, y, w, h, `${isHeld ? "held" : fit.ok ? "free" : fit.checking ? "checking" : "bad"}${on ? " chosen" : ""}`, `data-face="${k}"`, `${placeName(spec, at)}${isHeld ? ", has a holder" : fit.ok ? "" : ": " + fit.reason}`, isHeld ? "Has a holder: click to edit it" : fit.ok ? placeName(spec, at) : fit.reason);
       }
     }
     const svg = part("plan"); svg.setAttribute("viewBox", `${-W / 2} ${-H / 2} ${W} ${H}`); svg.innerHTML = out;
@@ -139,7 +143,14 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
     if (n === "text") d = { ...d, text: i.value };
     else if (n) { const v = i.tagName === "SELECT" ? i.value : Number(i.value); d = { ...d, fields: { ...d.fields, [n]: v } }; paint(); }
   };
-  el.onclose = () => { (opener as HTMLElement | null)?.focus?.(); };
+  el.onclose = () => { unwatch?.(); unwatch = null; (opener as HTMLElement | null)?.focus?.(); };
+  // A landed answer repaints the tiles and the drawing; keyboard focus stays on the same tile or place.
+  unwatch?.(); unwatch = onPlan(() => {
+    if (!el.open) return;
+    const a = document.activeElement as HTMLElement | SVGElement | null, sel = a && el.contains(a) ? (["face", "side", "kind"] as const).map((k) => a.dataset[k] ? `[data-${k}="${a.dataset[k]}"]` : "").find(Boolean) : "";
+    paint();
+    if (sel) el.querySelector<HTMLElement>(sel)?.focus();
+  });
   function removed(): BinSpec {
     if (editing && "entry" in editing) { const e = editing.entry; return { ...spec, dividerLabels: spec.dividerLabels.split(";").map((x) => x.trim()).filter((x) => x && x.replace(/\s+/g, "") !== e).join("; "), holderTexts: spec.holderTexts.filter(([k]) => k !== e) }; }
     return { ...spec, label: false };

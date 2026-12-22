@@ -1,7 +1,9 @@
 // The "Add label" dialog's model (A62, T229): a draft of one label (an edge label or a holder), applied to a copy of the bin,
-// and what the model says about that copy. No fit rule lives here: edge styles ask checkBin / geometry, holders ask
-// checkDividerLabels (through faceStatuses), exactly as the generator mirrors do.
-import { CARD_LENGTHS, EDGE_LABEL, checkBin, checkDividerLabels, geometry, withDefaults, type BinSpec, type Edge, type LabelStyle } from "./bin.ts";
+// and what the model says about that copy. No fit rule lives here (T218): every verdict is the generator's own answer
+// for the copy (its PLAN; its PROBE for a free face), passed in as `ans` (plan-client `answers` in the app, the golden
+// fixture in tests). While an answer is not in, the result says `checking`.
+import { CARD_LENGTHS, EDGE_LABEL, withDefaults, type BinSpec, type Edge, type LabelStyle } from "./bin.ts";
+import { holdersOf, issuesFrom, type Answers } from "./plan.ts";
 import { FACES, faceKey, planOf, type Face } from "./label-picker.ts";
 
 export type LabelKind = LabelStyle | "divider" | "wall";
@@ -22,7 +24,8 @@ export interface Draft {
 /** What the dialog edits: nothing (Add), the edge label, or one holder entry. */
 export type Editing = { edge: true } | { entry: string } | null;
 
-export interface Fit { ok: boolean; reason: string }
+export interface Fit { ok: boolean; reason: string; /** the generator has not answered yet (ok is false meanwhile) */ checking?: boolean }
+const CHECKING: Fit = { ok: false, reason: "Checking with the generator…", checking: true };
 export interface Verdict extends Fit {
   /** Lines to show above the footer: a moved label, a message the draft introduces. */
   notes: string[];
@@ -75,11 +78,15 @@ export function applyDraft(spec: BinSpec, d: Draft, editing: Editing = null): Bi
   return { ...s, ...d.fields, ...(editing && "edge" in editing ? { label: false } : {}), dividerLabels: list.join("; "), holderTexts: sorted(texts) };
 }
 
-/** An edge style on a side: fits unless checkBin blocks it as "no card fits". */
-export function edgeFit(spec: BinSpec, style: LabelStyle, side: Edge): Fit {
+/** An edge style on a side: fits unless the generator's PLAN says no label card fits that edge. */
+export function edgeFit(spec: BinSpec, style: LabelStyle, side: Edge, ans: Answers): Fit {
   const s = { ...withDefaults(spec), label: true, labelStyle: style, labelEdge: side };
-  if (!checkBin(s).some((i) => i.code === "slot-no-fit")) return { ok: true, reason: "" };
-  return { ok: false, reason: `Too short for a card: ${geometry(s).cardMax} mm, needs ${Math.min(...CARD_LENGTHS)}` };
+  const a = ans.plan(s);
+  if (!a) return CHECKING;
+  const p = a.plan;
+  // A refusal is not a "no card" verdict: the notes show it (verdict).
+  if (!p || !((p.wantSlot && !p.slot) || (p.wantVslot && !p.vslot))) return { ok: true, reason: "" };
+  return { ok: false, reason: `Too short for a card: ${p.wantVslot ? Math.floor(p.vmax) : p.cardMax} mm, needs ${Math.min(...CARD_LENGTHS)}` };
 }
 
 /** The generator's reason as a short phrase (the long one stays in the Plan and in checks). */
@@ -100,25 +107,33 @@ export function shortReason(reason: string, dividerHeightLow = false): string {
   return reason.replace(/\[\d+, \d+\]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** Does a holder fit at this place? In Edit, `editing` takes the holder's own entry out first (it must not count against itself). */
-export function holderFit(spec: BinSpec, a: { i: number; j: number; f: Face }, editing: Editing = null): Fit & { cardLength?: number } {
+/**
+ * Does a holder fit at this place? The generator's PROBE for the bin without this place (and, in Edit, without the
+ * holder's own entry: it must not count against itself) answers for the place added after the other entries.
+ */
+export function holderFit(spec: BinSpec, a: { i: number; j: number; f: Face }, editing: Editing, ans: Answers): Fit & { cardLength?: number } {
   // An edge label being turned into a holder no longer takes its wall.
   const s = { ...withDefaults(spec), ...(editing && "edge" in editing ? { label: false } : {}) }, key = keyOf(a), old = editing && "entry" in editing ? editing.entry : null;
   const without = { ...s, dividerLabels: entriesOf(s.dividerLabels).filter((e) => e.replace(/\s+/g, "") !== old && e.replace(/\s+/g, "") !== key).join("; ") };
-  const probe = { ...without, dividerLabels: [...entriesOf(without.dividerLabels), key].join("; ") };
-  const r = checkDividerLabels(probe).find((x) => x.entry === key);
-  if (r?.ok) return { ok: true, reason: "", cardLength: r.cardLength };
+  const got = ans.probe(without);
+  if (got?.error !== undefined) return { ok: false, reason: shortReason(`the generator refused this bin: ${got.error}`) };
+  const r = got?.probes?.get(key);
+  if (!r) return CHECKING;
+  if (r.ok) return { ok: true, reason: "", cardLength: r.cardLength };
   const low = faceKind(s, a) === "wall" && planOf(s).nx * planOf(s).ny === 1 && s.dividerHeight < 100;
-  return { ok: false, reason: shortReason(r?.reason ?? "", low) };
+  return { ok: false, reason: shortReason(r.reason, low) };
 }
 
-/** Holders that fit now and would not with the draft (the corner rule, a moved edge label). */
-export function breaksOf(spec: BinSpec, d: Draft, editing: Editing = null): string[] {
+/** Holders that fit now and would not with the draft (the corner rule, a moved edge label); null while checking. */
+export function breaksOf(spec: BinSpec, d: Draft, editing: Editing, ans: Answers): string[] | null {
   const before = withDefaults(spec), after = applyDraft(spec, d, editing);
-  const was = new Map(checkDividerLabels(before).map((r) => [r.entry, r.ok]));
+  const pb = ans.plan(before), pa = ans.plan(after);
+  if (!pb || !pa) return null;
+  if (!pb.plan || !pa.plan) return [];
+  const was = new Map(holdersOf(before, pb.plan).map((r) => [r.entry, r.ok]));
   const own = editing && "entry" in editing ? editing.entry : null;
   const out: string[] = [];
-  for (const r of checkDividerLabels(after)) {
+  for (const r of holdersOf(after, pa.plan)) {
     const [i, j, f] = r.entry.split(",") as [string, string, Face];
     if (r.ok || !was.get(r.entry) || r.entry === own || !FACES.includes(f)) continue;
     out.push(placeName(after, { i: Number(i), j: Number(j), f }));
@@ -127,23 +142,27 @@ export function breaksOf(spec: BinSpec, d: Draft, editing: Editing = null): stri
 }
 
 /** Everything the dialog shows about a draft. */
-export function verdict(spec: BinSpec, d: Draft, editing: Editing = null): Verdict {
+export function verdict(spec: BinSpec, d: Draft, editing: Editing, ans: Answers): Verdict {
   const s = withDefaults(spec), notes: string[] = [];
-  let fit: Fit;
+  let fit: Fit, checking = false;
   if (isEdgeKind(d.kind)) {
-    fit = edgeFit(applyDraft(s, d, editing), d.kind, d.side ?? s.labelEdge);
+    fit = edgeFit(applyDraft(s, d, editing), d.kind, d.side ?? s.labelEdge, ans);
     if (s.label && !(editing && "edge" in editing)) {
       const moved = d.side !== undefined && d.side !== s.labelEdge, restyled = d.kind !== s.labelStyle;
       if (moved || restyled) notes.push(`This bin has one edge label. ${moved ? `This moves it from the ${EDGE_LABEL[s.labelEdge]} side to the ${EDGE_LABEL[d.side!]} side.` : `This changes its style to ${d.kind === "shelf" ? "shelf" : d.kind === "slot" ? "horizontal slot" : "vertical slot"}.`}`);
     }
-    const before = new Set(checkBin(s).map((i) => i.code + i.message));
-    for (const i of checkBin(applyDraft(s, d, editing))) if (i.level === "block" && i.code !== "slot-no-fit" && !before.has(i.code + i.message)) notes.push(i.message);
+    const after = applyDraft(s, d, editing), was = issuesFrom(s, {}, ans.plan(s)), now = issuesFrom(after, {}, ans.plan(after));
+    if (!was || !now) checking = true;
+    else { const before = new Set(was.map((i) => i.code + i.message)); for (const i of now) if (i.level === "block" && i.code !== "slot-no-fit" && !before.has(i.code + i.message)) notes.push(i.message); }
   } else {
-    fit = d.at ? holderFit(s, d.at, editing) : { ok: false, reason: "Choose a place" };
+    fit = d.at ? holderFit(s, d.at, editing, ans) : { ok: false, reason: "Choose a place" };
     if (editing && "edge" in editing && s.label) notes.push("This turns the edge label off; its text is kept.");
     if (fit.ok && d.at && faceKind(s, d.at) === "wall" && s.stackingLip) notes.push("The lip is cut over the card so it drops in.");
   }
-  const breaks = fit.ok ? breaksOf(s, d, editing) : [];
+  const br = fit.ok ? breaksOf(s, d, editing, ans) : [];
+  if (br === null) checking = true;
+  const breaks = br ?? [];
   if (breaks.length) notes.push(`This stops ${breaks.length} holder${breaks.length === 1 ? "" : "s"} fitting: ${breaks.join("; ")}.`);
-  return { ...fit, notes, breaks };
+  // While any answer is out, the main button waits (ok false) and says so.
+  return checking || fit.checking ? { ok: false, reason: CHECKING.reason, checking: true, notes, breaks } : { ...fit, notes, breaks };
 }
