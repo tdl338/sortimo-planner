@@ -21,7 +21,7 @@ test("library cards: thumbnail, version, size line, fits chip, search (PL-04)", 
   await expect(first.locator(".chip.ver")).toHaveText("v1");
   await expect(first).toContainText("2 × 3 ·");
   await expect(first.locator(".lib-sub")).toHaveText(/^2 × 3 · H\d+ · 1 linked$/); // O-06
-  await expect(page.locator("#lib-title")).toHaveText("Library · 2");
+  await expect(page.locator("#lib-title")).toHaveText("Library · 2 saved types");
   await expect(cards.nth(1).locator(".chip.fit, .chip.nospot")).toHaveCount(1);
 
   await page.fill("#lib-search", "1x1");
@@ -52,7 +52,7 @@ test("O-06: empty library text; search hidden; not placed", async ({ page }) => 
   await page.click('[data-add-case="320"]');
   await page.click('#size-palette [data-size="2x2"]'); // a loose bin: still no types
   await showLibrary(page);
-  await expect(page.locator("#lib-title")).toHaveText("Library · 0");
+  await expect(page.locator("#lib-title")).toHaveText("Library");
   await expect(page.locator("#lib-list .lib-empty")).toHaveText("No saved types yet.Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save as type.");
   await expect(page.locator("#lib-search")).toBeHidden();
   await expect(page.locator(".lib-foot")).toHaveText("Linked bins keep their version. A new version asks which bins move up.");

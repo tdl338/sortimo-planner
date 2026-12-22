@@ -58,7 +58,7 @@ test("the edge stops at a neighbor, which gets an orange outline and is named in
   await page.locator("#grid g.bin").nth(0).click();
   await grab(page, "right", 5, 0);
   await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "4x2");
-  await expect(page.locator("#rz-ghost .rz-tag")).toContainText("4 × 2 · stops at Ferrules");
+  await expect(page.locator("#rz-ghost .rz-tag")).toContainText("4 × 2 · 208 × 104 mm · stops at Ferrules");
   await expect(page.locator("#rz-ghost .rz-stop")).toHaveCount(1);
   await page.mouse.up();
   expect((await placements(page))[0]!.spec!.footprintX).toBe(4);

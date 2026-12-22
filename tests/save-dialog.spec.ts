@@ -51,8 +51,8 @@ test("summary, too-tall warning, new version vN with a note (VR-01)", async ({ p
   await page.getByRole("radiogroup", { name: "Height" }).locator("label", { hasText: "Custom" }).click();
   await page.fill('input[name="customHeight"]', "68");
   await page.click("#save-open");
-  await expect(page.locator("#sv-summary li")).toHaveText(["height 63.5 \u2192 68 mm"]);
-  await expect(page.locator("#sv-ver-text")).toHaveText("A new version, v2 of Screws");
+  await expect(page.locator("#sv-summary .sv-ch")).toHaveText(["height 63.5 \u2192 68 mm"]);
+  await expect(page.locator("#sv-ver-text")).toHaveText("New version, v2");
   await expect(page.locator("#sv-new-text")).toHaveText('A separate bin, "Screws (2)"');
   await expect(page.locator("#sv-go")).toHaveText("Save v2");
   await expect(page.locator("#sv-warn li")).toHaveCount(2);

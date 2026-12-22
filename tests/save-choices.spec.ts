@@ -26,7 +26,7 @@ async function editAndSave(page: Page) {
 
 test("three cards when opened from the Plan; Only this bin makes it loose and leaves the type", async ({ page }) => {
   await editAndSave(page);
-  await expect(page.locator("#sv-ver-text")).toHaveText("A new version, v2 of Ferrules");
+  await expect(page.locator("#sv-ver-text")).toHaveText("New version, v2");
   await expect(page.locator("#sv-upd-text")).toHaveText("Update v1 for all 3 bins");
   await expect(page.locator("#sv-this-card")).toBeVisible();
   await expect(page.locator("#sv-new-card")).toBeHidden();

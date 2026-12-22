@@ -316,6 +316,7 @@ li.lib-card[hidden] { display:none; }
 #board-foot .undo-bar { padding:1px 4px 1px 10px; line-height:18px; }
 #board-foot .undo-bar button { padding:1px 8px; min-height:0; height:22px; line-height:18px; }
 #board-foot .lg-label { display:inline-block; width:18px; height:6px; background:#fff; border:1px solid #6b6f73; border-radius:2px; }
+#board-foot .lg-link { display:inline-block; width:9px; height:9px; border-radius:50%; background:#fff; border:1px solid rgba(24,32,46,.45); margin-left:8px; vertical-align:-1px; }
 #board-foot .lg-div { display:inline-block; width:18px; border-top:1.5px dashed #6b6f73; margin-left:8px; }
 /* GU-02 / K-14: guided step 1, Cases: one card per case kind on the left, the project on the right. */
 .step-cases { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:40px; align-items:start; }

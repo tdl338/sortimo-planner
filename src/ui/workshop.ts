@@ -150,7 +150,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label class="check" id="sv-link-row"><input type="checkbox" id="sv-link" checked> <span id="sv-link-text"></span></label>
         <ul class="muted small sv-link-list" id="sv-link-list"></ul>
       </div>
-      <label class="sv-note">Version note<input id="ver-note" placeholder="optional"></label>
+      <label class="sv-note">Version note (optional)<input id="ver-note"></label>
       <ul id="sv-warn" class="issues sv-warn"></ul>
       <div class="row">
         <button type="button" class="ghost" id="sv-cancel">Cancel</button>
@@ -722,6 +722,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     return { moves, blocked };
   };
   const libNames = () => store.project.library.map((b) => b.name);
+  // O-7: from a placed bin, the new version moves only it; the other linked bins are asked next.
+  const verSub = (b: NonNullable<typeof eb>, opened: { n: number } | null | undefined, next: number) => {
+    const k = opened ? store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.binId === b.id && q.version === opened.n).length, 0) : 0;
+    const others = fromNow() ? k - 1 : 0;
+    return `${others > 0 ? `This bin moves to v${next}. You choose for the other ${others} linked bin${others === 1 ? "" : "s"} next. ` : ""}v${latest(b).n} stays in the history.`;
+  };
   const svSync = () => {
     if (looseNow()) return; // O-08: Save as type has its own text (typeSync)
     const opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
@@ -732,7 +738,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const sum = $("sv-summary");
     if (!eb) sum.innerHTML = `<p>New bin <strong>${escH(defaultName())}</strong>, ${spec.footprintX} × ${spec.footprintY} cells, ${heightMm(spec.height)} mm tall.</p>`;
     else if (changes.length || renamed)
-      sum.innerHTML = `<p>Changes from v${opened!.n}${opened!.n === latest(eb).n ? "" : ` (the latest is v${latest(eb).n})`}:</p><ul>${changes.map((c) => `<li>${escH(c)}</li>`).join("")}${renamed ? `<li>name "${escH(eb.name)}" → "${escH(defaultName())}"</li>` : ""}</ul>`;
+      sum.innerHTML = `<p>Changed since v${opened!.n}${opened!.n === latest(eb).n ? "" : ` (the latest is v${latest(eb).n})`}: ${[...changes, ...(renamed ? [`name "${eb.name}" → "${defaultName()}"`] : [])].map((c) => `<span class="sv-ch">${escH(c)}</span>`).join(", ")}</p>`; // O-7: one line
     else sum.innerHTML = `<p>No changes from v${opened!.n}.</p>`;
     $("sv-modes").hidden = !eb;
     // O-09 / O-10: with changes, three choices: a new version, update vN in place, and only this bin (opened from the
@@ -746,23 +752,23 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       const k = store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.binId === eb.id && q.version === opened.n).length, 0);
       const plan = planUpdate(opened.n);
       $("sv-upd-text").textContent = `Update v${opened.n} for all ${k} bin${k === 1 ? "" : "s"}`;
-      $("sv-upd-sub").textContent = plan.blocked || `Every bin on v${opened.n} changes. The old v${opened.n} is gone; bins on other versions stay.`;
+      $("sv-upd-sub").textContent = plan.blocked || `Same number. The old v${opened.n} is not kept.`;
       updRadio.disabled = !!plan.blocked;
       const room = fp ? refit(fp.c.id, fp.q.id, spec) : null;
       thisRadio.disabled = !!fp && !room;
-      $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : "It becomes loose with the changes. The type and its other bins stay.";
+      $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : `Becomes a loose bin. ${eb.name}${k > 1 ? ` and the other ${k - 1} bin${k === 2 ? "" : "s"}` : ""} stay${k > 1 ? "" : "s"} as ${k > 1 ? "they are" : "it is"}.`;
     }
     for (const r of [updRadio, thisRadio]) if (r.checked && (r.disabled || r.closest<HTMLElement>(".sv-card")!.hidden)) svDlg.querySelector<HTMLInputElement>('input[value="version"]')!.checked = true;
     const verRadio = svDlg.querySelector<HTMLInputElement>('input[value="version"]')!;
     verRadio.disabled = !changes.length && !renamed;
     if (verRadio.disabled && svMode() === "version") svDlg.querySelector<HTMLInputElement>('input[value="new"]')!.checked = true;
     if (eb) {
-      $("sv-ver-text").textContent = changes.length || !renamed ? `A new version, v${next} of ${eb.name}` : `Rename ${eb.name} (no new version)`;
+      $("sv-ver-text").textContent = changes.length || !renamed ? `New version, v${next}` : `Rename ${eb.name} (no new version)`;
       $("sv-new-text").textContent = `A separate bin, "${copyName(defaultName(), libNames())}"`;
-      $("sv-ver-sub").textContent = changes.length || !renamed ? `Numbered automatically. v${latest(eb).n} stays in the history.` : "The name changes; the shape stays the same."; // L-10
+      $("sv-ver-sub").textContent = changes.length || !renamed ? verSub(eb, opened, next) : "The name changes; the shape stays the same."; // L-10
     }
     svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : svMode() === "update" ? `Update v${opened!.n}` : svMode() === "this" ? "Save this bin" : changes.length ? `Save v${next}` : "Save name";
-    $("sv-title").textContent = eb ? `Save ${eb.name}` : "Save to the library";
+    $("sv-title").textContent = eb ? (changes.length ? `Save changes to ${eb.name}` : `Save ${eb.name}`) : "Save to the library";
     const warn: string[] = checkBin(spec, { caseKind }).filter((i) => i.code === "too-tall").map((i) => i.message);
     if (eb && mode === "version") {
       const over = store.project.cases.filter((c) => heightMm(spec.height) > CASES[c.kind].maxBinHeightMm + 1e-6 && c.placements.some((q) => q.binId === eb.id));
@@ -834,7 +840,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       $<HTMLInputElement>("sv-link").checked = true;
       $("sv-modes").hidden = true;
       $("sv-title").textContent = "Save as type";
-      $("sv-summary").innerHTML = `<p>${spec.footprintX} × ${spec.footprintY} cells, ${heightMm(spec.height)} mm tall. It becomes v1; this bin links to it.</p>`;
+      { // O-6: what it adds, then the spec in one line
+        const nx = zoneRatios(spec.zonesX).values.length, ny = zoneRatios(spec.zonesY).values.length, h = typeof spec.height === "number" ? `${spec.height} mm` : spec.height;
+        $("sv-summary").innerHTML = `<p>Adds this bin to the library at v1, so you can place it again.</p><p class="muted sv-spec">${spec.footprintX} × ${spec.footprintY} · ${h} · ${nx} column${nx === 1 ? "" : "s"}, ${ny} row${ny === 1 ? "" : "s"}${spec.label ? ` · label at the ${EDGE_LABEL[spec.labelEdge]}` : ""}</p>`;
+      }
       $("sv-warn").hidden = true;
       svGo.textContent = "Save type";
       typeSync();

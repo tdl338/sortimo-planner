@@ -212,7 +212,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     } else lid.innerHTML = "";
 
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
-    $("lib-title").textContent = `Library · ${p.library.length}`; // O-06: counts types
+    $("lib-title").textContent = p.library.length ? `Library · ${p.library.length} saved type${p.library.length === 1 ? "" : "s"}` : "Library"; // O-06: counts types; O-10 empty: just Library
     $<HTMLInputElement>("lib-search").hidden = p.library.length === 0;
     $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 }) +
       (p.library.length ? `<li class="lib-none-fit muted">No saved bin fits the free cells.</li>` : ""); // M-04: shown on step 2 when every card is hidden
@@ -357,7 +357,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
     const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
-    $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones</div>`) +
+    $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones <span class="lg-link"></span> linked to a library type · no mark: loose</div>`) +
       `<span class="bf-right" id="board-est">${n} bin${n === 1 ? "" : "s"}${n ? ` · export ${fmtApprox(ms)}` : ""}</span>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
@@ -681,7 +681,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const a = mm(rzRect(rz.q0)), b = mm(rzRect(rz.res)), f = footprint(rz.res.spec, rz.res.rot);
     const st = beyond ? stopAt(inst.kind, rz.res, rz.edge, rz.others) : null;
     const nb = typeof st === "number" ? inst.placements[rz.idx[st]!] : undefined;
-    let tag = `${f.w} × ${f.h}`, stop = "";
+    let tag = `${f.w} × ${f.h} · ${Math.round(f.w * S)} × ${Math.round(f.h * S)} mm`, stop = ""; // O-1: cells and mm
     if (nb) { tag += ` · stops at ${placed(p, nb)?.name ?? "a bin"}`; const n = mm(rz.others[st as number]!); stop = `<rect class="rz-stop" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" fill="none" stroke="#B4470B" stroke-width="${2 / ppm}"/>`; }
     const xmm = rz.res.spec.footprintX * CELL_MM, ymm = rz.res.spec.footprintY * CELL_MM, bed = p.settings;
     if (!((xmm <= bed.bedX && ymm <= bed.bedY) || (xmm <= bed.bedY && ymm <= bed.bedX))) tag += " · bigger than your print bed";

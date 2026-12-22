@@ -7,7 +7,7 @@ import { binsAdvance, binsNextLabel } from "./guided-bins.ts";
 export const GUIDED_HASH = "guided";
 const LABELS: Record<Step, string> = { cases: "Cases", layout: "Layout", bins: "Bins", export: "Export" };
 /** I-11: what the Next button says it opens. */
-const NEXT_LABEL: Record<Step, string> = { cases: "Next: lay out cases", layout: "Next: tune bins", bins: "Next: export", export: "Done: open the canvas" };
+const NEXT_LABEL: Record<Step, string> = { cases: "Next: lay out cases", layout: "Next: bins", bins: "Next: export", export: "Done: open the canvas" };
 
 /** I-11: the "Step 2 of 4" line gets a tail from the step ("case 2 of 3", "bin 7 of 18"); no tail puts it back to the bare line. */
 export function setStepTail(inside: HTMLElement, tail: string | null) {
