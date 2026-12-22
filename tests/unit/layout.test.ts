@@ -4,6 +4,7 @@ import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
 import { newProject, type CaseInstance, type Project } from "../../src/model/project.ts";
 import { LANDING_RULE, caseIssues, findFreeSpot, footprint, freeSpotFor, landsOk, lidIssues, moveStep, nearestLandingTurned, nextTurn, type Rot } from "../../src/model/layout.ts";
 import type { CaseKind } from "../../src/model/cases.ts";
+import { tooTallFor } from "../../src/model/layout.ts";
 
 function proj(bins: Record<string, Partial<BinSpec>>, cases: CaseInstance[]): Project {
   const p = newProject();
@@ -37,6 +38,15 @@ test("120 is 3.5 x 5: rotated half bin fits the 1.5 left column (D-04, G-02)", (
   assert.deepEqual(caseIssues(proj({ half: { footprintX: 1, footprintY: 1.5 }, one: {} }, [c]), c), []);
   const wide: CaseInstance = { id: "s", kind: "120", placements: [at("one", 3, 0)] };
   assert.equal(caseIssues(proj({ one: {} }, [wide]), wide)[0]?.level, "block");
+});
+
+test("tooTallFor: the one too-tall rule, the same sentence Checks prints", () => {
+  const h = (height: BinSpec["height"]) => (["320", "330", "120"] as const).map((k) => !!tooTallFor(k, { height }));
+  assert.deepEqual(h("H63"), [false, false, false]);
+  assert.deepEqual(h("H95"), [true, false, true]); // exactly 95.5 is fine on a 330
+  assert.deepEqual(h(96), [true, true, true]);
+  const c: CaseInstance = { id: "a", kind: "320", placements: [at("tall", 0, 0)] };
+  assert.equal(caseIssues(proj({ tall: { height: "H95" } }, [c]), c)[0]!.message, `tall ${tooTallFor("320", { height: "H95" })}`);
 });
 
 test("too tall warns per case kind", () => {

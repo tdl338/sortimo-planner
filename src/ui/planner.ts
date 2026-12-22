@@ -12,6 +12,7 @@ import { addSizeBin, latest, placementCount, removeBin } from "../model/library.
 import { newInWorkshop, openInWorkshop } from "./workshop.ts";
 import { binTint, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
+import { tooTallFor } from "../model/layout.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
 const MAX_PX_PER_MM = 2.6; // the case never draws bigger than this, so a 120 does not fill a tall screen
@@ -344,6 +345,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     withCase((c, p) => {
       const b = p.library.find((x) => x.id === binId)!;
       const v = b.versions[b.versions.length - 1]!;
+      const tall = tooTallFor(c.kind, v.spec);
+      if (tall) return setNote(`${b.name} ${tall}`);
       const spot = freeSpotFor(p.library, c, v.spec);
       if (spot) { c.placements.push({ binId, version: v.n, ...spot }); selected = c.placements.length - 1; return; }
       setNote(`${b.name} does not fit in the free space of this case.`);

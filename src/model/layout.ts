@@ -168,6 +168,15 @@ export function findFreeSpot(lib: LibraryBin[], inst: CaseInstance, spec: Foot, 
   return null;
 }
 
+/**
+ * G-04: why this bin is too tall for this kind of case, or null when it fits under the lid. The one rule (and sentence,
+ * after the bin's name) that Checks, Place, the library chip and guided step 2 share.
+ */
+export function tooTallFor(kind: CaseKind, spec: Pick<BinSpec, "height">): string | null {
+  const mm = heightMm(spec.height), max = CASES[kind].maxBinHeightMm;
+  return mm > max + EPS ? `is ${mm} mm tall; the ${CASES[kind].name} takes ${max} mm.` : null;
+}
+
 /** All problems in one case: missing bins, off-grid, outside, overlaps, too tall. */
 export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] {
   const out: LayoutIssue[] = [];
@@ -192,9 +201,9 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
         out.push({ level: "block", message: `${name} overlaps ${other}.`, ...at });
       }
     }
-    const max = CASES[inst.kind].maxBinHeightMm;
-    if (heightMm(s.height) > max + EPS)
-      out.push({ level: "warn", message: `${name} is ${heightMm(s.height)} mm tall; the ${CASES[inst.kind].name} takes ${max} mm.`, ...at });    const bed = checkBin(s, project.settings).find((x) => x.code === "bed");
+    const tall = tooTallFor(inst.kind, s);
+    if (tall) out.push({ level: "warn", message: `${name} ${tall}`, ...at });
+    const bed = checkBin(s, project.settings).find((x) => x.code === "bed");
     if (bed) out.push({ level: "warn", message: `${name}: ${bed.message}`, ...at });
   });
   return out;
