@@ -1192,7 +1192,7 @@ dialog .row > button { height:40px; }
 .dv-dbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:13px; }
 .dv-dbar[hidden] { display:none; }
 .dv-bar-name { font-weight:600; }
-.dv-top-svg .dv-plus, .dv-top-svg .dv-addline, .dv-top-svg .dv-bubble, .dv-top-svg .dv-snap, .dv-top-svg .dv-tick, .dv-top-svg .dv-hot { pointer-events:none; }
+.dv-top-svg .dv-edge, .dv-top-svg .dv-plus, .dv-top-svg .dv-addline, .dv-top-svg .dv-bubble, .dv-top-svg .dv-snap, .dv-top-svg .dv-tick, .dv-top-svg .dv-hot { pointer-events:none; }
 /* N-08a: too narrow */
 .dv-top-svg .dv-space.narrow .dv-size { fill:var(--warn); }
 .dv-warn { width:100%; max-width:520px; box-sizing:border-box; background:var(--warn-l); border:1px solid var(--warn-line); border-radius:10px; padding:8px 12px 8px 34px; font-size:13px; color:#5A2405; position:relative; }
@@ -1211,3 +1211,16 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .gl-save-choices button { display:flex; flex-direction:column; align-items:flex-start; gap:3px; text-align:left; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:#fff; cursor:pointer; }
 .gl-save-choices button:hover, .gl-save-choices button:focus-visible { border-color:var(--accent); }
 .gl-save-foot { display:flex; justify-content:flex-end; }
+/* N-09: the Lane N control in guided step 3. Custom widens the card to 420px and shrinks "Where it sits". */
+.step-bins .bin-edit.dv-custom { grid-template-columns:420px minmax(0,1fr); }
+.step-bins .bin-edit.dv-custom .mini-plan { max-width:112px; }
+.step-bins .gb-card .dv-top-box { min-height:120px; }
+.step-bins .gb-card .gb-cap, .step-bins .gb-card .dv-note { margin:6px 0 0; text-align:center; font-size:12px; }
+.step-bins .gb-card .dv-note:empty { display:none; }
+.step-bins .gb-form .dv-blocks { flex-basis:100%; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px 24px; }
+.step-bins .gb-form .dv-block .seg { flex-basis:auto; }
+.step-bins .gb-form .dv-block .seg label { display:block; flex:0 0 auto; min-width:0; }
+.step-bins .gb-form .dv-block .seg span { padding:0 10px; }
+.step-bins .gb-form .dv-dbar, .step-bins .gb-form .dv-warn { flex-basis:100%; max-width:none; }
+@media (max-width: 1199px) { .step-bins .bin-edit.dv-custom { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); } .step-bins .gb-form .dv-blocks { grid-template-columns:minmax(0,1fr); } }
+@media (max-width: 900px) { .step-bins .bin-edit.dv-custom { grid-template-columns:minmax(0,1fr); } }

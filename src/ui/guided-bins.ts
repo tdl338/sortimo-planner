@@ -4,7 +4,7 @@
 // A loose bin changes at once ("Next bin"; "Save as type…" opens O-08). A linked bin is a draft: "Save and next bin"
 // opens the three choices (three-choices.ts) when something changed.
 import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
-import { heightMm, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
+import { heightMm, type BinSpec, type Edge } from "../model/bin.ts";
 import { caseLabel, halfStripSides, placed, placedSpec, rectOf, specOf, type Placed } from "../model/layout.ts";
 import { specChanges } from "../model/library.ts";
 import { withIds, type CaseInstance, type Placement, type Project } from "../model/project.ts";
@@ -16,6 +16,9 @@ import { openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { GUIDED_HASH, setStepTail } from "./guided.ts";
 import { rotatedNote } from "./edge-picker.ts";
 import { askThree } from "./three-choices.ts";
+import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
+import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
+import type { Axis } from "../model/dividers.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 /** L-15: the label edge is one segment, Hinge · Handle · Left · Right. */
@@ -32,6 +35,8 @@ let openLoose = false; // the open bin is loose: the footer says "Next bin"
 let pendingSave = false; // the open bin has changes to save
 let exportAfter = false; // save, then go on to export
 let saveNext: (() => void) | null = null;
+// N-09: the divider control's screen state for the open bin (Equal / Custom per direction), its selected divider and the note.
+let dv: DivState | null = null, dvFor: string | null = null, dvSel: { a: Axis; k: number } | null = null, dvNote = "";
 let rendering = false; // replacing innerHTML blurs a focused field, whose change must not re-enter
 
 interface Item { c: CaseInstance; q: Placement; rp: Placed }
@@ -92,6 +97,8 @@ function renderStep(el: HTMLElement) {
   if (loose) draft = null;
   else if (!draft) draft = { ...base };
   const spec = loose ? base : draft!;
+  if (dvFor !== id || !dv) { dv = openDivState(spec); dvFor = id; dvSel = null; dvNote = ""; }
+  const custom = dv.mode.x === "custom" || dv.mode.y === "custom";
   const name = rp.name, tint = binTint({ name: rp.name, tint: rp.tint });
   const groups = p.cases.map((c) => ({ c, its: all.filter((x) => x.c === c) })).filter((g) => g.its.length);
   const chips = groups.map((g) => `<div class="bin-group"><h3>${esc(caseLabel(p, g.c))} · ${g.its.length}</h3><div class="chips">${g.its.map((x) => {
@@ -100,9 +107,9 @@ function renderStep(el: HTMLElement) {
     return `<button type="button" class="chip bin-chip ${st}" data-pl="${x.q.id}" data-case="${g.c.id}"${here ? ' aria-current="true"' : ""}>${ok ? "✓ " : ""}${esc(chipText(p, x, all))}</button>`;
   }).join("")}</div></div>`).join("");
 
-  // Top view of the bin, about 1.2 px per mm, and a mini plan of its case.
-  const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM, ppm = 1.2;
-  const top = `<svg class="bin-top" viewBox="-4 -4 ${fx + 8} ${fy + 8}" role="img" aria-label="Top view of ${esc(name)}">${binSvg(spec, { x: 0, y: 0, w: fx, h: fy }, 0, { name: spec.labelText || name, pxPerMm: ppm, tint, id: "gb" })}</svg>`;
+  // The mini plan of its case.
+  // N-09: the Workshop's Top drawing, same knobs and drag.
+  const top = `<div class="dv-top-box" id="gdv-top-box" data-testid="dv-top"></div><p class="dv-note muted" id="gdv-note" data-testid="dv-note" role="status">${esc(dvNote)}</p><p class="gb-cap muted">mm, inside, at the floor</p>`;
   const { W, H, gx, gy } = caseGeom(inst.kind), cy = CASES[inst.kind].cellsY;
   // L-15: the case drawn like the plan. Every other bin is gray; this bin is in its own tint with a thin accent outline.
   const mini = MINI_PX / W;
@@ -117,7 +124,6 @@ function renderStep(el: HTMLElement) {
   }).join("");
   const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(name)} sits in ${esc(caseLabel(p, inst))}"><g class="gb-case-gray">${caseLayersSvg(inst.kind, mini)}</g><g class="bins" transform="translate(${gx} ${gy})">${bins}</g></svg>`;
 
-  const zones = (z: string) => zoneRatios(z).values.length; // N-01: "1:2" is two spaces
   const changes = loose ? [] : specChanges(base, spec);
   const usedIn = bin ? p.cases.filter((c) => c.placements.some((o) => o.binId === bin.id)) : [];
   const rotNote = loose ? (inst.kind === "120" && halfStripSides(spec, q.rot).includes("left") ? `The 120's half column is on the left, so this bin is turned ${q.rot}°.` : "") : rotatedNote(p, bin!.id, spec);
@@ -127,7 +133,7 @@ function renderStep(el: HTMLElement) {
       <h2>Shape your bins</h2>
       <div class="bin-groups">${chips}</div>
     </div>
-    <div class="bin-edit">
+    <div class="bin-edit${custom ? " dv-custom" : ""}">
       <div class="gb-view">
         <figure class="gb-bin"><figcaption><b>${esc(name)}</b> ${loose ? '<span class="chip ver loose">loose</span>' : `<span class="chip ver">v${rp.version}</span>`} <span class="chip">${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}</span>${loose ? ' <button type="button" class="ghost link-btn" id="gb-save-type">Save as type…</button>' : ""}</figcaption><div class="gb-card">${top}</div></figure>
         <figure class="gb-where"><figcaption>Where it sits · ${esc(caseLabel(p, inst))}</figcaption>${plan}</figure>
@@ -135,8 +141,8 @@ function renderStep(el: HTMLElement) {
       <div class="gb-side">
       <form id="gb-form" class="gb-form">
         <fieldset><legend>Dividers</legend>
-          <label>Across <input name="zx" type="number" min="1" max="8" value="${zones(spec.zonesX)}"></label>
-          <label>Front to back <input name="zy" type="number" min="1" max="8" value="${zones(spec.zonesY)}"></label></fieldset>
+          <div class="dv-blocks" id="gdv-blocks">${dividerBlocksHtml(spec, dv, "gdv")}</div>
+          <div class="dv-dbar" id="gdv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="gdv-warn" data-testid="dv-warn" role="status" hidden></div></fieldset>
         <fieldset><legend>Label</legend>
           <label class="check switch"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
           <div class="seg gb-edge" role="radiogroup" aria-label="Label edge"${spec.label ? "" : " hidden"}>${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}><span>${EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase())}</span></label>`).join("")}</div>
@@ -155,23 +161,46 @@ function renderStep(el: HTMLElement) {
 
   const $ = <T extends HTMLElement>(s: string) => el.querySelector<T>(s)!;
   const form = $<HTMLFormElement>("#gb-form");
-  form.addEventListener("change", (ev) => {
+  form.addEventListener("change", () => {
     if (rendering) return;
-    const f = new FormData(form), n = (k: string) => Math.max(1, Math.min(8, Math.round(Number(f.get(k)) || 1)));
-    // N-01: write a zone only when its own control changed, so an uneven `1,2` survives a label edit.
-    const changed = (ev.target as HTMLInputElement | null)?.name;
+    const f = new FormData(form);
     const next: BinSpec = {
       ...spec,
-      zonesX: changed === "zx" ? Array(n("zx")).fill("1").join(",") : spec.zonesX,
-      zonesY: changed === "zy" ? Array(n("zy")).fill("1").join(",") : spec.zonesY,
       label: f.has("label"), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
       height: heightOf(f.get("h"), f.get("hmm"), spec.height),
     };
+    commit(next);
+  });
+  // A linked bin's edits go to the draft; a loose bin changes at once (O-12).
+  function commit(next: BinSpec) {
     if (!loose) { draft = next; mountBinsStep(el); return; }
-    // O-12: a loose bin changes at once.
     store.update((pr) => { const o = pr.cases.find((c) => c.id === inst.id)?.placements.find((x) => x.id === id); if (o?.spec) o.spec = next; });
     mountBinsStep(el);
-  });
+  }
+  // N-09: the Lane N control, as in the Workshop. Each change re-renders the step.
+  const drawTop = (s: BinSpec = spec, o: Partial<TopOpts> = {}): number => {
+    const box = $("#gdv-top-box"), w = box.getBoundingClientRect().width || 340;
+    const t = topSvg(s, tint, { idp: "gdv", maxW: Math.max(240, w), maxH: Math.max(240, Math.min(440, window.innerHeight - 420)), modes: dv!.mode, sel: dvSel, ...o });
+    box.innerHTML = t.html;
+    if (!o.drag) { // N-05b: the bar and the warnings change only on release
+      const bar = $("#gdv-dbar"), h = dividerBarHtml(s, dvSel);
+      bar.innerHTML = h; bar.hidden = !h;
+      const wl = narrowWarnings(s).lines, wb = $("#gdv-warn");
+      wb.innerHTML = wl.map((l) => `<p>${esc(l)}</p>`).join(""); wb.hidden = !wl.length;
+    }
+    return t.scale;
+  };
+  const applyDiv = (c: DivChange) => {
+    const d = c.holders?.dropped ?? 0;
+    dvNote = d ? `${d} card holder${d === 1 ? "" : "s"} went with the divider.` : "";
+    commit({ ...spec, ...(c.zonesX !== undefined ? { zonesX: c.zonesX } : {}), ...(c.zonesY !== undefined ? { zonesY: c.zonesY } : {}),
+      ...(c.holders ? { dividerLabels: c.holders.dividerLabels, holderTexts: c.holders.holderTexts } : {}) });
+  };
+  const selDiv = (s: { a: Axis; k: number } | null) => { dvSel = s; drawTop(); };
+  wireTopDrag($("#gdv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: selDiv });
+  wireDividerBar($("#gdv-dbar"), { spec: () => spec, sel: () => dvSel, apply: applyDiv, select: selDiv });
+  wireDividerBlocks($("#gdv-blocks"), { spec: () => spec, state: () => dv!, apply: applyDiv, refresh: () => { updateDividerBlocks(el, spec, dv!); mountBinsStep(el); } });
+  drawTop();
   el.querySelector(".bin-groups")!.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLElement>("[data-pl]");
     if (!b || b.dataset.pl === current) return;

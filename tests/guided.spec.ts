@@ -444,7 +444,7 @@ test("GU-05 / O-12 step 3: one chip per placed bin (a repeated name adds size an
   await expect(g.locator(".bin-group h3")).toHaveText(["330 #1 · 2", "320 #1 · 3"]);
   await expect(g.locator('.bin-chip[data-case="c2"]')).toHaveText([/^Small · 1 × 1 · [A-F]1$/, /^Small · 1 × 1 · [A-F]2$/, "Wide"]);
   await expect(g.locator(".bin-chip.current")).toHaveText(["Big"]);
-  await expect(g.locator(".bin-top")).toBeVisible();
+  await expect(g.getByTestId("dv-top").locator("svg.dv-top-svg")).toBeVisible();
   // L-15: the mini plan draws the bins as the plan does; this bin carries the accent outline (.gb-here).
   await expect(g.locator(".mini-plan .gb-here")).toHaveCount(1);
   await expect(g.locator("#gb-multi")).toHaveCount(0);
@@ -459,8 +459,8 @@ test("GU-05 / O-12 step 3: one chip per placed bin (a repeated name adds size an
   await expect(g.locator('.bin-chip[data-case="c2"].current')).toHaveText(/^Small · 1 × 1/);
   await expect(g.locator(".gb-where figcaption")).toHaveText("Where it sits · 320 #1");
   // Change dividers and height; Save and next asks the three choices; Update v1 changes every Small.
-  await g.locator('input[name="zx"]').fill("3");
-  await g.locator('input[name="zx"]').dispatchEvent("change");
+  await g.getByRole("button", { name: "Across: one space more" }).click(); // N-09: the Lane N control
+  await g.getByRole("button", { name: "Across: one space more" }).click();
   await g.locator(".seg label", { hasText: "H95" }).click();
   await expect(g.getByRole("radio", { name: "H95" })).toBeChecked();
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
@@ -490,10 +490,9 @@ test("O-12 step 3: a loose bin changes at once, the footer says Next bin, Save a
   await expect(g.locator(".gb-bin .chip.ver.loose")).toHaveText("loose");
   await expect(g.locator("#gb-status")).toHaveText("Loose bin. Changes apply to this bin at once.");
   await expect(next).toHaveText("Next bin");
-  await g.locator('input[name="zx"]').fill("2");
-  await g.locator('input[name="zx"]').dispatchEvent("change");
+  await g.getByRole("button", { name: "Across: one space more" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].spec.zonesX)).toBe("1,1");
-  await expect(g.locator('input[name="zx"]')).toHaveValue("2");
+  await expect(g.locator("#gdv-n-x")).toHaveText("2");
   // Next bin goes on without a dialog; the linked one is last.
   await next.click();
   await expect(page.locator("#gl-save")).toHaveCount(0);
