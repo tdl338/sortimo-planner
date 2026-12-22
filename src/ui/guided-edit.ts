@@ -2,7 +2,7 @@
 // "Rotated to fit" note, and chips of the sizes (and library bins) that fit the selected spot, e.g. "Fits the 1.5 column".
 // A card saves a new version of the bin with that label edge (every copy moves to it); a chip swaps the bin for one of that size.
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
-import { footprint, hasXStrip, inside, landsOk, overlaps, placedSpec, rectOf, specOf, tooTallFor, turnOrder, type Rot } from "../model/layout.ts";
+import { footprint, halfStripSides, hasXStrip, inside, landsOk, overlaps, placed, placedSpec, rectOf, specOf, tooTallFor, turnOrder, type Rot } from "../model/layout.ts";
 import { addVersion, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { BinSpec, Edge } from "../model/bin.ts";
 import type { Project } from "../model/project.ts";
@@ -38,23 +38,27 @@ export function mountStepEditor(box: HTMLElement) {
   const render = () => {
     const sel = selection(), p = store.project;
     const inst = sel && p.cases.find((c) => c.id === sel.caseId), pl = inst?.placements[sel!.index];
-    const spec = pl && specOf(p.library, pl), bin = pl && p.library.find((b) => b.id === pl.binId);
-    if (!inst || !pl || !spec || !bin) { box.innerHTML = ""; box.hidden = true; return; }
+    const spec = pl && specOf(p.library, pl), bin = pl && p.library.find((b) => b.id === pl.binId), rp = pl && placed(p, pl);
+    if (!inst || !pl || !spec || !rp) { box.innerHTML = ""; box.hidden = true; return; }
+    // O-11: a loose bin has its own name and color; its label edge changes only this bin.
+    const name = rp.name, tint = binTint({ name: rp.name, tint: rp.tint });
+    const rotated = pl.spec ? (inst.kind === "120" && halfStripSides(spec, pl.rot).includes("left") ? `The 120's half column is on the left, so this bin is turned ${pl.rot}°.` : "") : rotatedNote(p, bin!.id, spec);
+    const copies = bin ? p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === bin.id).length, 0) : 1;
     box.hidden = false;
     const f = footprint(spec, pl.rot), halfCol = inst.kind === "120" && hasXStrip(spec, pl.rot) && pl.x === 0;
     const sizes = (halfCol ? Array.from({ length: CASES[inst.kind].cellsY }, (_, i) => [f.w, i + 1] as const) : SIZES)
       .filter(([x, y]) => fitAt(p, inst.id, sel!.index, { footprintX: x, footprintY: y }) !== null);
-    const lib = p.library.filter((b) => b.id !== bin.id && !tooTallFor(inst.kind, latest(b).spec) && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
+    const lib = p.library.filter((b) => b.id !== pl.binId && !tooTallFor(inst.kind, latest(b).spec) && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
     const title = halfCol ? `Fits the ${f.w} column` : "Fits this spot";
-    box.innerHTML = `<h3 id="gl-edit-title">${esc(bin.name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
+    box.innerHTML = `<h3 id="gl-edit-title">${esc(name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
       <h4>Label edge</h4>
-      ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated: rotatedNote(p, bin.id, spec) })}
-      <p class="muted small">${spec.label ? `Any edge works on any bin. Applies to ${esc(bin.name)}${p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === bin.id).length, 0) > 1 ? " and its copies" : ""}.` : "The label shelf is off: turn it on in step 3."}</p>
+      ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated })}
+      <p class="muted small">${spec.label ? `Any edge works on any bin. ${bin ? `Applies to ${esc(name)}${copies > 1 ? " and its copies" : ""}.` : "Applies to this bin."}` : "The label shelf is off: turn it on in step 3."}</p>
       <h4 id="gl-fits-title">${esc(title)}</h4>
       <div class="gl-fits" role="group" aria-labelledby="gl-fits-title">${sizes.map(([x, y]) => `<button type="button" class="chip fit" data-swap-size="${x}x${y}" title="Swap in a ${x} × ${y} bin">${x} × ${y}</button>`).join("")}${lib.map((b) => `<button type="button" class="chip fit lib" data-swap-bin="${b.id}" title="Swap in ${esc(b.name)}">From library: ${esc(b.name)}</button>`).join("")}${sizes.length || lib.length ? "" : `<span class="muted small">Nothing else fits here.</span>`}</div>`;
     box.querySelector(".edge-picker")!.before(box.querySelector("h4")!); // the rotated note comes first, then "Label edge"
     for (const card of box.querySelectorAll<HTMLElement>(".ep-card"))
-      card.querySelector("svg.ep-mini")!.outerHTML = edgePicture(inst.kind, spec, pl.rot, card.dataset.edge as Edge, binTint(bin));
+      card.querySelector("svg.ep-mini")!.outerHTML = edgePicture(inst.kind, spec, pl.rot, card.dataset.edge as Edge, tint);
   };
   // Delegated, so the redraws above do not drop the handlers.
   box.addEventListener("change", (ev) => {
@@ -62,7 +66,9 @@ export function mountStepEditor(box: HTMLElement) {
     if (!e || !sel) return;
     store.update((p) => {
       const pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index], from = pl && specOf(p.library, pl);
-      if (!pl || !pl.binId || !from || from.labelEdge === e.value) return;
+      if (!pl || !from || from.labelEdge === e.value) return;
+      if (pl.spec) { pl.spec = { ...pl.spec, labelEdge: e.value as Edge }; return; } // O-11: loose: this bin only
+      if (!pl.binId) return;
       const to = { ...from, labelEdge: e.value as Edge };
       updatePlacements(p, pl.binId, addVersion(p, pl.binId, to, specChanges(from, to).join(", ")));
     });
