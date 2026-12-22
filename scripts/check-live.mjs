@@ -73,8 +73,8 @@ console.log("3mf:", mdl.suggestedFilename(), mbytes.length, "bytes");
 if (mbytes.subarray(0, 2).toString() !== "PK" || !mdl.suggestedFilename().endsWith(".3mf") || !mbytes.includes("3D/3dmodel.model")) throw new Error("3mf check failed");
 // Share link: opens the same project in a fresh browser context (S-01).
 await p.click("#project-share");
-await p.waitForSelector("#project-msg[data-link]", { state: "attached" });
-const link = await p.getAttribute("#project-msg", "data-link");
+await p.waitForSelector("#project-share[data-link]", { state: "attached" });
+const link = await p.getAttribute("#project-share", "data-link");
 const p2 = await b.newPage();
 await p2.goto(link);
 await p2.waitForSelector("#grid g.bin", { timeout: 30000 });
