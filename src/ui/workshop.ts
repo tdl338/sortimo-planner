@@ -632,14 +632,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
           for (const k of on) if (!at.get(k)) { const b = boxes().find((x) => x.dataset.key === k)!; b.checked = false; }
           on = on.filter((k) => at.get(k)); at = plan(on);
           for (const b of boxes()) {
-            const k = b.dataset.key!, chip = b.closest("label")!.querySelector<HTMLElement>(".chip.room");
+            const k = b.dataset.key!, chip = b.closest("label")!.querySelector<HTMLElement>(".chip");
             const ok = on.includes(k) || !!plan([...on, k]).get(k);
             b.disabled = !ok;
             if (!ok) b.checked = false;
-            if (chip) chip.hidden = ok;
+            if (chip) { chip.dataset.fit ??= `${chip.className}|${chip.textContent}`; const [cls, txt] = chip.dataset.fit.split("|"); chip.className = ok ? cls! : "chip warn room"; chip.textContent = ok ? txt! : roomText; }
           }
         };
-        for (const b of boxes()) b.closest("label")!.insertAdjacentHTML("beforeend", `<span class="chip warn room" hidden>${roomText}</span>`);
         const sync = () => { recheck(); const k = boxes().filter((b) => b.checked).length; yes.textContent = `Update selected (${k})`; yes.disabled = k === 0; };
         const setAll = (v: boolean) => { boxes().forEach((b) => { b.disabled = false; b.checked = v; }); sync(); }; // recheck turns off the ones with no room
         list.onchange = sync;

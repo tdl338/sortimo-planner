@@ -98,7 +98,7 @@ test("O-10: in the update dialog a bin with no room for the new size is unticked
   await expect(boxes.nth(0)).toBeChecked();
   await expect(boxes.nth(1)).not.toBeChecked();
   await expect(boxes.nth(1)).toBeDisabled();
-  await expect(dlg.locator(".chip.room:visible")).toHaveText(["no room for 2 × 3"]);
+  await expect(dlg.locator(".chip.room")).toHaveText(["no room for 2 × 3"]);
   await page.locator("#upd-yes").click();
   await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements.slice(0, 3).map((q: any) => [q.id, q.version, q.x, q.y])))
     .toEqual([["q0", 2, 0, 0], ["q1", 2, 2, 0], ["q2", 1, 4, 0]]);
