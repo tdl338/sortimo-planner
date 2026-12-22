@@ -8,7 +8,7 @@ import { DIVIDER_RANGE, WALL_RANGE, heightMm, thicknessIn, withDefaults, zoneRat
 /** A38: divider thickness only shows when the bin has a divider. */
 const hasDividers = (s: BinSpec) => zoneRatios(s.zonesX).values.length > 1 || zoneRatios(s.zonesY).values.length > 1;
 import { caseLabel, halfStripSides, placed, placedSpec, rectOf, specOf, type Placed } from "../model/layout.ts";
-import { specChanges } from "../model/library.ts";
+import { sameSpec, specChanges } from "../model/library.ts";
 import { withIds, type CaseInstance, type Placement, type Project } from "../model/project.ts";
 import { store } from "../state.ts";
 import { EDGE_LABEL } from "../model/bin.ts";
@@ -31,6 +31,8 @@ const MINI_PX = 180;
 let current: string | null = null; // placement id (O-12)
 const done = new Set<string>(); // placement ids
 let draft: BinSpec | null = null; // a linked bin's edits
+let draftFrom: BinSpec | null = null; // the bin as the draft started: the edits are what differs from this, whatever was saved since
+const edited = () => !!draft && !!draftFrom && !sameSpec(draft, draftFrom);
 // L-15: the footer's Next drives the open bin's save. Set on each render.
 let lastBin = false; // the open bin is the last one: the footer says "Next: export"
 let openLoose = false; // the open bin is loose: the footer says "Next bin"
@@ -48,8 +50,14 @@ store.onSwitch(() => {
   pendingSave = exportAfter = false;
   dvNote = "";
 });
-// Another tab changed the project or a saved bin: with nothing unsaved here, take what is saved now.
-store.onPrune(() => { if (!pendingSave) draft = dvFor = null; });
+// Another tab changed the project or a saved bin: with nothing edited here, take what is saved now.
+store.onPrune(() => { if (!edited()) draft = dvFor = null; });
+
+/** The linked bin whose edits are not saved (a switch asks before it drops them), or null. */
+export function guidedUnsaved(): string | null {
+  const it = edited() ? items(store.project).find((x) => x.q.id === current) : undefined;
+  return it && !it.q.bin ? it.rp.name : null;
+}
 
 interface Item { c: CaseInstance; q: Placement; rp: Placed }
 /** Every placed bin that resolves, in case order. */
@@ -106,8 +114,10 @@ function renderStep(el: HTMLElement) {
   const { c: inst, q, rp } = it, id = q.id!, loose = !!q.bin, bin = rp.type;
   setStepTail(el, `bin ${all.indexOf(it) + 1} of ${all.length}`);
   const base = rp.spec;
+  // An untouched draft follows its bin: the Plan or another tab may have changed it, and saving the old one would undo that.
   if (loose) draft = null;
-  else if (!draft) draft = { ...base };
+  else if (draft && !edited() && !sameSpec(draft, base)) draft = dvFor = null;
+  if (!loose && !draft) { draft = { ...base }; draftFrom = structuredClone(base); }
   const spec = loose ? base : draft!;
   if (dvFor !== id || !dv) { dv = openDivState(spec); dvFor = id; dvSel = null; dvNote = ""; }
   const custom = dv.mode.x === "custom" || dv.mode.y === "custom";

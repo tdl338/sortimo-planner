@@ -62,13 +62,27 @@ store.onSwitch(() => {
   dv = null;
   saveOnMount = false;
 });
-// Another tab: a saved bin or version that is gone there is let go here.
-store.onPrune(() => {
+// Another tab: a saved bin or bin placement that is gone there is let go here.
+store.onPrune(() => { followSaved(); if (loose && !looseNow()) loose = null; });
+
+/** The open version's spec when the form last matched it: the form is unsaved when it differs from this, not from what the Plan or another tab did to the version since. */
+let loaded: BinSpec | null = null;
+/** Brings the form up to the open version: it may have changed, or gone, since the form last matched it. Edits made here stay. */
+function followSaved() {
+  if (!editing) return;
+  const b = store.project.library.find((x) => x.id === editing!.binId);
+  if (!b) { editing = null; return; }
+  const clean = !!loaded && sameSpec(spec, loaded);
+  let v = b.versions.find((x) => x.n === editing!.version);
+  if (!v) { v = latest(b); editing = { binId: b.id, version: v.n }; }
+  if (clean && !sameSpec(spec, v.bin.spec)) { spec = withDefaults(v.bin.spec); dv = null; }
+  if (sameSpec(spec, v.bin.spec)) loaded = structuredClone(spec);
+}
+/** The saved bin whose form was changed and not saved (a switch asks before it drops that), or null. A typed name alone doesn't count. */
+export function workshopUnsaved(): string | null {
   const b = editing && store.project.library.find((x) => x.id === editing!.binId);
-  if (editing && !b) editing = null;
-  else if (b && !b.versions.some((v) => v.n === editing!.version)) editing = { binId: b.id, version: latest(b).n };
-  if (loose && !looseNow()) loose = null;
-});
+  return b && loaded && !sameSpec(spec, loaded) ? designBin(b).name : null;
+}
 
 /** Load a library bin version into the workshop (used by the planner). */
 export function openInWorkshop(binId: string, version?: number, placement?: { caseId: string; id: string }) {
@@ -79,6 +93,7 @@ export function openInWorkshop(binId: string, version?: number, placement?: { ca
   editing = { binId, version: v.n };
   loose = null;
   spec = withDefaults(v.bin.spec);
+  loaded = structuredClone(spec);
   wsView = spec.dividerLabels.trim() ? "holders" : "3d";
   dv = null;
 }
@@ -150,9 +165,12 @@ const looseName = () => { const L = looseNow(); return L ? placed(store.project,
 
 export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const lib = store.project.library;
-  // O-07: a bin removed meanwhile: the Workshop keeps its settings as a new, unplaced bin.
-  if (loose && !looseNow()) loose = null;
-  if (editing && !lib.some((b) => b.id === editing!.binId)) editing = null;
+  // O-07: a bin removed meanwhile: the Workshop keeps its settings as a new, unplaced bin. A loose bin takes every
+  // change at once, so the form always starts from the placed bin; a saved one follows its version (followSaved).
+  const L = looseNow();
+  if (L) spec = withDefaults(L.q.bin!.spec);
+  else loose = null;
+  followSaved();
   const eb = editing ? lib.find((b) => b.id === editing!.binId)! : null;
   const custom = typeof spec.height === "number";
   el.innerHTML = `
