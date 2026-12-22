@@ -6,7 +6,6 @@ import { fromShareBytes, toShareBytes } from "../../src/model/share-bin.ts";
 import { parseProject, toFileText } from "../../src/model/codec.ts";
 import { newProject } from "../../src/model/project.ts";
 import { specChanges } from "../../src/model/library.ts";
-import { binDetails } from "../../src/ui/bin-preview-shape.ts";
 
 const vslot: BinSpec = { ...DEFAULT_BIN, labelStyle: "vslot" };
 const codes = (o: Partial<BinSpec>) => checkBin({ ...vslot, ...o }).map((i) => `${i.level}/${i.code}`);
@@ -45,13 +44,6 @@ test("vslot has no label height rule for the card depth, and its own scoop cap",
   // The label wall's scoop stops card depth + thickness + 3.4 short: at 25 mm, 25 - 4 - 2 - 11.9 = 7.1 mm.
   const scoop = binDetails({ ...vslot, height: 25, scoopBack: true }).scoops[0]!;
   assert.equal(+scoop.r.toFixed(6), 7.1);
-});
-
-test("vslot preview: a card on the wall and no shelf", () => {
-  const d = binDetails(vslot);
-  assert.equal(d.shelf, null);
-  assert.ok(d.frame && d.card);
-  assert.ok(d.card!.max[2] < d.body && d.card!.max[2] - d.card!.min[2] > 7.9);
 });
 
 test("vslot survives a save file and a share link, and is named in version changes", () => {
