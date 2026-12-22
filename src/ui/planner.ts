@@ -7,9 +7,9 @@ import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
-import { newPlacementId, type CaseInstance, type LooseBin, type Placement, type Project } from "../model/project.ts";
+import { designBin, newPlacementId, type Bin, type CaseInstance, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
-import { latest, placementCount, removeBin } from "../model/library.ts";
+import { latest, placementCount, removeBin, renameDesign, tintDesign, tintOfDesign } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
@@ -66,7 +66,7 @@ type Bar = { text: string; caseId: string; at: number; snap: Placement | null; i
 let bar: Bar | null = null;
 /** The project without the snapped bin's size, place and turn: any difference is "another change". */
 const barSig = (p: Project, id: string) => JSON.stringify({ l: p.library, c: p.cases.map((c) => ({ id: c.id, k: c.kind, l: c.lidSpots, q: c.placements.map((q) =>
-  q.id === id ? { id, n: q.name, t: q.tint, sl: q.spec && { ...q.spec, footprintX: 0, footprintY: 0, labelEdge: 0, labelTextFacing: 0, zonesX: 0, zonesY: 0, dividerLabels: 0, holderTexts: 0, scoopFront: 0, scoopBack: 0, scoopLeft: 0, scoopRight: 0 } } : q) })) });
+  q.id === id ? { id, n: q.bin?.name, t: q.bin?.tint, sl: q.bin && { ...q.bin.spec, footprintX: 0, footprintY: 0, labelEdge: 0, labelTextFacing: 0, zonesX: 0, zonesY: 0, dividerLabels: 0, holderTexts: 0, scoopFront: 0, scoopBack: 0, scoopLeft: 0, scoopRight: 0 } } : q) })) });
 /** Before the change: keep (or, for the same bin, extend) the snapshot. Returns the snapshot to pass to setBar after it. */
 export function snapFor(p: Project, caseId: string, id: string): { at: number; snap: Placement | null } {
   if (bar && bar.id === id && bar.caseId === caseId && bar.sig === barSig(p, id)) return { at: bar.at, snap: bar.snap };
@@ -93,13 +93,13 @@ function undoBar() {
 const LINK_OFF = `<svg class="bar-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/></svg>`;
 
 /** O-01/T128: a loose bin of placement or type `q` trimmed to fx x fy; it keeps the name and color, and no longer follows the type. */
-function trimmedLoose(p: Project, src: Placement | { binId: string }, fx: number, fy: number): Omit<LooseBin, "id" | "x" | "y" | "rot"> | null {
-  const r = "x" in src ? placed(p, src) : (() => { const b = p.library.find((x) => x.id === src.binId); return b && { spec: latest(b).spec, name: b.name, tint: binTint(b) as string }; })();
+function trimmedLoose(p: Project, src: Placement | { binId: string }, fx: number, fy: number): { bin: Bin } | null {
+  const r = "x" in src ? placed(p, src) : (() => { const b = p.library.find((x) => x.id === src.binId); return b && { spec: latest(b).bin.spec, name: designBin(b).name, tint: binTint(designBin(b)) as string }; })();
   if (!r) return null;
-  return { spec: { ...structuredClone(r.spec), footprintX: fx, footprintY: fy }, name: r.name, tint: r.tint ?? binTint({ name: r.name }) };
+  return { bin: { spec: { ...structuredClone(r.spec), footprintX: fx, footprintY: fy }, name: r.name, tint: r.tint ?? binTint({ name: r.name }) } };
 }
 /** O-03: a new loose bin of a preset or typed size; its color is the size's, kept through later resizes. */
-export const looseOfSize = (x: number, y: number): Omit<LooseBin, "id" | "x" | "y" | "rot"> => ({ spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, tint: tintFor(`${x}x${y}`) });
+export const looseOfSize = (x: number, y: number): { bin: Bin } => ({ bin: { spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, name: "", tint: tintFor(`${x}x${y}`) } });
 
 function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
   const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;
@@ -227,21 +227,21 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const sel = $<HTMLElement>("sel");
     const pl = inst && selected !== null ? inst.placements[selected] : undefined;
     if (inst && pl && !keepSel) {
-      const b = p.library.find((x) => x.id === pl.binId);
+      const b = p.library.find((x) => x.id === pl.ref?.id);
       const s = specOf(p.library, pl), rp = placed(p, pl);
       // O-03: a loose bin's name and color are its own (O-06a builds the full loose panel).
-      const look = b ?? (pl.spec && rp ? { name: rp.name, tint: rp.tint } : undefined);
-      const last = b ? latest(b) : undefined, behind = !!last && last.n > (pl.version ?? 0);
+      const look = b ? designBin(b) : (pl.bin && rp ? { name: pl.bin.name, tint: pl.bin.tint } : undefined);
+      const last = b ? latest(b) : undefined, behind = !!last && last.n > (pl.ref?.version ?? 0);
       const maxH = CASES[inst.kind].maxBinHeightMm;
-      const tooTall = behind && heightMm(last!.spec.height) > maxH + 1e-6;
+      const tooTall = behind && heightMm(last!.bin.spec.height) > maxH + 1e-6;
       // PL-07: where each version is used, across all cases.
-      const usedIn = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
+      const usedIn = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q.ref?.id === pl.ref?.id && q.ref?.version === n).map(() => caseLabel(p, c)));
       const where = (n: number) => { const u = usedIn(n); return u.length === 0 ? "not placed" : [...new Set(u)].map((c) => `${u.filter((x) => x === c).length}× ${c}`).join(", "); };
       const when = (iso: string) => { const d = new Date(iso); return isNaN(+d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
       // I-18: where-used chips: "this bin" on the selected copy's version, "in 330" (or "2× in 330") for other copies.
-      const others = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q !== pl && q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
-      const chips = (n: number) => { const u = others(n); return (n === pl.version ? '<span class="chip use this">this bin</span>' : "") + [...new Set(u)].map((c) => { const k = u.filter((x) => x === c).length; return `<span class="chip use">${k > 1 ? `${k}× ` : ""}in ${esc(c)}</span>`; }).join(""); };
-      const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><span class="hv"><b>v${v.n}</b> ${v.note ? esc(v.note) : '<span class="muted">No note</span>'}<br><span class="muted">${esc(when(v.createdAt))} · ${heightMm(v.spec.height)} mm${where(v.n) === "not placed" ? " · not placed" : ""}</span></span><span class="uses">${chips(v.n)}</span></li>`).join("") : "";
+      const others = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q !== pl && q.ref?.id === pl.ref?.id && q.ref?.version === n).map(() => caseLabel(p, c)));
+      const chips = (n: number) => { const u = others(n); return (n === pl.ref?.version ? '<span class="chip use this">this bin</span>' : "") + [...new Set(u)].map((c) => { const k = u.filter((x) => x === c).length; return `<span class="chip use">${k > 1 ? `${k}× ` : ""}in ${esc(c)}</span>`; }).join(""); };
+      const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.ref?.version ? ' class="cur"' : ""}><span class="hv"><b>v${v.n}</b> ${v.note ? esc(v.note) : '<span class="muted">No note</span>'}<br><span class="muted">${esc(when(v.createdAt))} · ${heightMm(v.bin.spec.height)} mm${where(v.n) === "not placed" ? " · not placed" : ""}</span></span><span class="uses">${chips(v.n)}</span></li>`).join("") : "";
       // O-04b: − / + for Across and Front to back, the keyboard way to resize (the edge grips are aria-hidden).
       const idx: number[] = [], rest = s ? inst.placements.flatMap((o, j) => { const r = j !== selected && rectOf(p.library, o); if (r) idx.push(j); return r ? [r] : []; }) : [];
       const q0: Shaped | null = s ? { spec: s, x: pl.x, y: pl.y, rot: pl.rot } : null;
@@ -253,16 +253,16 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         return nb ? `No room ${what}: ${placed(p, nb)?.name ?? "a bin"} is next to it.` : st.every((v) => v === "wall") ? `No room ${what}: it reaches the case wall.` : `No room ${what}: 8 × 6 is the largest bin.`;
       };
       const sizeRow = q0 ? `<div class="sel-size" id="sel-size">${steps.map(({ a, minus, plus }) => { const f = footprint(s!, pl.rot), v = a === "x" ? f.w : f.h, name = a === "x" ? "Across" : "Front to back";
-          return `<div class="sz-axis"><span class="lbl" id="sz-name-${a}">${name}</span><div class="step-row"><button type="button" class="ghost" data-sz="${a}" data-d="-1" aria-label="${name}: smaller"${minus ? "" : " disabled"}>−</button><output id="sz-${a}" aria-labelledby="sz-name-${a}">${v}</output><button type="button" class="ghost" data-sz="${a}" data-d="1" aria-label="${name}: bigger"${plus ? "" : " disabled"}>+</button></div></div>`; }).join("")}${steps.filter((t) => !t.plus).map((t) => `<p class="muted sz-why" id="sz-why-${t.a}">${esc(why(t.a))}</p>`).join("")}${pl.binId ? '<p class="muted sz-loose" id="sz-loose">A new size makes this bin loose.</p>' : ""}</div>` : ""; // O-4 (Q46): resizing a linked bin unlinks it
-      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(rp?.name ?? pl.binId ?? "")}</b> ${pl.spec ? '<span class="chip ver loose" id="ver-chip">loose</span>' : `<span class="chip ver${behind ? " old" : ""}" id="ver-chip">linked · v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>`}${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
+          return `<div class="sz-axis"><span class="lbl" id="sz-name-${a}">${name}</span><div class="step-row"><button type="button" class="ghost" data-sz="${a}" data-d="-1" aria-label="${name}: smaller"${minus ? "" : " disabled"}>−</button><output id="sz-${a}" aria-labelledby="sz-name-${a}">${v}</output><button type="button" class="ghost" data-sz="${a}" data-d="1" aria-label="${name}: bigger"${plus ? "" : " disabled"}>+</button></div></div>`; }).join("")}${steps.filter((t) => !t.plus).map((t) => `<p class="muted sz-why" id="sz-why-${t.a}">${esc(why(t.a))}</p>`).join("")}${pl.ref?.id ? '<p class="muted sz-loose" id="sz-loose">A new size makes this bin loose.</p>' : ""}</div>` : ""; // O-4 (Q46): resizing a linked bin unlinks it
+      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(rp?.name ?? pl.ref?.id ?? "")}</b> ${pl.bin?.spec ? '<span class="chip ver loose" id="ver-chip">loose</span>' : `<span class="chip ver${behind ? " old" : ""}" id="ver-chip">linked · v${pl.ref?.version}${behind ? ` · v${last!.n} available` : ""}</span>`}${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
         ${s ? `<p class="sel-meta" id="sel-meta">${footprint(s, pl.rot).w} × ${footprint(s, pl.rot).h} · ${typeof s.height === "number" ? `${s.height} mm` : s.height} · <span id="sel-place">${selPlace(planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) }))}</span>${pl.rot ? ` · turned ${pl.rot}°` : ""}</p>` : ""}
         ${sizeRow}
-        ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
+        ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.bin.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         ${look ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(look.name)}" aria-label="Bin name"></label>
           <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(look) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(look) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(look))}</span>${b ? `<p class="muted sel-type-note" id="sel-type-note">Changes the type and its ${placementCount(p, b.id)} linked bin${placementCount(p, b.id) === 1 ? "" : "s"}.</p>` : ""}</div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>Versions · ${b.versions.length}</summary><ul class="hist">${hist}</ul></details>` : ""}
         <div class="row sel-actions">${behind ? `<button class="${tooTall ? "ghost" : "primary"}" id="upd">Update to v${last!.n}</button>` : ""}
-        ${pl.spec ? `<button class="ghost" id="edit-loose">Edit in Workshop</button>` : `<button class="ghost" id="edit" aria-label="Open v${pl.version} in Workshop" title="Open v${pl.version} in Workshop">Edit v${pl.version}</button>`}<button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
+        ${pl.bin?.spec ? `<button class="ghost" id="edit-loose">Edit in Workshop</button>` : `<button class="ghost" id="edit" aria-label="Open v${pl.ref?.version} in Workshop" title="Open v${pl.ref?.version} in Workshop">Edit v${pl.ref?.version}</button>`}<button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
       $("sel-close").addEventListener("click", () => { selected = null; render(); });
       $("rot").addEventListener("click", () => rotate());
       // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
@@ -270,25 +270,25 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         const v = (ev.target as HTMLInputElement).value.trim();
         if (v) store.update((pr) => {
           const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
-          if (q?.spec) { q.tint = binTint({ name: placed(pr, q)!.name, tint: q.tint }); q.name = v; return; }
-          const lb = pr.library.find((x) => x.id === pl.binId); if (lb) { lb.tint = binTint(lb); lb.name = v; }
+          if (q?.bin) { q.bin.tint = binTint({ name: placed(pr, q)!.name, tint: q.bin.tint }); q.bin.name = v; return; }
+          const lb = pr.library.find((x) => x.id === pl.ref?.id); if (lb) { tintDesign(lb, binTint(designBin(lb))); renameDesign(lb, v); }
         });
       });
       for (const t of el.querySelectorAll<HTMLElement>("#sel [data-tint]"))
         t.addEventListener("click", () => store.update((pr) => {
           const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
-          if (q?.spec) { q.tint = t.dataset.tint; return; }
-          const lb = pr.library.find((x) => x.id === pl.binId); if (lb) lb.tint = t.dataset.tint;
+          if (q?.bin) { q.bin.tint = t.dataset.tint; return; }
+          const lb = pr.library.find((x) => x.id === pl.ref?.id); if (lb) tintDesign(lb, t.dataset.tint);
         }));
       const pick = el.querySelector<HTMLInputElement>("#tint-custom");
       // T182: a loose bin keeps its color on the placement (q.tint), a linked one on its type (lb.tint).
       const picked = () => {
         if (!pick) return;
         const all = store.project.cases.flatMap((c) => c.placements), q = all.find((x) => x === pl) ?? all.find((x) => x.id === pl.id);
-        const lb = q?.spec ? undefined : store.project.library.find((x) => x.id === pl.binId);
-        if (!(q?.spec || lb) || (q?.spec ? q.tint : lb!.tint) === pick.value) return;
+        const lb = q?.bin ? undefined : store.project.library.find((x) => x.id === pl.ref?.id);
+        if (!(q?.bin || lb) || (q?.bin ? q.bin.tint : tintOfDesign(lb!)) === pick.value) return;
         keepSel = true;
-        try { store.update(() => { if (q?.spec) q.tint = pick.value; else lb!.tint = pick.value; }); } finally { keepSel = false; }
+        try { store.update(() => { if (q?.bin) q.bin.tint = pick.value; else tintDesign(lb!, pick.value); }); } finally { keepSel = false; }
         for (const s of el.querySelectorAll<HTMLElement>("#sel .tint")) {
           const on = s === pick.parentElement;
           s.classList.toggle("on", on);
@@ -300,10 +300,10 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       pick?.addEventListener("input", picked);
       pick?.addEventListener("change", picked);
       el.querySelector("#edit-loose")?.addEventListener("click", () => { openLooseInWorkshop(inst.id, pl.id); location.hash = "#workshop"; });
-      el.querySelector("#edit")?.addEventListener("click", () => { if (pl.binId) openInWorkshop(pl.binId, pl.version, { caseId: inst.id, id: pl.id }); location.hash = "#workshop"; });
+      el.querySelector("#edit")?.addEventListener("click", () => { if (pl.ref?.id) openInWorkshop(pl.ref?.id, pl.ref?.version, { caseId: inst.id, id: pl.id }); location.hash = "#workshop"; });
       el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
-        const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
-        if (q && lb) q.version = latest(lb).n;
+        const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.ref?.id);
+        if (q?.ref && lb) q.ref.version = latest(lb).n;
       }));
       for (const btn of el.querySelectorAll<HTMLButtonElement>("#sel [data-sz]"))
         btn.addEventListener("click", () => {
@@ -360,7 +360,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const outdated = outdatedNote(p, inst);
     $("board-title").innerHTML = `<span class="bt-left"><b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} · ${hClass}${outdated ? `<span class="bt-note">${esc(outdated)}</span>` : ""}</span>` +
       `<span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>`;
-    const distinct = [...new Map(inst.placements.map((pl) => [`${pl.binId}@${pl.version}`, pl])).values()];
+    const distinct = [...new Map(inst.placements.map((pl) => [`${pl.ref?.id}@${pl.ref?.version}`, pl])).values()];
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
     const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap || bar.proj ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
@@ -374,7 +374,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   /** PL-08: " · 2 bins have a newer version" for the case header, or "". */
   function outdatedNote(p: Project, inst: CaseInstance): string {
-    const n = inst.placements.filter((pl) => { const b = p.library.find((x) => x.id === pl.binId); return b && latest(b).n > (pl.version ?? 0); }).length;
+    const n = inst.placements.filter((pl) => { const b = p.library.find((x) => x.id === pl.ref?.id); return b && latest(b).n > (pl.ref?.version ?? 0); }).length;
     return n === 0 ? "" : ` · ${n} bin${n === 1 ? " has" : "s have"} a newer version`;
   }
 
@@ -410,11 +410,11 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         ty -= th + 3 / ppm; onChipRow = false;
       }
       // PL-08: a dark "v2 · v3 available" tag on a copy older than the library's latest version.
-      const lb = p.library.find((b) => b.id === pl.binId);
-      if (lb && latest(lb).n > (pl.version ?? 0) && ppm >= 0.9) {
+      const lb = p.library.find((b) => b.id === pl.ref?.id);
+      if (lb && latest(lb).n > (pl.ref?.version ?? 0) && ppm >= 0.9) {
         // The tag fits inside the bin: the full text where there is room, else shorter; when it cannot share the
         // bottom row with the height chip (bottom right), it sits above that row.
-        const full = `v${pl.version} · v${latest(lb).n} available`, short = `v${pl.version} → v${latest(lb).n}`;
+        const full = `v${pl.ref?.version} · v${latest(lb).n} available`, short = `v${pl.ref?.version} → v${latest(lb).n}`;
         const side = lbd && (edge === "left" || edge === "right") ? lbd.w * ppm : 0;
         const binPx = o.w * ppm - 8 - side, chipPx = onChipRow ? (heightMm(s.height) > c.maxBinHeightMm + 1e-6 ? 36 : 26) + 9 : 0;
         // Three widths: full (92 px), "v1 → v3" (46 px), and on the narrowest bins just "v3" (22 px).
@@ -427,7 +427,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       } else if (lb && ppm >= 0.9) {
         // O-06b: a linked bin has a 16 px white round link mark at the bottom left; loose bins have none.
         const d = 16 / ppm, k = 1 / ppm, cx = tx + d / 2, cy = ty + th - d / 2;
-        g += `<g class="link-mark"><title>Linked to ${esc(lb.name)} v${pl.version}</title><circle cx="${cx}" cy="${cy}" r="${d / 2}" fill="#fff" stroke="rgba(24,32,46,.25)" stroke-width="${k}"/>` +
+        g += `<g class="link-mark"><title>Linked to ${esc(designBin(lb).name)} v${pl.ref?.version}</title><circle cx="${cx}" cy="${cy}" r="${d / 2}" fill="#fff" stroke="rgba(24,32,46,.25)" stroke-width="${k}"/>` +
           `<g transform="translate(${cx - 5 * k} ${cy - 5 * k}) scale(${k})" fill="none" stroke="#18202E" stroke-width="1.4" stroke-linecap="round"><path d="M4.2 5.8 5.8 4.2M3.6 4.6 2.4 5.8a1.8 1.8 0 0 0 2.5 2.5l1.2-1.2M6.4 5.4 7.6 4.2a1.8 1.8 0 0 0-2.5-2.5L3.9 2.9"/></g></g>`;
       }
       g += `</g>`;
@@ -477,7 +477,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const inst0 = current(store.project), q = inst0?.placements[selected!];
     if (!inst0 || !q) return;
     // O-05b: a loose bin is in no library, so removing it offers Undo.
-    const sn = q.spec ? snapFor(store.project, inst0.id, q.id) : null, f = q.spec && footprint(q.spec, q.rot);
+    const sn = q.bin?.spec ? snapFor(store.project, inst0.id, q.id) : null, f = q.bin?.spec && footprint(q.bin?.spec, q.rot);
     withCase((c) => { c.placements.splice(selected!, 1); selected = null; });
     if (sn && f) { setBar(`Removed ${f.w} × ${f.h}.`, inst0.id, q.id, sn); render(); }
   }
@@ -496,11 +496,11 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     withCase((c, p) => {
       const b = p.library.find((x) => x.id === binId)!;
       const v = b.versions[b.versions.length - 1]!;
-      const tall = tooTallFor(c.kind, v.spec);
-      if (tall) return setNote(`${b.name} ${tall}`);
-      const spot = freeSpotFor(p.library, c, v.spec);
-      if (spot) { c.placements.push({ id: newPlacementId(), binId, version: v.n, ...spot }); selected = c.placements.length - 1; return; }
-      setNote(`${b.name} does not fit in the free space of this case.`);
+      const tall = tooTallFor(c.kind, v.bin.spec);
+      if (tall) return setNote(`${designBin(b).name} ${tall}`);
+      const spot = freeSpotFor(p.library, c, v.bin.spec);
+      if (spot) { c.placements.push({ id: newPlacementId(), ref: { id: binId, version: v.n }, ...spot }); selected = c.placements.length - 1; return; }
+      setNote(`${designBin(b).name} does not fit in the free space of this case.`);
     });
   }
 
@@ -558,9 +558,9 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!current(store.project)) return;
     withCase((c, p) => {
       const nb = looseOfSize(x, y);
-      const tall = tooTallFor(c.kind, nb.spec);
+      const tall = tooTallFor(c.kind, nb.bin.spec);
       if (tall) return setNote(`${x} × ${y} ${tall}`);
-      const spot = freeSpotFor(p.library, c, nb.spec);
+      const spot = freeSpotFor(p.library, c, nb.bin.spec);
       if (spot) { c.placements.push({ id: newPlacementId(), ...nb, ...spot }); selected = c.placements.length - 1; return; }
       setNote(`A ${x} × ${y} bin does not fit in the free space of this case.`);
     });
@@ -581,10 +581,10 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     src.classList.add("dragging");
     const sp = dropSpec(), b = dropSrc.bin ? store.project.library.find((x) => x.id === dropSrc!.bin) : undefined;
     if (sp && ev.dataTransfer?.setDragImage) {
-      const tint = b ? binTint(b) : "gray", t = tintColors(tint), img = document.createElement("div");
+      const tint = b ? binTint(designBin(b)) : "gray", t = tintColors(tint), img = document.createElement("div");
       img.className = "drag-img";
       img.style.cssText = `background:${t.bg};border-color:${t.bd};color:${t.ink}`;
-      img.innerHTML = `<b>${esc(b?.name ?? "New bin")}</b><span${isCustomTint(tint) ? ' style="color:inherit"' : ""}>${sp.footprintX} × ${sp.footprintY}</span>`;
+      img.innerHTML = `<b>${esc(b ? designBin(b).name : "New bin")}</b><span${isCustomTint(tint) ? ' style="color:inherit"' : ""}>${sp.footprintX} × ${sp.footprintY}</span>`;
       document.body.append(img);
       ev.dataTransfer.setDragImage(img, 24, 18);
       setTimeout(() => img.remove(), 0);
@@ -595,7 +595,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!dropSrc) return null;
     if (dropSrc.size) return { footprintX: dropSrc.size[0], footprintY: dropSrc.size[1] };
     const b = store.project.library.find((x) => x.id === dropSrc!.bin);
-    return b ? b.versions[b.versions.length - 1]!.spec : null;
+    return b ? b.versions[b.versions.length - 1]!.bin.spec : null;
   };
   function clearDrop() { dropAt = null; svg.querySelector("#drop-ghost")?.remove(); }
   /**
@@ -659,7 +659,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const src = dropSrc, at = dropAt;
     dropSrc = null; clearDrop();
     if (!src || !at) return;
-    if (at.tall && src.bin) { const b = store.project.library.find((x) => x.id === src.bin); return setNote(`${b?.name ?? "This bin"} ${tooTallFor(current(store.project)!.kind, latest(b!).spec)}`); }
+    if (at.tall && src.bin) { const b = store.project.library.find((x) => x.id === src.bin); return setNote(`${b ? designBin(b).name : "This bin"} ${tooTallFor(current(store.project)!.kind, latest(b!).bin.spec)}`); }
     if (!at.valid) return setNote("No room there: drop on a green spot.");
     setNote("");
     if (at.trim && src.bin) {
@@ -668,7 +668,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       withCase((c, p) => {
         const nb = trimmedLoose(p, { binId: src.bin! }, at.trim![0], at.trim![1]);
         if (!nb) return;
-        name = nb.name!;
+        name = nb.bin.name;
         c.placements.push({ id: newPlacementId(), ...nb, rot: at.rot, x: at.x, y: at.y });
         selected = c.placements.length - 1;
       });
@@ -679,7 +679,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       if (!src.bin) { c.placements.push({ id: newPlacementId(), ...looseOfSize(...(at.trim ?? src.size!)), rot: at.rot, x: at.x, y: at.y }); selected = c.placements.length - 1; return; }
       const b = p.library.find((x) => x.id === src.bin);
       if (!b) return;
-      c.placements.push({ id: newPlacementId(), binId: b.id, version: b.versions[b.versions.length - 1]!.n, rot: at.rot, x: at.x, y: at.y });
+      c.placements.push({ id: newPlacementId(), ref: { id: b.id, version: b.versions[b.versions.length - 1]!.n }, rot: at.rot, x: at.x, y: at.y });
       selected = c.placements.length - 1;
     });
   });
@@ -726,8 +726,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const q = c.placements[i];
       if (!q) return;
       const look = placed(p, q);
-      if (!q.spec) from = `${look?.name ?? ""} v${q.version}`;
-      c.placements[i] = { id: q.id, spec: res.spec, name: look?.name, tint: look?.tint ?? q.tint, x: res.x, y: res.y, rot: res.rot };
+      if (!q.bin?.spec) from = `${look?.name ?? ""} v${q.ref?.version}`;
+      { const tint = look?.tint ?? q.bin?.tint; c.placements[i] = { id: q.id, bin: { spec: res.spec, name: q.bin ? q.bin.name : (look?.name ?? ""), ...(tint !== undefined ? { tint } : {}) }, x: res.x, y: res.y, rot: res.rot }; }
       selected = i;
     });
     const text = from ? `Unlinked from ${from}. This bin is now loose; the library type did not change.` : keep;
@@ -828,7 +828,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         const nb = q && trimmedLoose(p, q, t.size[0], t.size[1]);
         if (!q || !nb) return;
         c.placements[d.i] = { id: q.id, ...nb, x: t.x, y: t.y, rot: t.rot };
-        name = nb.name!;
+        name = nb.bin.name;
       });
       if (name) trimNote(`Trimmed to ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).w} × ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).h} to fill the half space: this ${name} is now loose; the library type did not change.`, before);
       return;
