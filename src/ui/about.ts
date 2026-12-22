@@ -47,10 +47,16 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
         <td>${a(assetUrl("fonts/LICENSE-Inter-OFL.txt"), "SIL OFL 1.1")}</td>
         <td>${a("https://github.com/rsms/inter", "rsms/inter")}</td></tr>
     </table>
+    <div class="about-cols">
+    <section>
     <p class="muted">OpenSCAD is a separate program: this site loads its unmodified binary and gives it .scad files as input.
     The bin geometry comes from Richard Milewski's original Sortimo bin generator
     (${a("https://github.com/RAMilewski/Sortimo", "RAMilewski/Sortimo")}, BSD-2-Clause, Copyright (c) 2026 Richard Milewski).</p>
+    </section>
+    <section>
     <h3>Trademarks</h3>
     <p>${TRADEMARK_NOTICE} Case shapes shown in this tool are our own simplified models.</p>
+    </section>
+    </div>
   </section>`;
 }
