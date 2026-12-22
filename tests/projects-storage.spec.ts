@@ -151,6 +151,28 @@ test("after a duplicate the old Undo bar is gone and neither project changes", a
   expect(await placed()).toEqual(['["loose"]', '["loose"]']);
 });
 
+test("after a duplicate the old trim Undo changes neither project", async ({ page }) => {
+  await page.click('[data-add-case="120"]');
+  await page.click('#size-palette [data-size="1x1"]');
+  await rename(page, "Trimmed");
+  const bb = (await page.locator("#grid g.bin").first().boundingBox())!, h = (await page.locator("#grid .cd-half").boundingBox())!;
+  await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2, bb.y + bb.height / 2, { steps: 8 });
+  await expect(page.locator("#drop-ghost.trim")).toHaveAttribute("data-size", "0.5x1");
+  await page.mouse.up();
+  const old = (await page.locator("#trim-undo").elementHandle())!;
+  await openPanel(page);
+  await row(page, "Trimmed").locator('[data-act="duplicate"]').click();
+  await expect(name(page)).toHaveValue("Trimmed copy");
+  await expect(page.locator("#trim-undo")).toHaveCount(0);
+  const placed = async () => (await projects(page)).map((p) => `${p.name} ${p.cases[0]!.placements.map((q) => `${q.bin!.spec.footprintX}x${q.bin!.spec.footprintY}@${q.x}`)}`).sort();
+  await expect.poll(placed).toEqual(["Trimmed 0.5x1@0", "Trimmed copy 0.5x1@0"]);
+  await old.evaluate((b) => (b as HTMLButtonElement).click()); // the button from before the duplicate, still holding its old cases
+  await page.evaluate(() => (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush());
+  expect(await placed()).toEqual(["Trimmed 0.5x1@0", "Trimmed copy 0.5x1@0"]);
+});
+
 test("the first run moves an old autosave and the replaced project over, with every saved bin", async ({ page }) => {
   const spec = await page.evaluate(() => (window as unknown as { sortimo: { DEFAULT_BIN: object } }).sortimo.DEFAULT_BIN);
   const type = (id: string, bin: string, tint: string, x: number) => ({ id, name: bin, tint, versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: { ...spec, footprintX: x, footprintY: 1 } }] });
