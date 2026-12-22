@@ -75,8 +75,7 @@ export const minHeightMm = (s: HeightFields): number => {
   const style = s.labelStyle ?? d.labelStyle, thick = s.cardThickness ?? d.cardThickness;
   const drop = style === "slot" ? thick + SLOT_DROP_EXTRA_MM : 0;
   const lh = style === "vslot" ? Math.max(s.labelHeight, (s.cardDepth ?? d.cardDepth) + thick + 2.4) : s.labelHeight;
-  const min = Math.max(15, s.label ? BIN_FLOOR_MM + 5 + lh + 1 + drop : 0) + (s.stackingLip ? (s.lipHeight ?? d.lipHeight) : 0);
-  return Math.round(min * 1e6) / 1e6; // 23.2, not 23.200000000000003: a typed height at the minimum passes
+  return Math.max(15, s.label ? BIN_FLOOR_MM + 5 + lh + 1 + drop : 0) + (s.stackingLip ? (s.lipHeight ?? d.lipHeight) : 0);
 };
 
 const q = (s: string) => JSON.stringify(s);
@@ -317,7 +316,7 @@ export function checkBin(spec: BinSpec, ctx: CheckContext = {}): Issue[] {
   if (Math.min(s.footprintX, s.footprintY) > MAX_SHORT_CELLS)
     out.push({ level: "block", code: "footprint-cap", message: `Footprint ${s.footprintX} x ${s.footprintY} is too big: one side must be ${MAX_SHORT_CELLS} cells or less; the largest bin is 8 x 6.` });
   const hmm = heightMm(s.height);
-  const min = minHeightMm(s);
+  const min = Math.round(minHeightMm(s) * 1e6) / 1e6; // 23.2, not 23.200000000000003: a typed height at the minimum passes
   if (hmm < min)
     out.push({ level: "block", code: "min-height", message: `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.label && s.labelStyle !== "shelf" ? `, ${LABEL_STYLE_NAME[s.labelStyle].toLowerCase()}` : ""}${s.stackingLip ? " and stacking lip" : ""}.` });
   if (ctx.caseKind) {
