@@ -4,6 +4,7 @@
 import { icon } from "./icons.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
+import { newBinSpec } from "../model/defaults.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
@@ -99,7 +100,7 @@ function trimmedLoose(p: Project, src: Placement | { binId: string }, fx: number
   return { bin: { spec: { ...structuredClone(r.spec), footprintX: fx, footprintY: fy }, name: r.name, tint: r.tint ?? binTint({ name: r.name }) } };
 }
 /** O-03: a new loose bin of a preset or typed size; its color is the size's, kept through later resizes. */
-export const looseOfSize = (x: number, y: number): { bin: Bin } => ({ bin: { spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, name: "", tint: tintFor(`${x}x${y}`) } });
+export const looseOfSize = (x: number, y: number): { bin: Bin } => ({ bin: { spec: newBinSpec(x, y), name: "", tint: tintFor(`${x}x${y}`) } });
 
 function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y: number) => boolean = () => true): string {
   const h = typeof DEFAULT_BIN.height === "string" ? DEFAULT_BIN.height : `${heightMm(DEFAULT_BIN.height)} mm`;

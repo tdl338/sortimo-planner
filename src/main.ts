@@ -8,6 +8,7 @@ import { mountPlanner, openLibDrawer } from "./ui/planner.ts";
 import { store } from "./state.ts";
 import { mountExport } from "./ui/export.ts";
 import { mountAbout } from "./ui/about.ts";
+import { SETTINGS_HASH, mountSettings } from "./ui/settings.ts";
 import { HOWTO_HASH, mountHowto } from "./ui/howto.ts";
 import { isFirstVisit, START_HASH, mountOnboarding } from "./ui/onboarding.ts";
 import { mountCasesStep } from "./ui/guided-cases.ts";
@@ -43,6 +44,8 @@ const tabs = document.getElementById("tabs")!;
 const TAB_ICON: Record<string, IconName> = { planner: "grid", workshop: "cube", preview: "cube", export: "down" };
 addIcon(document.getElementById("lib-btn"), "save");
 addIcon(document.getElementById("project-share"), "link");
+addIcon(document.getElementById("settings-btn"), "gear");
+document.getElementById("settings-btn")!.onclick = () => { location.hash = "#" + SETTINGS_HASH; };
 watchButtonIcons(); // L-17
 const view = document.getElementById("view")!;
 
@@ -71,7 +74,17 @@ for (const t of TABS) {
 }
 let current = "workshop";
 let lastFree = ""; // the free-canvas tab the switch returns to
-const remount = () => (store.ui.mode === "guided" ? showGuided(stepFromHash(location.hash.slice(1)) ?? store.ui.step) : show(current));
+const remount = () => (location.hash === "#" + SETTINGS_HASH ? showSettings() : store.ui.mode === "guided" ? showGuided(stepFromHash(location.hash.slice(1)) ?? store.ui.step) : show(current));
+
+/** T202: Settings is not a tab: no tab is marked, and the canvas and mode stay what Done returns to. */
+function showSettings() {
+  for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", "false");
+  view.replaceChildren();
+  mountSettings(view, () => {
+    if (store.ui.mode === "guided") location.hash = `#${GUIDED_HASH}/${store.ui.step}`;
+    else show(current);
+  });
+}
 
 /** GU-01: each step hosts an existing view until GU-03..05 build the real ones (GU-02, GU-03, GU-05 and GU-06 are built). */
 const STEP_TAB: Record<Step, string> = { cases: "planner", layout: "planner", bins: "workshop", export: "export" };
@@ -129,6 +142,7 @@ async function route() {
     mountOnboarding(view, (id) => { location.hash = "#" + id; });
     return;
   }
+  if (hash === SETTINGS_HASH) { showSettings(); return; }
   if (isGuidedHash(hash)) { showGuided(stepFromHash(hash) ?? store.ui.step); return; }
   show(hash || "workshop");
 }

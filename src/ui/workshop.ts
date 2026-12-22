@@ -6,6 +6,7 @@ import { libCardsHtml } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
 import { DEFAULT_BIN, DIVIDER_RANGE, WALL_RANGE, thicknessIn, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
+import { newBinSpec } from "../model/defaults.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, specOf, tooTallFor, type Rot } from "../model/layout.ts";
@@ -31,7 +32,7 @@ let preview: BinPreview | null = null;
 const HARMLESS = [/^Could not initialize localization/];
 const ENTRY = "sortimo_bin_v1.3.scad";
 const EDGES: Edge[] = ["back", "front", "left", "right"];
-let spec: BinSpec = { ...DEFAULT_BIN };
+let spec: BinSpec = newBinSpec();
 /** T157 O-5 (lead R18): no Case select. The case is the open loose bin's; for a type, the shortest case it sits in,
  * else the shortest case in the project (320 if none), so "fits" is never wrong. */
 function wsCaseKind(): CaseKind {
@@ -73,8 +74,17 @@ export function newInWorkshop() {
   from = null;
   editing = null;
   loose = null;
-  spec = { ...DEFAULT_BIN };
+  spec = newBinSpec();
   wsView = "3d";
+  dv = null;
+}
+
+/** T202: after a change in Settings, the new-bin draft takes it, but only while nobody has touched it. `before` is what a new bin was. */
+export function refreshDraft(before: BinSpec) {
+  if (editing || loose) return;
+  const keys = Object.keys(before) as (keyof BinSpec)[];
+  if (!keys.every((k) => JSON.stringify(spec[k]) === JSON.stringify(before[k]))) return;
+  spec = newBinSpec();
   dv = null;
 }
 
