@@ -18,6 +18,7 @@ async function threeByTwo(page: Page) {
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("3");
   await form.locator('input[name="footprintY"]').fill("2");
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
   await form.locator('input[name="zonesX"]').fill("1,2,1");
   await form.locator('input[name="zonesY"]').fill("1,1");
   return form;
@@ -113,6 +114,7 @@ test("faces where no card fits are hatched red with the reason from the check", 
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("0.5");
   await form.locator('input[name="footprintY"]').fill("2");
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
   await form.locator('input[name="zonesY"]').fill("1,1");
   const p = picker(page);
   await p.locator('[data-cell="0,0"]').click();

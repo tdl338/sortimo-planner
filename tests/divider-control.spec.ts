@@ -1,0 +1,60 @@
+// Lane N (T122) N-02..N-04: the Workshop's divider control (− / + and Equal · Custom per direction) and the flat Top drawing.
+import { expect, test } from "@playwright/test";
+import { goHash } from "./reload";
+
+test("Across: + / − save equal ratios; Custom shows Top, + splits the widest space; Equal and back restores it", async ({ page }) => {
+  await goHash(page, "#workshop");
+  const form = page.locator("#bin-form");
+  await form.locator('input[name="footprintX"]').fill("2");
+  const across = form.locator('.dv-block[data-axis="x"]');
+  const zx = form.locator('input[name="zonesX"]');
+  await expect(across.getByRole("button", { name: "Across: one space less" })).toBeDisabled();
+  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await expect(zx).toHaveValue("1,1");
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("each 48.3 mm");
+  await expect(across.locator(".dv-n")).toHaveText("2");
+
+  // To Custom: nothing saved, the centre shows Top.
+  await across.getByText("Custom", { exact: true }).click();
+  await expect(zx).toHaveValue("1,1");
+  await expect(page.getByRole("radio", { name: "Top" })).toBeChecked();
+  const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
+  await expect(svg).toBeVisible();
+  await expect(svg).toHaveAttribute("data-nx", "2");
+
+  // Worked example: 40,56.5 then + gives 40,27,28.
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
+  await zx.fill("40,56.5");
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("40 · 56.5 mm");
+  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await expect(zx).toHaveValue("40,27,28");
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("40 · 27 · 28 mm");
+  await expect(svg).toHaveAttribute("data-nx", "3");
+  await expect(svg.locator('.dv-space[data-space="0,0"]')).toHaveAttribute("data-size", /^40 × /);
+
+  // To Equal spreads them; back to Custom with the same number restores the last positions.
+  await across.getByText("Equal", { exact: true }).click();
+  await expect(zx).toHaveValue("1,1,1");
+  await across.getByText("Custom", { exact: true }).click();
+  await expect(zx).toHaveValue("40,27,28");
+});
+
+test("Top draws the label shelf at its edge and a card holder; − takes the holder on the last divider with it", async ({ page }) => {
+  await goHash(page, "#workshop");
+  const form = page.locator("#bin-form");
+  await form.locator('input[name="footprintX"]').fill("2");
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
+  await form.locator('input[name="zonesX"]').fill("1,1");
+  await form.locator('input[name="dividerLabels"]').fill("0,0,right");
+  await page.getByRole("radiogroup", { name: "Centre view" }).getByText("Top", { exact: true }).click();
+  const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
+  await expect(svg.locator('.dv-holder[data-holder="0,0,right"]')).toHaveCount(1);
+  await expect(svg.locator(".dv-shelf")).toHaveAttribute("data-edge", "back");
+  // The hinge (back) shelf is drawn at the top: its y is above the cells' middle.
+  const shelf = await svg.locator(".dv-shelf").boundingBox(), cell = await svg.locator(".dv-cell").first().boundingBox();
+  expect(shelf!.y).toBeLessThan(cell!.y + cell!.height / 2);
+  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space less" }).click();
+  await expect(form.locator('input[name="zonesX"]')).toHaveValue("1");
+  await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("");
+  await expect(svg.locator(".dv-holder")).toHaveCount(0);
+});

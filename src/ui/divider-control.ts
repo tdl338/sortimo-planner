@@ -1,0 +1,224 @@
+// Lane N (T122): the divider control, shared by the Workshop and guided step 3. One block per direction,
+// "Across" (zonesX) and "Front to back" (zonesY): an Equal · Custom switch and a stepper that counts spaces,
+// plus the flat Top drawing from planOf(). Nothing here keeps state of its own: the caller holds a DivState
+// (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
+import { BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
+import { faceStatuses, innerFaces, planOf } from "../model/label-picker.ts";
+import { isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
+import { tintColors, type Tint } from "./bin-draw.ts";
+
+export interface DivState {
+  mode: Record<Axis, Mode>;
+  /** The Custom widths when the switch went to Equal, restored when it goes back with the same number (N-03b). */
+  last: Partial<Record<Axis, number[]>>;
+}
+
+/** What a control action changes: zone ratios, and the holders renumbered with them (N-07). */
+export interface DivChange {
+  zonesX?: string;
+  zonesY?: string;
+  holders?: { dividerLabels: string; holderTexts: BinSpec["holderTexts"]; dropped: number };
+}
+
+export const AXES: readonly Axis[] = ["x", "y"];
+export const AXIS_NAME: Record<Axis, string> = { x: "Across", y: "Front to back" };
+
+/** N-02: the switch as read when a bin is opened. */
+export const openDivState = (spec: BinSpec): DivState => ({ mode: { x: modeOf(spec, "x"), y: modeOf(spec, "y") }, last: {} });
+
+const ones = (n: number) => Array.from({ length: n }, () => "1").join(",");
+
+/** Can − / + act? (N-03: − is off at 1, + is off at the most; Custom + needs a space of 21.5 mm.) */
+export function canStep(spec: BinSpec, st: DivState, a: Axis): { minus: boolean; plus: boolean } {
+  const w = widthsOf(spec, a), n = w.length;
+  return { minus: n > 1, plus: st.mode[a] === "equal" ? n < maxOf(spec, a) : !!plus(w) };
+}
+
+/** N-03a: − and +. Null when the button is off. */
+export function stepDivider(spec: BinSpec, st: DivState, a: Axis, dir: 1 | -1): DivChange | null {
+  const s = withDefaults(spec), w = widthsOf(s, a), n = w.length, can = canStep(s, st, a), key = zonesKey(a);
+  if (dir > 0 ? !can.plus : !can.minus) return null;
+  if (st.mode[a] === "equal") {
+    if (dir > 0) return { [key]: ones(n + 1) };
+    return { [key]: ones(n - 1), holders: renumberHolders(s, a, { remove: n - 2 }) };
+  }
+  if (dir > 0) {
+    const r = plus(w)!;
+    return { [key]: toRatios(r.w), holders: renumberHolders(s, a, { add: r.k, w: r.w }) };
+  }
+  const k = minusPick(w);
+  return { [key]: toRatios(remove(w, k)), holders: renumberHolders(s, a, { remove: k }) };
+}
+
+/**
+ * N-03b: flip the switch (mutates st.mode). To Equal spreads the same number evenly; back to Custom with the
+ * same number restores the last positions. Null when nothing is saved (to Custom, or already even).
+ */
+export function setDivMode(spec: BinSpec, st: DivState, a: Axis, mode: Mode): DivChange | null {
+  if (st.mode[a] === mode) return null;
+  const s = withDefaults(spec), w = widthsOf(s, a), key = zonesKey(a);
+  st.mode[a] = mode;
+  if (mode === "equal") {
+    if (isEqual(w)) return null;
+    st.last[a] = w;
+    return { [key]: ones(w.length) };
+  }
+  const last = st.last[a];
+  if (last && last.length === w.length && !isEqual(last)) return { [key]: toRatios(last) };
+  return null;
+}
+
+/** The caption beside the stepper: Equal "each 48.3 mm", Custom "40 · 56.5 mm". */
+export function divCaption(spec: BinSpec, st: DivState, a: Axis): string {
+  const w = widthsOf(withDefaults(spec), a);
+  if (w.length === 1) return `${mm(w[0]!)} mm`;
+  return st.mode[a] === "equal" ? `each ${mm(w[0]!)} mm` : `${w.map(mm).join(" · ")} mm`;
+}
+
+/** N-03: the two blocks for the Dividers group. Wire them with wireDividerBlocks(). */
+export function dividerBlocksHtml(spec: BinSpec, st: DivState, idp = "dv"): string {
+  return AXES.map((a) => {
+    const n = widthsOf(withDefaults(spec), a).length, can = canStep(spec, st, a), name = AXIS_NAME[a];
+    const seg = (["equal", "custom"] as const).map((m) => `<label><input type="radio" name="${idp}-mode-${a}" value="${m}" data-dv-mode="${a}"${st.mode[a] === m ? " checked" : ""}><span>${m === "equal" ? "Equal" : "Custom"}</span></label>`).join("");
+    return `<div class="dv-block wide" data-axis="${a}" data-mode="${st.mode[a]}">
+      <div class="dv-head"><span class="dv-name" id="${idp}-name-${a}">${name}</span><div class="seg dv-mode" role="radiogroup" aria-label="${name}: spacing">${seg}</div></div>
+      <div class="dv-line"><div class="step-row dv-step"><button type="button" class="ghost" data-dv-step="${a}" data-d="-1" aria-label="${name}: one space less"${can.minus ? "" : " disabled"}>−</button><output class="dv-n" id="${idp}-n-${a}" aria-labelledby="${idp}-name-${a}">${n}</output><button type="button" class="ghost" data-dv-step="${a}" data-d="1" aria-label="${name}: one space more"${can.plus ? "" : " disabled"}>+</button></div>
+      <span class="dv-cap muted" id="${idp}-cap-${a}" data-testid="dv-cap-${a}">${divCaption(spec, st, a)}</span></div>
+    </div>`;
+  }).join("");
+}
+
+/** Update the blocks in place (no rebuild, so focus stays on the button that was pressed). */
+export function updateDividerBlocks(root: ParentNode, spec: BinSpec, st: DivState) {
+  for (const a of AXES) {
+    const b = root.querySelector<HTMLElement>(`.dv-block[data-axis="${a}"]`);
+    if (!b) continue;
+    const can = canStep(spec, st, a);
+    b.dataset.mode = st.mode[a];
+    b.querySelector<HTMLOutputElement>(".dv-n")!.textContent = String(widthsOf(withDefaults(spec), a).length);
+    b.querySelector<HTMLElement>(".dv-cap")!.textContent = divCaption(spec, st, a);
+    b.querySelector<HTMLButtonElement>('[data-d="-1"]')!.disabled = !can.minus;
+    b.querySelector<HTMLButtonElement>('[data-d="1"]')!.disabled = !can.plus;
+    for (const r of b.querySelectorAll<HTMLInputElement>("[data-dv-mode]")) r.checked = r.value === st.mode[a];
+  }
+}
+
+/**
+ * Clicks and switch changes. `apply` gets the change (it writes the ratio fields and re-reads); `onMode` runs after
+ * every switch flip, so the caller can show Top when a direction goes to Custom.
+ */
+export function wireDividerBlocks(root: HTMLElement, io: { spec: () => BinSpec; state: () => DivState; apply: (c: DivChange) => void; onMode?: (a: Axis, m: Mode) => void; refresh: () => void }) {
+  root.addEventListener("click", (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>("button[data-dv-step]");
+    if (!b || b.disabled) return;
+    const c = stepDivider(io.spec(), io.state(), b.dataset.dvStep as Axis, Number(b.dataset.d) > 0 ? 1 : -1);
+    if (c) io.apply(c);
+  });
+  root.addEventListener("change", (e) => {
+    const r = e.target as HTMLInputElement;
+    if (!r.dataset?.dvMode) return;
+    e.stopPropagation(); // screen state only: the form's own change handler must not run for it
+    const a = r.dataset.dvMode as Axis, m = r.value as Mode;
+    const c = setDivMode(io.spec(), io.state(), a, m);
+    if (c) io.apply(c); else io.refresh();
+    io.onMode?.(a, m);
+  });
+}
+
+// ---- the Top drawing (N-04) ---------------------------------------------------------------------------
+const n2 = (x: number) => String(Math.round(x * 100) / 100);
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const FLOOR = BIN_FLOOR_MM;
+/** Wall at the floor: the cavity is the outside minus 2 × 1.5 mm. */
+const WALL = 1.5;
+const TEXT_PX = 13, CHAR_EM = 0.6;
+
+/** A scoop's radius after the generator's height cap (as checkBin works it out). */
+const scoopR = (s: BinSpec, edge: "front" | "back" | "left" | "right") => {
+  const g = geometry(s);
+  return Math.max(0, Math.min(s.scoopRadius, g.body - FLOOR - 2 - (s.label && s.labelEdge === edge ? s.labelHeight + 1 + g.drop : 0)));
+};
+
+export interface TopOpts {
+  /** The largest size the drawing may take, in px. */
+  maxW?: number; maxH?: number;
+  /** Freeze the scale (px per mm), from press to release (N-05b). */
+  scale?: number;
+  idp?: string;
+}
+
+/** N-04: the flat top view, hinge at the top, handle at the bottom. Returns the SVG and the px-per-mm it used. */
+export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: string; scale: number } {
+  const s = withDefaults(spec), plan = planOf(s), c = tintColors(tint), idp = o.idp ?? "dv";
+  const rim = WALL + 2; // the wall plus a little of the rim, as in the frame
+  const gap = 26; // px for the edge captions
+  const ow = plan.w + 2 * rim, oh = plan.h + 2 * rim;
+  const scale = o.scale ?? Math.max(0.5, Math.min(((o.maxW ?? 520) - 2 * gap) / ow, ((o.maxH ?? 520) - 2 * gap) / oh, 4.5));
+  const k = 1 / scale; // mm per px
+  const pad = gap * k, vw = ow + 2 * pad, vh = oh + 2 * pad;
+  const Y = (y: number) => -y; // planOf: y grows toward the hinge; the SVG draws the hinge at the top
+  const out: string[] = [];
+  const rect = (x0: number, y0: number, x1: number, y1: number) => `x="${n2(x0)}" y="${n2(Y(y1))}" width="${n2(x1 - x0)}" height="${n2(y1 - y0)}"`;
+  const ch = Math.min(6, Math.min(ow, oh) * 0.08);
+  // The rim: an outline with cut corners, in dk with the bd outline.
+  const X0 = -ow / 2, X1 = ow / 2, Y0 = -oh / 2, Y1 = oh / 2;
+  const pts = [[X0 + ch, Y0], [X1 - ch, Y0], [X1, Y0 + ch], [X1, Y1 - ch], [X1 - ch, Y1], [X0 + ch, Y1], [X0, Y1 - ch], [X0, Y0 + ch]].map(([x, y]) => `${n2(x!)},${n2(Y(y!))}`).join(" ");
+  out.push(`<polygon class="dv-rim" points="${pts}" style="fill:${c.dk};stroke:${c.bd}" stroke-width="${n2(1.25 * k)}"/>`);
+  for (const cell of plan.cells) out.push(`<rect class="dv-cell" data-cell="${cell.i},${cell.j}" ${rect(cell.x0, cell.y0, cell.x1, cell.y1)} style="fill:${c.bg}"/>`);
+  // Scoops: a soft ramp on their wall, as deep as the real radius.
+  for (const e of ["front", "back", "left", "right"] as const) {
+    if (!({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]) continue;
+    const r = Math.min(scoopR(s, e), e === "left" || e === "right" ? plan.w : plan.h);
+    if (r <= 0) continue;
+    const hw = plan.w / 2, hh = plan.h / 2;
+    const [x0, y0, x1, y1, rot] = e === "left" ? [-hw, -hh, -hw + r, hh, 0] : e === "right" ? [hw - r, -hh, hw, hh, 180] : e === "front" ? [-hw, -hh, hw, -hh + r, 270] : [-hw, hh - r, hw, hh, 90];
+    out.push(`<rect class="dv-scoop" data-scoop="${e}" ${rect(x0, y0, x1, y1)} fill="url(#${idp}-scoop-${e})"/>`);
+    out.push(`<defs><linearGradient id="${idp}-scoop-${e}" gradientTransform="rotate(${rot} .5 .5)"><stop offset="0" stop-color="${c.bd}" stop-opacity=".45"/><stop offset="1" stop-color="${c.bd}" stop-opacity="0"/></linearGradient></defs>`);
+  }
+  for (const d of plan.dividers) out.push(`<rect class="dv-div" ${rect(d.x0, d.y0, d.x1, d.y1)} style="fill:${c.bd}"/>`);
+  // The label shelf, over the spaces at its real depth, fr at 75%.
+  if (s.label) {
+    const sd = s.labelHeight, hw = plan.w / 2, hh = plan.h / 2;
+    const e = s.labelEdge;
+    const [x0, y0, x1, y1] = e === "back" ? [-hw, hh - sd, hw, hh] : e === "front" ? [-hw, -hh, hw, -hh + sd] : e === "left" ? [-hw, -hh, -hw + sd, hh] : [hw - sd, -hh, hw, hh];
+    out.push(`<rect class="dv-shelf" data-edge="${e}" ${rect(x0, y0, x1, y1)} style="fill:${c.fr}" fill-opacity=".75"/>`);
+    const t = s.labelText.trim();
+    if (t) {
+      const along = e === "back" || e === "front", fs = Math.min(11 * k, sd * 0.7), cx = (x0 + x1) / 2, cy = Y((y0 + y1) / 2);
+      if (t.length * fs * CHAR_EM < (along ? x1 - x0 : y1 - y0) * 0.95) out.push(`<text class="dv-shelf-t" x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}"${along ? "" : ` transform="rotate(${e === "left" ? -90 : 90} ${n2(cx)} ${n2(cy)})"`} style="fill:${c.frInk}">${esc(t)}</text>`);
+    }
+  }
+  // N-04a: card holders at their real place, shown only.
+  const { faces } = faceStatuses(s, plan);
+  for (const cell of plan.cells) for (const f of innerFaces(plan, cell.i, cell.j)) {
+    const key = `${cell.i},${cell.j},${f}`, st = faces.get(key);
+    if (!st?.placed) continue;
+    const vert = f === "left" || f === "right", along = vert ? cell.y1 - cell.y0 : cell.x1 - cell.x0;
+    const len = Math.min((st.cardLength ?? 20) + 3, along), dep = Math.max(1.6, 7 * k);
+    const mid = vert ? (cell.y0 + cell.y1) / 2 : (cell.x0 + cell.x1) / 2;
+    const [x0, y0, x1, y1] = vert
+      ? (f === "left" ? [cell.x0, mid - len / 2, cell.x0 + dep, mid + len / 2] : [cell.x1 - dep, mid - len / 2, cell.x1, mid + len / 2])
+      : (f === "front" ? [mid - len / 2, cell.y0, mid + len / 2, cell.y0 + dep] : [mid - len / 2, cell.y1 - dep, mid + len / 2, cell.y1]);
+    out.push(`<rect class="dv-holder${st.ok ? "" : " nofit"}" data-holder="${key}" ${rect(x0, y0, x1, y1)} rx="${n2(dep * 0.2)}" stroke-width="${n2(1.25 * k)}"/>`);
+    const txt = holderTextOf(s, key) || s.cardText.trim();
+    const fs = Math.min(dep * 0.8, 9 * k), cx = (x0 + x1) / 2, cy = Y((y0 + y1) / 2);
+    if (txt && st.ok && txt.length * fs * CHAR_EM < len) out.push(`<text class="dv-holder-t" x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}"${vert ? ` transform="rotate(-90 ${n2(cx)} ${n2(cy)})"` : ""}>${esc(txt)}</text>`);
+  }
+  // Sizes in each space: one line, else two, else turned 90°, else left out.
+  const fs = TEXT_PX * k, lh = fs * 1.2;
+  for (const cell of plan.cells) {
+    const w = cell.x1 - cell.x0, h = cell.y1 - cell.y0, cx = (cell.x0 + cell.x1) / 2, cy = Y((cell.y0 + cell.y1) / 2);
+    const a = mm(w), b = mm(h), one = `${a} × ${b}`, tw = (t: string) => t.length * fs * CHAR_EM;
+    const size = `data-size="${one}"`;
+    let t = "";
+    if (tw(one) < w * 0.9 && lh < h * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}">${one}</text>`;
+    else if (Math.max(tw(`${a} ×`), tw(b)) < w * 0.9 && 2 * lh < h * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy - lh / 2)}" font-size="${n2(fs)}"><tspan x="${n2(cx)}">${a} ×</tspan><tspan x="${n2(cx)}" dy="${n2(lh)}">${b}</tspan></text>`;
+    else if (tw(one) < h * 0.9 && lh < w * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}" transform="rotate(-90 ${n2(cx)} ${n2(cy)})">${one}</text>`;
+    out.push(`<g class="dv-space" data-space="${cell.i},${cell.j}" ${size}>${t}</g>`);
+  }
+  const cap = (x: number, y: number, t: string, rot = 0) => `<text class="dv-edge" x="${n2(x)}" y="${n2(y)}" font-size="${n2(11 * k)}" letter-spacing="${n2(1.54 * k)}"${rot ? ` transform="rotate(${rot} ${n2(x)} ${n2(y)})"` : ""}>${t}</text>`;
+  const g2 = pad / 2;
+  out.push(cap(0, -oh / 2 - g2, "HINGE"), cap(0, oh / 2 + g2, "HANDLE"), cap(-ow / 2 - g2, 0, "LEFT", -90), cap(ow / 2 + g2, 0, "RIGHT", 90));
+  const html = `<svg class="dv-top-svg" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${plan.nx} × ${plan.ny} spaces" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
+  return { html, scale };
+}

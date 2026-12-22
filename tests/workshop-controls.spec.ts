@@ -70,6 +70,7 @@ test("render shows a progress bar and elapsed seconds while it runs", async ({ p
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("6");
   await form.locator('input[name="footprintY"]').fill("4");
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
   await form.locator('input[name="zonesX"]').fill("1,1,1,1");
   await pick(form.locator('input[name="scoopFront"]'));
   await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
@@ -105,6 +106,7 @@ test("live preview also draws dividers, label, scoops and lip (WS-02)", async ({
   await expect(host).toHaveAttribute("data-dividers", "0");
   await expect(host).toHaveAttribute("data-label", "shelf");
   await expect(host).toHaveAttribute("data-lip", "0");
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
   await form.locator('input[name="zonesX"]').fill("1,2");
   await form.locator('input[name="zonesY"]').fill("1,1,1");
   await expect(host).toHaveAttribute("data-dividers", "3");
@@ -122,7 +124,9 @@ test("preview toggles between 3D, Top and Section views in the one view segment 
   await expect(host).toHaveAttribute("data-view", "3d");
   const draws = Number(await host.getAttribute("data-draws"));
   await group.getByText("Top", { exact: true }).click();
-  await expect(host).toHaveAttribute("data-view", "top");
+  // N-04: Top is the flat drawing, not the 3D camera.
+  await expect(page.getByTestId("dv-top").locator("svg.dv-top-svg")).toBeVisible();
+  await expect(host).toBeHidden();
   await expect(group.getByRole("radio", { name: "Top" })).toBeChecked();
   await group.getByText("Section", { exact: true }).click();
   await expect(host).toHaveAttribute("data-view", "section");

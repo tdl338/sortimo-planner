@@ -51,6 +51,7 @@ test("workshop UI renders the default bin and offers a download", async ({ page,
   // T113: the real render shows in the Workshop's 3D view (its own small viewer is gone).
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
   // Any field change goes back to the live sketch (the render belongs to the spec it was made from).
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
   await page.locator('#bin-form input[name="zonesX"]').fill("1,1");
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "sketch");
   await expect(page.locator("#details")).not.toHaveAttribute("open", "");

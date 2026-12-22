@@ -105,6 +105,7 @@ test.describe("I-15 control styles", () => {
     const form = page.locator("#bin-form");
     await form.locator('input[name="footprintX"]').fill("3");
     await form.locator('input[name="footprintY"]').fill("2");
+    await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
     await form.locator('input[name="zonesX"]').fill("1,2,1");
     await form.locator('input[name="zonesY"]').fill("1,1");
     await form.locator('input[name="labelText"]').fill("Bits");
@@ -158,6 +159,7 @@ test.describe("I-14 per-holder card text", () => {
     const form = page.locator("#bin-form");
     await form.locator('input[name="footprintX"]').fill("3");
     await form.locator('input[name="footprintY"]').fill("2");
+    await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
     await form.locator('input[name="zonesX"]').fill("1,2,1");
     await form.locator('input[name="zonesY"]').fill("1,1");
     return form;
@@ -231,6 +233,7 @@ test.describe("I-14 per-holder card text", () => {
     const form = page.locator("#bin-form");
     await form.locator('input[name="footprintX"]').fill("0.5");
     await form.locator('input[name="footprintY"]').fill("2");
+    await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
     await form.locator('input[name="zonesY"]').fill("1,1");
     const p = page.locator("#label-picker");
     const legend = p.locator(".lp-legend");

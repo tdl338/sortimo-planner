@@ -16,6 +16,7 @@ import { createBinPreview, type BinPreview, type PreviewView } from "./bin-previ
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
+import { dividerBlocksHtml, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState } from "./divider-control.ts";
 
 let viewer: StlViewer | null = null;
 let preview: BinPreview | null = null;
@@ -31,6 +32,8 @@ let editing: { binId: string; version: number } | null = null;
 /** I-13: what the centre column shows. Picked by the person; a bin that already has card holders opens on them. */
 type WsView = "holders" | PreviewView;
 let wsView: WsView = "3d";
+/** N-02: Equal · Custom per direction, screen state read from the ratios when a bin is opened. */
+let dv: DivState | null = null;
 
 /** Load a library bin version into the workshop (used by the planner). */
 export function openInWorkshop(binId: string, version?: number) {
@@ -40,6 +43,7 @@ export function openInWorkshop(binId: string, version?: number) {
   editing = { binId, version: v.n };
   spec = withDefaults(v.spec);
   wsView = spec.dividerLabels.trim() ? "holders" : "3d";
+  dv = null;
 }
 
 /** Start a new, unsaved bin from the defaults (WS-04 "New bin", planner "New bin in Workshop"). */
@@ -47,6 +51,7 @@ export function newInWorkshop() {
   editing = null;
   spec = { ...DEFAULT_BIN };
   wsView = "3d";
+  dv = null;
 }
 
 const cap = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
@@ -116,7 +121,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </div>
       <ul class="issues" id="issues"></ul>
       <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
-      <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" ? " hidden" : ""}>
+      <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
+      <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" || wsView === "top" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
           <figcaption class="muted" id="bin-preview-cap">drawn in the browser, no render</figcaption></figure>
         <div class="result" id="result" hidden>
@@ -154,9 +160,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label data-custom>Custom height (mm)<input name="customHeight" type="number" min="15" max="150" step="0.5" value="${custom ? spec.height : 45}"></label>
       </fieldset>
       <fieldset class="grp"><legend>Dividers</legend>
-        <div class="wide zr-pair"><label>Zones X (ratios)<input name="zonesX" value="${spec.zonesX}"></label><label>Zones Y (ratios)<input name="zonesY" value="${spec.zonesY}"></label></div>
+        <div class="dv-blocks wide" id="dv-blocks">${dividerBlocksHtml(spec, (dv ??= openDivState(spec)))}</div>
         <label class="range-line"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
+          <div class="zr-pair"><label>Across (ratios)<input name="zonesX" value="${escH(spec.zonesX)}"></label><label>Front to back (ratios)<input name="zonesY" value="${escH(spec.zonesY)}"></label></div>
           <label>Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
             <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker fills this in, and typing here updates the picker.</small></label>
         </details>
@@ -229,12 +236,32 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
 
   // I-13: the centre column shows the holder picker or the 3D preview. Both stay in the page (hidden), so
   // the picker keeps its selection and the preview keeps its size; the 3D view resizes itself when it shows.
+  // N-04: Top is a flat drawing from planOf(), not the 3D camera.
+  function drawTop() {
+    const box = $("dv-top-box"), r = box.getBoundingClientRect();
+    box.innerHTML = topSvg(spec, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - 260)) }).html;
+  }
+  // N-03: the divider control writes the ratio fields (and renumbers holders with them), then read().
+  wireDividerBlocks($("dv-blocks"), {
+    spec: () => spec,
+    state: () => dv!,
+    apply: (c: DivChange) => {
+      if (c.zonesX !== undefined) (form.elements.namedItem("zonesX") as HTMLInputElement).value = c.zonesX;
+      if (c.zonesY !== undefined) (form.elements.namedItem("zonesY") as HTMLInputElement).value = c.zonesY;
+      if (c.holders) { labelsIn.value = c.holders.dividerLabels; spec = { ...spec, holderTexts: c.holders.holderTexts }; }
+      read();
+    },
+    refresh: () => updateDividerBlocks(form, spec, dv!),
+    onMode: (_a, m) => { if (m === "custom") showView("top"); },
+  });
+
   const showView = (v: WsView) => {
     wsView = v;
     // K-05: one segment, 3D · Top · Section · Card holders; the first three are views of the 3D pane.
-    const pane = v === "holders" ? "holders" : "3d";
+    const pane = v === "holders" || v === "top" ? v : "3d";
     el.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== pane));
-    if (v !== "holders") preview?.setView(v);
+    if (v === "3d" || v === "section") preview?.setView(v);
+    if (v === "top") drawTop();
     el.querySelectorAll<HTMLInputElement>('input[name="wsView"]').forEach((r) => (r.checked = r.value === v));
   };
   $("ws-view").addEventListener("change", (e) => showView((e.target as HTMLInputElement).value as WsView));
@@ -292,6 +319,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     preview?.update(spec, wsTint());
     previewCaption();
     picker.update(spec);
+    updateDividerBlocks(form, spec, dv!);
+    if (wsView === "top") drawTop();
   };
 
   // --- place / export bar (WS-06) ------------------------------------------------
@@ -490,14 +519,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   wireBedField(el, read);
   preview?.dispose();
   preview = null;
-  try { preview = createBinPreview($("bin-preview")); if (wsView !== "holders") preview.setView(wsView); }
+  try { preview = createBinPreview($("bin-preview")); if (wsView === "3d" || wsView === "section") preview.setView(wsView); }
   catch (e) { $("bin-preview").textContent = `Preview unavailable (${(e as Error).message}).`; }
   read();
 
   renderBtn.onclick = async () => {
     read();
     if (renderBtn.disabled) return;
-    if (wsView === "holders") showView("3d"); // the result shows under the preview
+    if (wsView === "holders" || wsView === "top") showView("3d"); // the result shows under the preview
     renderBtn.disabled = true;
     cancelBtn.hidden = false;
     download.hidden = true;
@@ -540,7 +569,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       viewer?.dispose();
       viewer = null;
       if (preview && JSON.stringify(asked) === JSON.stringify(spec)) {
-        if (wsView === "holders") showView("3d");
+        if (wsView === "holders" || wsView === "top") showView("3d");
         try { preview.showRender(r.stl, asked); } catch (e) { status.textContent = `3D view could not show the render (${(e as Error).message}); the STL download still works.`; }
       }
       previewCaption();

@@ -1127,3 +1127,22 @@ dialog .row > button { height:40px; }
 .step-layout .bed-flag.nospot, .step-layout .bed-flags:not(:has(.bed-flag:not(.nospot))) { display:none; }
 .step-layout .edge-picker + *, .gl-edit .ep-note, .gl-edit .edge-picker ~ p { font-size:12px; }
 
+/* Lane N (T122): the divider control and the flat Top drawing */
+.dv-blocks { display:grid; gap:14px; }
+.dv-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.dv-name { font-size:13px; font-weight:600; }
+.dv-line { display:flex; align-items:center; gap:12px; }
+.dv-step { display:inline-flex; align-items:center; justify-content:space-between; width:116px; height:36px; border:1px solid var(--line); border-radius:8px; }
+.dv-step button { width:36px; height:34px; padding:0; border:0; }
+.dv-step button:disabled { opacity:.35; cursor:default; }
+.dv-n { font-weight:600; min-width:20px; text-align:center; }
+.dv-cap { font-size:12px; color:var(--muted); }
+.dv-top { margin:0; display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px 0; }
+.dv-top-box { width:100%; display:flex; justify-content:center; }
+.dv-top-svg { max-width:100%; height:auto; }
+.dv-top-svg .dv-size { fill:var(--ink); font-weight:600; text-anchor:middle; dominant-baseline:central; }
+.dv-top-svg .dv-edge { fill:var(--muted); font-weight:700; text-anchor:middle; dominant-baseline:central; }
+.dv-top-svg .dv-shelf-t { font-weight:700; text-anchor:middle; dominant-baseline:central; }
+.dv-top-svg .dv-holder { fill:#fff; stroke:var(--ink); }
+.dv-top-svg .dv-holder.nofit { fill:#f6d5d5; stroke:#a12d2d; }
+.dv-top-svg .dv-holder-t { fill:var(--ink); text-anchor:middle; dominant-baseline:central; }
