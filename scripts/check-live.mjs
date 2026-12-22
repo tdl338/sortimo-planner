@@ -8,7 +8,11 @@ const p = await b.newPage();
 await p.goto(url + "#workshop");
 await p.waitForFunction(() => document.querySelector("#engine").textContent.includes("Engine ready"), null, { timeout: 90000 });
 console.log("engine:", await p.textContent("#engine"));
-await p.fill('input[name="labelText"]', "Live");
+// A45: the label text lives in the Labels view, and only shows while the bin has a label.
+await p.locator("#ws-view label", { hasText: "Labels" }).click();
+if (!(await p.locator('#label-picker input[name="label"]').isChecked())) await p.locator('#label-picker input[name="label"]').check();
+await p.fill('#label-picker input[name="labelText"]', "Live");
+await p.locator("#ws-view label", { hasText: "3D" }).click();
 const [dl] = await Promise.all([
   p.waitForEvent("download", { timeout: 90000 }),
   (async () => { if (await p.isVisible("#ws-adv > summary")) await p.click("#ws-adv > summary"); })().then(() => p.click("#render")).then(() => p.waitForSelector("#download:not([hidden])", { timeout: 90000 })).then(() => p.click("#download")),
