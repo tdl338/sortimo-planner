@@ -10,8 +10,8 @@ import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Brush, Evaluator, INTERSECTION, SUBTRACTION } from "three-bvh-csg";
-import { geometry, withDefaults, type BinSpec } from "../model/bin.ts";
-import { binShape } from "./bin-preview-shape.ts";
+import { geometry, withDefaults, type BinSpec, type Geometry } from "../model/bin.ts";
+import { binShape, type BinShape } from "./bin-preview-shape.ts";
 
 // lib/dimensions.scad
 const SPACING = 52, TAPER = 2.5, TOP = 49.25 + TAPER, WALL = 1.5, WALLS = 3, FLOOR = 4;
@@ -142,6 +142,32 @@ function buildFloor(s: BinSpec, w: number, d: number, outline: [number, number][
   return { floor };
 }
 
+/**
+ * label_style "vslot": native.scad divider_card_holder on the label wall's inner face. A plate with the card pocket
+ * (open at the top) and a window with 1.2 mm lips on the sides and bottom. Drawn upright: the generator tilts it a
+ * few degrees to follow the wall's taper, and chamfers its underside.
+ */
+function vslotParts(s: BinSpec, g: Geometry, sh: BinShape, cx: number, cy: number) {
+  const along = s.labelEdge === "back" || s.labelEdge === "front";
+  const angle = { back: 0, left: 90, front: 180, right: 270 }[s.labelEdge] * (Math.PI / 180);
+  const fpy = along ? s.footprintY : s.footprintX;
+  const cardLen = Math.max(...[30, 20].filter((l) => l <= g.cardMax));
+  const pk = s.cardThickness + 0.3, T = pk + 0.8, zp = g.body - 1 - s.cardDepth - 0.3, zt = g.body - 3;
+  // The wall's inner face at the card's mid height, in the label's frame (label wall at +y).
+  const wall = g.cavityAt(g.body - 1 - s.cardDepth / 2)[along ? 1 : 0] / 2;
+  const half = cardLen / 2 + 0.3 + CARD_LIP;
+  // The back of the plate ends a little inside the bin wall, so no face fights the wall's inner face for depth.
+  const plate = brush(boxAt(-half, wall - T, zp - 1, half, Math.min(wall + 0.2, (TOP * fpy) / 2), zt));
+  const cut = subtractAll(plate, [
+    boxAt(-cardLen / 2 - 0.3, wall - pk, zp, cardLen / 2 + 0.3, wall, zt + 1),
+    boxAt(-cardLen / 2 + CARD_LIP, wall - T - 1, zp + CARD_LIP, cardLen / 2 - CARD_LIP, wall - pk + 0.01, zt + 1),
+  ]);
+  const rot = new THREE.Matrix4().makeRotationZ(angle);
+  const frame = cut.geometry.applyMatrix4(rot).translate(cx, cy, 0);
+  const card = strip(boxAt(-cardLen / 2, wall - s.cardThickness - 0.05, zp, cardLen / 2, wall - 0.05, zp + s.cardDepth)).applyMatrix4(rot).translate(cx, cy, 0);
+  return { frame, card };
+}
+
 export function binParts(input: Partial<BinSpec>): BinParts {
   const s = withDefaults(input);
   const sh = binShape(s);
@@ -155,7 +181,9 @@ export function binParts(input: Partial<BinSpec>): BinParts {
   const floor = lastFloor.floor.clone().translate(cx, cy, 0);
 
   let shelf: THREE.BufferGeometry | null = null, frame: THREE.BufferGeometry | null = null, card: THREE.BufferGeometry | null = null;
-  if (s.label) {
+  if (s.label && g.vslot) {
+    ({ frame, card } = vslotParts(s, g, sh, cx, cy));
+  } else if (s.label) {
     const angle = { back: 0, left: 90, front: 180, right: 270 }[s.labelEdge] * (Math.PI / 180);
     const along = s.labelEdge === "back" || s.labelEdge === "front";
     const fpx = along ? s.footprintX : s.footprintY, fpy = along ? s.footprintY : s.footprintX;

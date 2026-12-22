@@ -114,7 +114,7 @@ function splitUp(geo: THREE.BufferGeometry): [THREE.BufferGeometry, THREE.Buffer
 export function labelTextMesh(spec: BinSpec, shelf: THREE.BufferGeometry): THREE.Mesh | null {
   const t = withDefaults(spec);
   const text = t.labelText.trim();
-  if (!text || !t.label || t.labelStyle === "slot" || typeof document === "undefined") return null;
+  if (!text || !t.label || t.labelStyle !== "shelf" || typeof document === "undefined") return null;
   shelf.computeBoundingBox();
   const bb = shelf.boundingBox!, along = t.labelEdge === "back" || t.labelEdge === "front";
   const L = along ? bb.max.x - bb.min.x : bb.max.y - bb.min.y, D = along ? bb.max.y - bb.min.y : bb.max.x - bb.min.x;
@@ -363,7 +363,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       host.dataset.chamfer = String(s.chamfer);
       host.dataset.wall = String(s.wall);
       host.dataset.dividers = String(det.dividers.length);
-      host.dataset.label = det.card ? "slot" : det.shelf ? "shelf" : "none";
+      host.dataset.label = det.card ? (det.shelf ? "slot" : "vslot") : det.shelf ? "shelf" : "none";
       // T145: what the sketch writes on the shelf ("" when nothing), for tests and checks.
       let lt = ""; bin.traverse((o) => { if (o.name === "label-text") lt = String(o.userData.label); });
       host.dataset.labelText = lt;

@@ -1,6 +1,6 @@
 // Library bins with auto-numbered versions (W-01, W-02). Placements point at
 // one version; saving a new version never moves them unless asked to.
-import { DEFAULT_BIN, EDGE_LABEL, heightMm, withDefaults, type BinSpec } from "./bin.ts";
+import { DEFAULT_BIN, EDGE_LABEL, heightMm, withDefaults, type BinSpec, LABEL_STYLE_NAME } from "./bin.ts";
 import { CASES, planPlace, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
 import type { LibraryBin, Project } from "./project.ts";
@@ -27,7 +27,7 @@ export function specChanges(from: BinSpec, to: BinSpec): string[] {
   if (a.dividerHeight !== b.dividerHeight) out.push(`divider height ${a.dividerHeight}% → ${b.dividerHeight}%`);
   if (a.dividerLabels !== b.dividerLabels) out.push(`divider labels ${q(a.dividerLabels)} → ${q(b.dividerLabels)}`);
   if (a.label !== b.label) out.push(`label ${yn(a.label)} → ${yn(b.label)}`);
-  if (a.labelStyle !== b.labelStyle) out.push(`label style ${a.labelStyle === "slot" ? "card slot" : "text shelf"} → ${b.labelStyle === "slot" ? "card slot" : "text shelf"}`);
+  if (a.labelStyle !== b.labelStyle) out.push(`label style ${LABEL_STYLE_NAME[a.labelStyle].toLowerCase()} → ${LABEL_STYLE_NAME[b.labelStyle].toLowerCase()}`);
   if (a.labelEdge !== b.labelEdge) out.push(`label edge ${edge(a.labelEdge)} → ${edge(b.labelEdge)}`);
   if (a.labelTextFacing !== b.labelTextFacing) out.push(`label text facing ${a.labelTextFacing === "auto" ? "auto" : edge(a.labelTextFacing)} → ${b.labelTextFacing === "auto" ? "auto" : edge(b.labelTextFacing)}`);
   if (a.labelText !== b.labelText) out.push(`label text ${q(a.labelText)} → ${q(b.labelText)}`);

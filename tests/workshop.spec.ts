@@ -72,17 +72,17 @@ test("phone: the workshop is one column and nothing scrolls sideways", async ({ 
 });
 
 test.describe("I-15 control styles", () => {
-  test("label style is a segmented Text shelf / Card slot, scoops are wall chips, Size says up to 6 × 8", async ({ page }) => {
+  test("label style is a segmented Shelf / Horizontal slot / Vertical slot, scoops are wall chips, Size says up to 6 × 8", async ({ page }) => {
     await goHash(page, "#workshop");
     const form = page.locator("#bin-form");
     await expect(form.locator("legend", { hasText: "Size" })).toContainText("up to 6 × 8");
     // No select or plain checkbox row for these any more.
     await expect(form.locator('select[name="labelStyle"]')).toHaveCount(0);
     const seg = form.locator('[aria-label="Label style"]');
-    await expect(seg.locator("label")).toHaveText(["Text shelf", "Card slot"]);
+    await expect(seg.locator("label")).toHaveText(["Shelf", "Horizontal slot", "Vertical slot"]);
     await expect(seg.locator('input[value="shelf"]')).toBeChecked();
     await expect(form.locator('input[name="cardDepth"]')).toBeHidden();
-    await seg.locator("label", { hasText: "Card slot" }).click();
+    await seg.locator("label", { hasText: "Horizontal slot" }).click();
     await expect(seg.locator('input[value="slot"]')).toBeChecked();
     await expect(form.locator('input[name="cardDepth"]')).toBeVisible();
 
