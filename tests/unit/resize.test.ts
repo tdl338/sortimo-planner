@@ -89,3 +89,24 @@ test("T207: every side steps half a cell on whole bins and on bins already half 
     }
   }
 });
+
+test("A58: from 2.5x2 / 2x2.5 (any turn, any spot) a side or a corner drag reaches 2.5x2.5 wherever it fits, the bin shifted when the half-strip diagonal blocks the anchor", () => {
+  let n = 0;
+  for (const [fx, fy] of [[2.5, 2], [2, 2.5]] as const) for (const rot of [0, 90, 180, 270] as const) {
+    const spec = bin(fx, fy), f0 = L.footprint(spec, rot), growX = Math.abs(f0.w % 1) < 1e-6, want = growX ? { w: f0.w + 0.5, h: f0.h } : { w: f0.w, h: f0.h + 0.5 };
+    for (let y = 0; y + f0.h <= 6; y += 0.5) for (let x = 0; x + f0.w <= 8; x += 0.5) {
+      if (!L.landsOk("320", spec, rot, x, y)) continue;
+      const R = x + f0.w, T = y + f0.h, st = { x, y, rot, spec };
+      const pos = { left: x, right: R, front: y, back: T } as Record<string, number>, out = (e: string) => (e === "left" || e === "front" ? -0.5 : 0.5);
+      const sides = growX ? (["left", "right"] as const) : (["front", "back"] as const), stay = growX ? (["front", "back"] as const) : (["left", "right"] as const);
+      const fits = (() => { for (let yy = 0; yy + want.h <= 6; yy += 0.5) for (let xx = 0; xx + want.w <= 8; xx += 0.5) if (L.landsOk("320", { footprintX: rot % 180 ? want.h : want.w, footprintY: rot % 180 ? want.w : want.h }, rot, xx, yy)) return true; return false; })();
+      if (!fits) continue;
+      const is = (r: { spec: any; rot: any }) => { const f = L.footprint(r.spec, r.rot); return f.w === want.w && f.h === want.h; };
+      for (const e of sides) {
+        n++; assert.ok(is(resize("320", st, e, pos[e]! + out(e), [])), `${fx}x${fy} rot ${rot} at ${x},${y} side ${e}`);
+        for (const e2 of stay) { n++; assert.ok(is(resize("320", resize("320", st, e, pos[e]! + out(e), []), e2, pos[e2]!, [])), `${fx}x${fy} rot ${rot} at ${x},${y} corner ${e}-${e2}`); }
+      }
+    }
+  }
+  assert.ok(n > 1000, `${n} cases`);
+});

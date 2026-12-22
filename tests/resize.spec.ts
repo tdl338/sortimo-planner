@@ -247,3 +247,19 @@ test("T208: the resize dialog's buttons grow to hold their text (no overlap); on
   boxes.forEach((b, i) => { expect(b.fits, `button ${i} holds its text`).toBe(true); expect(b.textBottom, `button ${i} text inside`).toBeLessThanOrEqual(b.bottom + 0.5); if (i) expect(b.top, `button ${i} below the previous`).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom); });
   await info.attach("resize-dialog", { body: await dlg.screenshot(), contentType: "image/png" });
 });
+
+test("A58: a 2.5x2 bin against the back wall still reaches 2.5x2.5 by the back side or a corner (the bin shifts)", async ({ page }) => {
+  await addTypes(page, [[2.5, 2]]);
+  await placeType(page, "2.5x2");
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { Object.assign(p.cases[0].placements[0], { x: 0, y: 4, rot: 0 }); }));
+  await page.locator("#grid g.bin").nth(0).click();
+  await grab(page, "back", 0, 0.5);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "2.5x2.5");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.locator("#grid g.bin").nth(0).click();
+  await grabCorner(page, "right-back", 0, 0.5);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "2.5x2.5");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});

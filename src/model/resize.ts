@@ -69,14 +69,14 @@ export function resize(kind: CaseKind, q: Shaped, edge: SeenEdge, at: number, ot
   const from = edgeAt(r, edge), out = edge === "left" || edge === "front" ? -0.5 : 0.5;
   let best: Shaped = { ...q }, d = Math.abs(at - from);
   const max = horizontal ? CASES[kind].cellsX : CASES[kind].cellsY;
-  for (let e = 0; e <= max + EPS; e += 0.5) {
+  for (let e = -0.5; e <= max + 0.5 + EPS; e += 0.5) {
     if (Math.abs(at - e) >= d - EPS) continue;
     // T206: a drag steps half cells wherever the half fits. T207: where the dragged edge itself cannot sit there (a whole
     // size must start on a node, e.g. 2.5 -> 3 from the left), the same size lands with the bin shifted half a cell along the
-    // axis, away from the drag first: the size still steps by half.
+    // axis, away from the drag first, then a whole cell when a wall is in the way: the size still steps by half.
     const m = moved(r, edge, e), sh = (d: number) => (horizontal ? { ...m, x: m.x + d } : { ...m, y: m.y + d });
     const s = shape(kind, q.spec, q.rot, m, others, true) ?? (Math.abs(horizontal ? m.w - r.w : m.h - r.h) < 0.75 && m.w > EPS && m.h > EPS
-      ? shape(kind, q.spec, q.rot, sh(-out), others, true) ?? shape(kind, q.spec, q.rot, sh(out), others, true) : null);
+      ? [-out, out, -2 * out, 2 * out].reduce<Shaped | null>((f, d) => f ?? shape(kind, q.spec, q.rot, sh(d), others, true), null) : null);
     if (s) { best = s; d = Math.abs(at - e); }
   }
   return best;
