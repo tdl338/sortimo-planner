@@ -48,3 +48,25 @@ test("preview details: dividers, label, scoops and lip follow the spec (WS-02)",
   const lip = binDetails({ ...DEFAULT_BIN, stackingLip: true, lipHeight: 3 });
   assert.ok(lip.lip && lip.lip.z1 === 63.5 && lip.lip.z0 === 60.5 && lip.body === 60.5);
 });
+
+test("T135: a scoop follows the floor outline through the chamfers, rounds off past the ends, and keeps the vslot card clear", async () => {
+  const { binDetails: bd, scoopFill, scoopHeight } = await import("../../src/ui/bin-preview-shape.ts");
+  const d = bd({ footprintX: 2, footprintY: 2, height: 63, scoopBack: true, scoopRadius: 10, label: false });
+  const c = d.scoops[0]!, [, V1, V2, J2] = c.path;
+  assert.equal(c.path.length, 4);
+  assert.ok(Math.abs(V1![1] - V2![1]) < 1e-9 && Math.abs(J2![1] - (V2![1] - 7)) < 1e-9 && Math.abs(J2![0] - (V2![0] + 7)) < 1e-9);
+  const mid = (V1![0] + V2![0]) / 2;
+  assert.equal(scoopFill(c, mid, V1![1]), 10);                       // at the wall: the full radius
+  assert.ok(Math.abs(scoopFill(c, mid, V1![1] - 4) - scoopHeight(10, 4)) < 1e-9); // square to the flat wall
+  assert.equal(scoopFill(c, mid, V1![1] - 10), 0);                   // r away: nothing
+  // On the chamfer: measured square to it. Past J2 along the side wall: the distance to J2, so it fades out over r.
+  const cm: [number, number] = [(V2![0] + J2![0]) / 2, (V2![1] + J2![1]) / 2];
+  assert.equal(scoopFill(c, cm[0], cm[1]), 10);
+  assert.ok(Math.abs(scoopFill(c, J2![0], J2![1] - 3) - scoopHeight(10, 3)) < 1e-9);
+  assert.equal(scoopFill(c, J2![0], J2![1] - 10.5), 0);
+  // vslot on the back edge: inside the holder's box the fill is cut away.
+  const v = bd({ footprintX: 2, footprintY: 2, height: 63, scoopBack: true, scoopRadius: 10, labelStyle: "vslot", label: true, labelEdge: "back" });
+  const f = v.frame!, s = v.scoops[0]!;
+  assert.equal(scoopFill(s, (f.min[0] + f.max[0]) / 2, (f.min[1] + f.max[1]) / 2), 0);
+  assert.deepEqual(s.cut.length, 2);
+});

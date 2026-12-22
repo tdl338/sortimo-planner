@@ -43,7 +43,29 @@ import { CARD_LENGTHS, dividerCenters, geometry, withDefaults, type Edge } from 
 const FLOOR = PREVIEW_FLOOR_MM, WALL = PREVIEW_WALL_MM;
 export type Vec3 = [number, number, number];
 export interface Box { min: Vec3; max: Vec3 }
-export interface Scoop { edge: Edge; r: number; len: number; origin: [number, number]; profile: [number, number][] }
+/** T135: a finger scoop follows its edge's floor outline through both corner chamfers (path J1-V1-V2-J2, in mm from the
+ *  bin's corner). The fill height at a floor point P is scoopHeight(r, distance from P to the path); none inside `cut`
+ *  (vslot: the card holder's box; slot: the card pocket and the window above it). len, origin, profile: the old straight piece. */
+export interface Scoop { edge: Edge; r: number; len: number; origin: [number, number]; profile: [number, number][]; path: [number, number][]; cut: Box[]; area: [number, number, number, number] }
+
+/** h(d) = r - sqrt(r^2 - (r - d)^2) for d < r, else 0 (the generator's quarter-round profile, T135). */
+export const scoopHeight = (r: number, d: number) => (d < r ? r - Math.sqrt(Math.max(0, r * r - (r - d) * (r - d))) : 0);
+/** Distance from p to the polyline. */
+export function distToPath(p: [number, number], path: [number, number][]): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [ax, ay] = path[i]!, [bx, by] = path[i + 1]!, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L)) : 0;
+    best = Math.min(best, Math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy));
+  }
+  return best;
+}
+/** The scoop's fill height above the floor at (x, y), 0 inside its cut boxes. */
+export function scoopFill(c: Scoop, x: number, y: number): number {
+  if (c.cut.some((b) => x > b.min[0] && x < b.max[0] && y > b.min[1] && y < b.max[1])) return 0;
+  return scoopHeight(c.r, distToPath([x, y], c.path));
+}
+const SCOOP_CHAMFER = 7; // the generator's floor-outline chamfer along the path (_scoop_path)
 export interface Lip { outer: [number, number][]; inner: [number, number][]; z0: number; z1: number }
 
 export interface BinDetails {
@@ -113,7 +135,19 @@ export function binDetails(input: Partial<BinSpec>): BinDetails {
     const a0 = (alongX ? cx : cy) - len / 2;
     const profile: [number, number][] = [[0, 0], [r, 0]];
     for (let i = 1; i <= 12; i++) { const a = -Math.PI / 2 - (i / 12) * (Math.PI / 2); profile.push([r + r * Math.cos(a), r + r * Math.sin(a)]); }
-    out.scoops.push({ edge, r, len, origin: alongX ? [a0, wallPos] : [wallPos, a0], profile });
+    // T135 path, for the back edge J1 (-X, Y-7), V1 (-X+7, Y), V2 (X-7, Y), J2 (X, Y-7) around the centre; the others turned.
+    const X = c0[0] / 2, Y = c0[1] / 2, k = SCOOP_CHAMFER;
+    const local: [number, number][] = edge === "back" ? [[-X, Y - k], [-X + k, Y], [X - k, Y], [X, Y - k]]
+      : edge === "front" ? [[-X, -Y + k], [-X + k, -Y], [X - k, -Y], [X, -Y + k]]
+      : edge === "right" ? [[X - k, -Y], [X, -Y + k], [X, Y - k], [X - k, Y]]
+      : [[-X + k, -Y], [-X, -Y + k], [-X, Y - k], [-X + k, Y]];
+    const path = local.map(([x, y]) => [cx + x, cy + y] as [number, number]);
+    // vslot: the holder's box is kept clear; slot: the card pocket and the window above it.
+    const cut = [out.frame, out.card].filter((b): b is Box => !!b && (g.vslot || g.slot));
+    out.scoops.push({ edge, r, len, origin: alongX ? [a0, wallPos] : [wallPos, a0], profile, path, cut,
+      // Where it can be above the floor: inside the cavity, within r of the path.
+      area: [Math.max(cx - X, Math.min(...path.map((q) => q[0])) - r), Math.max(cy - Y, Math.min(...path.map((q) => q[1])) - r),
+        Math.min(cx + X, Math.max(...path.map((q) => q[0])) + r), Math.min(cy + Y, Math.max(...path.map((q) => q[1])) + r)] });
   }
 
   // Stacking lip: a thin ring set in from the rim, standing on the body up to the full height.
