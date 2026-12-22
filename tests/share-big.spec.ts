@@ -16,9 +16,11 @@ type C = { id: string; kind: string; placements: Q[]; lidSpots?: (string | null)
 const linkBody = (p: Proj) => {
   const lib = p.library as unknown as { id: string; versions: { createdAt: string }[] }[], cs = p.cases as unknown as C[];
   const ti = (id?: string) => lib.findIndex((b) => b.id === id), ci = (id: string | null) => (id === null ? null : cs.findIndex((c) => c.id === id));
-  return JSON.stringify({ ...p, edited: undefined,
+  // Keys sorted: the link rebuilds objects in its own key order.
+  const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sorted(x)])) : v;
+  return JSON.stringify(sorted({ ...p, edited: undefined,
     library: lib.map((b, i) => ({ ...b, id: i, versions: b.versions.map((v) => ({ ...v, createdAt: v.createdAt.slice(0, 10) })) })),
-    cases: cs.map((c, i) => ({ ...c, id: i, lidSpots: c.lidSpots?.map(ci), placements: c.placements.map(({ id: _id, ...q }) => ({ ...q, binId: q.binId === undefined ? undefined : ti(q.binId) })) })) });
+    cases: cs.map((c, i) => ({ ...c, id: i, lidSpots: c.lidSpots?.map(ci), placements: c.placements.map(({ id: _id, ...q }) => ({ ...q, binId: q.binId === undefined ? undefined : ti(q.binId) })) })) }));
 };
 
 test("a 3-case, ~60-bin project survives reload and a share link in a fresh browser (S-01)", async ({ page, browser }, info) => {
