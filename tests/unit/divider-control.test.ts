@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
-import { canStep, divCaption, openDivState, setDivMode, stepDivider } from "../../src/ui/divider-control.ts";
+import { canStep, divCaption, narrowWarnings, openDivState, setDivMode, stepDivider } from "../../src/ui/divider-control.ts";
 
 const bin = (o: Partial<BinSpec>): BinSpec => ({ ...DEFAULT_BIN, footprintX: 2, footprintY: 3, ...o });
 
@@ -42,4 +42,15 @@ test("flipping to Custom saves nothing; to Equal spreads evenly; back restores t
   const e = bin({ zonesX: "1,1" }), st2 = openDivState(e);
   assert.equal(setDivMode(e, st2, "x", "custom"), null);
   assert.equal(st2.mode.x, "custom");
+});
+
+test("N-08: too narrow: one line per narrow column; all-equal narrow columns say it once; at most 3 then + more", () => {
+  const base = { ...DEFAULT_BIN, footprintX: 2, footprintY: 1, scoopLeft: false, scoopRight: false };
+  assert.deepEqual(narrowWarnings({ ...base, zonesX: "14,82.5" }).lines, ["Left column is 14 mm wide. A finger needs about 20 mm."]);
+  assert.deepEqual(narrowWarnings({ ...base, zonesX: "14,82.5" }).cols, [0]);
+  assert.deepEqual(narrowWarnings({ ...base, zonesX: "40,56.5" }).lines, []);
+  assert.deepEqual(narrowWarnings({ ...base, zonesX: "1,1,1,1,1,1" }).lines, ["All 6 columns are 15.1 mm wide. A finger needs about 20 mm."]);
+  const many = narrowWarnings({ ...base, footprintX: 3, zonesX: "12,12,12,12,12,57.25" }).lines;
+  assert.equal(many.length, 4);
+  assert.equal(many[3], "+ 2 more");
 });

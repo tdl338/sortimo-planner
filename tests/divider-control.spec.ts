@@ -57,6 +57,7 @@ test("Top draws the label shelf at its edge and a card holder; − takes the hol
   await expect(form.locator('input[name="zonesX"]')).toHaveValue("1");
   await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("");
   await expect(svg.locator(".dv-holder")).toHaveCount(0);
+  await expect(page.getByTestId("dv-note")).toHaveText("1 card holder went with the divider.");
 });
 
 test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts it back, off the bin removes it", async ({ page }) => {
@@ -129,4 +130,22 @@ test("N-06 / N-06b: click the hinge edge to add an Across divider, then − 1 mm
   await bar.getByRole("button", { name: "Remove" }).click();
   await expect(zx).toHaveValue("1");
   await expect(bar).toBeHidden();
+});
+
+test("N-08: a narrow column is filled and warned about under the drawing; saving is not blocked", async ({ page }) => {
+  await goHash(page, "#workshop");
+  const form = page.locator("#bin-form");
+  await form.locator('input[name="footprintX"]').fill("2");
+  const across = form.locator('.dv-block[data-axis="x"]');
+  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await across.getByText("Custom", { exact: true }).click();
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
+  const sl = form.locator('input[name="scoopLeft"]');
+  if ((await sl.count()) && (await sl.isChecked())) await sl.evaluate((i) => (i as HTMLInputElement).click());
+  await form.locator('input[name="zonesX"]').fill("14,82.5");
+  const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
+  await expect(svg.locator('.dv-cell.narrow[data-cell="0,0"]')).toHaveCount(1);
+  await expect(page.getByTestId("dv-warn")).toHaveText("Left column is 14 mm wide. A finger needs about 20 mm.");
+  await form.locator('input[name="zonesX"]').fill("40,56.5");
+  await expect(page.getByTestId("dv-warn")).toBeHidden();
 });

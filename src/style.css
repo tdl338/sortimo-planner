@@ -1179,3 +1179,9 @@ dialog .row > button { height:40px; }
 .dv-dbar[hidden] { display:none; }
 .dv-bar-name { font-weight:600; }
 .dv-top-svg .dv-plus, .dv-top-svg .dv-addline, .dv-top-svg .dv-bubble, .dv-top-svg .dv-snap, .dv-top-svg .dv-tick, .dv-top-svg .dv-hot { pointer-events:none; }
+/* N-08a: too narrow */
+.dv-top-svg .dv-space.narrow .dv-size { fill:var(--warn); }
+.dv-warn { width:100%; max-width:520px; box-sizing:border-box; background:var(--warn-l); border:1px solid var(--warn-line); border-radius:10px; padding:8px 12px 8px 34px; font-size:13px; color:#5A2405; position:relative; }
+.dv-warn[hidden] { display:none; }
+.dv-warn p { margin:2px 0; }
+.dv-warn::before { content:"!"; position:absolute; left:12px; top:9px; width:14px; height:14px; border-radius:50%; background:var(--warn); color:#fff; font-size:10px; font-weight:700; text-align:center; line-height:14px; }

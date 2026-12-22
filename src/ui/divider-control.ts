@@ -4,7 +4,7 @@
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
 import { BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { faceStatuses, innerFaces, planOf } from "../model/label-picker.ts";
-import { T, fractions, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
+import { FINGER, T, fractions, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 
 export interface DivState {
@@ -172,7 +172,8 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   const X0 = -ow / 2, X1 = ow / 2, Y0 = -oh / 2, Y1 = oh / 2;
   const pts = [[X0 + ch, Y0], [X1 - ch, Y0], [X1, Y0 + ch], [X1, Y1 - ch], [X1 - ch, Y1], [X0 + ch, Y1], [X0, Y1 - ch], [X0, Y0 + ch]].map(([x, y]) => `${n2(x!)},${n2(Y(y!))}`).join(" ");
   out.push(`<polygon class="dv-rim" points="${pts}" style="fill:${c.dk};stroke:${c.bd}" stroke-width="${n2(1.25 * k)}"/>`);
-  for (const cell of plan.cells) out.push(`<rect class="dv-cell" data-cell="${cell.i},${cell.j}" ${rect(cell.x0, cell.y0, cell.x1, cell.y1)} style="fill:${c.bg}"/>`);
+  const nw = narrowWarnings(s), narrow = (i: number, j: number) => nw.cols.includes(i) || nw.rows.includes(j);
+  for (const cell of plan.cells) out.push(`<rect class="dv-cell${narrow(cell.i, cell.j) ? " narrow" : ""}" data-cell="${cell.i},${cell.j}" ${rect(cell.x0, cell.y0, cell.x1, cell.y1)} style="fill:${narrow(cell.i, cell.j) ? "var(--warn-l)" : c.bg}"/>`);
   // Scoops: a soft ramp on their wall, as deep as the real radius.
   for (const e of ["front", "back", "left", "right"] as const) {
     if (!({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]) continue;
@@ -237,7 +238,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     if (tw(one) < w * 0.9 && lh < h * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}">${one}</text>`;
     else if (Math.max(tw(`${a} ×`), tw(b)) < w * 0.9 && 2 * lh < h * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy - lh / 2)}" font-size="${n2(fs)}"><tspan x="${n2(cx)}">${a} ×</tspan><tspan x="${n2(cx)}" dy="${n2(lh)}">${b}</tspan></text>`;
     else if (tw(one) < h * 0.9 && lh < w * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}" transform="rotate(-90 ${n2(cx)} ${n2(cy)})">${one}</text>`;
-    out.push(`<g class="dv-space" data-space="${cell.i},${cell.j}" ${size}>${t}</g>`);
+    out.push(`<g class="dv-space${narrow(cell.i, cell.j) ? " narrow" : ""}" data-space="${cell.i},${cell.j}" ${size}>${t}</g>`);
   }
   // N-06: a 24px strip outside the wall adds a divider: hinge and handle for Across, left and right for Front to back.
   if (o.modes) {
@@ -300,4 +301,36 @@ export function dividerBarHtml(spec: BinSpec, sel: { a: Axis; k: number } | null
   return `<span class="dv-bar-name">Divider ${sel.k + 1} of ${w.length - 1} · ${sel.a === "x" ? "across" : "front to back"}</span>`
     + `<span>${mm(w[sel.k]!)} mm ${lo}</span><span>${mm(w[sel.k + 1]!)} mm ${hi}</span>`
     + `<button type="button" class="btn sm" data-dvbar="-1">− 1 mm</button><button type="button" class="btn sm" data-dvbar="1">+ 1 mm</button><button type="button" class="btn sm" data-dvbar="remove">Remove</button>`;
+}
+
+/**
+ * N-08: too narrow. Warn, never block; used only by this control. One line per narrow column or row:
+ * a finger needs about 20 mm (at the label edge, counted under the shelf), and a scoop that is deeper than
+ * the space along its wall leaves no flat floor.
+ */
+export function narrowWarnings(spec: BinSpec): { lines: string[]; cols: number[]; rows: number[] } {
+  const s = withDefaults(spec), plan = planOf(s);
+  const colW = Array.from({ length: plan.nx }, (_, i) => { const c = plan.cells.find((q) => q.i === i && q.j === 0)!; return c.x1 - c.x0; });
+  const rowH = Array.from({ length: plan.ny }, (_, j) => { const c = plan.cells.find((q) => q.i === 0 && q.j === j)!; return c.y1 - c.y0; });
+  const colName = (i: number, n: number) => (i === 0 ? "Left column" : i === n - 1 ? "Right column" : n === 3 ? "Middle column" : `Column ${i + 1}`);
+  const rowName = (j: number, n: number) => (j === 0 ? "Handle row" : j === n - 1 ? "Hinge row" : n === 3 ? "Middle row" : `Row ${j + 1}`);
+  const scoopOn = { front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight };
+  type Hit = { line: string; finger: boolean };
+  const check = (sizes: number[], lo: "left" | "front", hi: "right" | "back", name: (k: number, n: number) => string, word: string): (Hit | null)[] =>
+    sizes.map((w, k, a) => {
+      if (a.length === 1) return null;
+      const n = a.length, edge = k === 0 ? lo : k === n - 1 ? hi : null;
+      if (edge && scoopOn[edge]) { const r = scoopR(s, edge); if (w < r) return { line: `${name(k, n)} is ${mm(w)} mm ${word}: the ${mm(r)} mm scoop fills it, with no flat floor.`, finger: false }; }
+      const atLabel = !!s.label && edge === s.labelEdge, op = atLabel ? w - (s.labelHeight - 1.25) : w;
+      if (op < FINGER) return { line: atLabel ? `${name(k, n)} opens ${mm(op)} mm under the label shelf. A finger needs about 20 mm.` : `${name(k, n)} is ${mm(w)} mm ${word}. A finger needs about 20 mm.`, finger: true };
+      return null;
+    });
+  const c = check(colW, "left", "right", colName, "wide"), r = check(rowH, "front", "back", rowName, "deep");
+  const group = (hits: (Hit | null)[], sizes: number[], plural: string, word: string): string[] => {
+    const all = hits.length > 1 && hits.every((h) => h?.finger) && sizes.every((w) => Math.abs(w - sizes[0]!) < 0.05);
+    return all ? [`All ${hits.length} ${plural} are ${mm(sizes[0]!)} mm ${word}. A finger needs about 20 mm.`] : hits.flatMap((h) => (h ? [h.line] : []));
+  };
+  let lines = [...group(c, colW, "columns", "wide"), ...group(r, rowH, "rows", "deep")];
+  if (lines.length > 3) lines = [...lines.slice(0, 3), `+ ${lines.length - 3} more`];
+  return { lines, cols: c.flatMap((h, i) => (h ? [i] : [])), rows: r.flatMap((h, j) => (h ? [j] : [])) };
 }

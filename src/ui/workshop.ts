@@ -16,7 +16,7 @@ import { createBinPreview, type BinPreview, type PreviewView } from "./bin-previ
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
-import { dividerBarHtml, dividerBlocksHtml, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
+import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
 import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
 import type { Axis } from "../model/dividers.ts";
 
@@ -123,7 +123,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </div>
       <ul class="issues" id="issues"></ul>
       <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
-      <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><div class="dv-dbar" id="dv-dbar" data-testid="dv-dbar" hidden></div><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
+      <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><div class="dv-dbar" id="dv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="dv-warn" data-testid="dv-warn" role="status" hidden></div><p class="dv-note muted" id="dv-note" data-testid="dv-note" role="status"></p><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
       <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" || wsView === "top" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
           <figcaption class="muted" id="bin-preview-cap">drawn in the browser, no render</figcaption></figure>
@@ -245,7 +245,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - 260)), modes: dv?.mode, sel: dvSel, ...o });
     box.innerHTML = t.html;
     const bar = $("dv-dbar"), h = dividerBarHtml(s, dvSel);
-    if (!o.drag) { bar.innerHTML = h; bar.hidden = !h; } // N-05b: the bar changes only on release
+    if (!o.drag) { // N-05b: the bar and the warnings change only on release
+      bar.innerHTML = h; bar.hidden = !h;
+      const wl = narrowWarnings(s).lines, wb = $("dv-warn");
+      wb.innerHTML = wl.map((l) => `<p>${escH(l)}</p>`).join(""); wb.hidden = !wl.length;
+    }
     return t.scale;
   }
   // N-03: the divider control writes the ratio fields (and renumbers holders with them), then read().
@@ -253,6 +257,9 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     if (c.zonesX !== undefined) (form.elements.namedItem("zonesX") as HTMLInputElement).value = c.zonesX;
     if (c.zonesY !== undefined) (form.elements.namedItem("zonesY") as HTMLInputElement).value = c.zonesY;
     if (c.holders) { labelsIn.value = c.holders.dividerLabels; spec = { ...spec, holderTexts: c.holders.holderTexts }; }
+    // N-07: say it once under the drawing when holders went with a divider.
+    const d = c.holders?.dropped ?? 0;
+    $("dv-note").textContent = d ? `${d} card holder${d === 1 ? "" : "s"} went with the divider.` : "";
     read();
   };
   // N-05: drag a Custom divider in the Top drawing.
