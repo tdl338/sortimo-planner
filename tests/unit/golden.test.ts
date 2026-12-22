@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import { BIN_FLOOR_MM, checkBin, checkDividerLabels, dividerCenters, geometry, heightMm, minHeightMm, toDefines, withDefaults, type BinSpec } from "../../src/model/bin.ts";
 import { cavity, cavityOf, widthsOf } from "../../src/model/dividers.ts";
 import { faceStatuses } from "../../src/model/label-picker.ts";
+import { topSvg } from "../../src/ui/divider-control.ts";
 
-interface Holder { entry: string; ok: boolean; reason: string; top?: number; cardLength?: number }
+interface Holder { entry: string; ok: boolean; reason: string; x?: number; y?: number; angle?: number; top?: number; cardLength?: number; outer?: boolean }
 interface Out {
   total: number; body: number; cavityFloor: [number, number]; cavityTop: [number, number]; centersX: number[]; centersY: number[];
   assert: string | null; warnings: string[]; echoes: string[]; labelCard: [number, number, number] | null; holders: Holder[];
@@ -100,6 +101,38 @@ for (const c of cases.filter((c) => c.out.faces)) test(`label picker: ${c.name}`
   assert.deepEqual(Object.fromEntries([...got].map(([k, f]) => [k, { ok: f.ok, reason: sixDigits(f.reason), ...(f.ok ? { cardLength: f.cardLength } : {}) }])),
     Object.fromEntries(Object.entries(c.out.faces!).map(([k, f]) => [k, { ...f, reason: sixDigits(f.reason) }])));
 });
+
+/** Where each holder is, in its own test so a drift in what is placed (holders:) can't hide one in where. Every difference is listed. */
+const samePositions = (c: Case, got: Map<string, { x?: number; y?: number; angle?: number }>) => {
+  const both = c.out.holders.filter((h) => h.ok && got.has(h.entry)), off: string[] = [];
+  assert.ok(both.length > 0, "the planner places none of the generator's holders");
+  for (const h of both) {
+    const g = got.get(h.entry)!;
+    for (const a of ["x", "y"] as const) if (!(Math.abs(g[a]! - h[a]!) <= 0.1)) off.push(`${h.entry} ${a}: planner ${g[a]}, generator ${h[a]}`);
+    if (g.angle !== h.angle) off.push(`${h.entry} angle: planner ${g.angle}, generator ${h.angle}`);
+  }
+  assert.deepEqual(off, []);
+};
+const placedBy = (c: Case) => new Map(checkDividerLabels(full(c)).filter((r) => r.ok).map((r) => [r.entry, r]));
+const placing = cases.filter((c) => c.out.holders.some((h) => h.ok));
+test("holder positions: some case places a holder", () => assert.ok(placing.length > 0));
+for (const c of placing) test(`holder positions: ${c.name}`, () => samePositions(c, placedBy(c)));
+
+/** The top view's holder bars: the middle along the face comes from the drawing, the rest from checkDividerLabels. */
+const drawnBy = (c: Case) => {
+  const { html } = topSvg(full(c), "blue", { touch: false }), out = placedBy(c);
+  for (const [entry, r] of out) {
+    const at = new RegExp(`data-holder="${entry}"[^>]* x="(\\S+)" y="(\\S+)" width="(\\S+)" height="(\\S+)"`).exec(html)?.slice(1).map(Number);
+    assert.ok(at, `${entry} is not drawn`);
+    out.set(entry, { ...r, ...(/(left|right)$/.test(entry) ? { y: -(at[1]! + at[3]! / 2) } : { x: at[0]! + at[2]! / 2 }) });
+  }
+  return out;
+};
+
+const DRAWN = "drift: the top view centers a holder on its compartment, the generator on the span left clear by the label strip, the lip and a corner partner (generator sortimo_bin.scad:437; planner divider-control.ts:topSvg mid). From T189 on the generator starts at the compartment's middle too, but still moves off it where the span is short";
+const DRAWN_OFF = new Set(["2x2 corner partners (outer + divider)", "1x1 label strip clamp", "2x3 grid label back lip, scoop back", "holders: 2x2 corner partners, wall 1, divider 2.5, lip",
+  "holders: span taken by the partner", "holders: partner leaves too little", "holders: entries that can't be read", "faces: 2x2 grid, one placed"]);
+for (const c of placing) test(`top view: ${c.name}`, DRAWN_OFF.has(c.name) ? { todo: DRAWN } : {}, () => samePositions(c, drawnBy(c)));
 
 /** The top of the divider each placed holder hangs from; the planner has one top for all dividers. */
 const sameTops = (list: Case[]) => { for (const c of list) for (const h of c.out.holders) if (h.ok) near(geometry(full(c)).divTop, h.top!, `${c.name}: divider top at ${h.entry}`); };

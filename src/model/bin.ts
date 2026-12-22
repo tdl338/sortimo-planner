@@ -231,7 +231,11 @@ export function geometry(s: BinSpec): Geometry {
   };
 }
 
-export interface DividerLabelResult { entry: string; ok: boolean; reason: string; cardLength?: number }
+export interface DividerLabelResult {
+  entry: string; ok: boolean; reason: string; cardLength?: number;
+  /** A placed holder: its middle on the divider face (mm from the bin's center) and the generator's rotation (back 0, front 180, right -90, left 90). */
+  x?: number; y?: number; angle?: number;
+}
 
 type Entry = [number, number, string] | [undefined, undefined, string];
 
@@ -315,7 +319,9 @@ export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
       : spanOk.length === 0 ? `compartment [${i}, ${j}] ${f} side has ${r1(hi - lo)} mm clear${partner === "" ? "" : ` (${yv} mm left for the${partner} holder in the same corner)`}; the shortest card (${Math.min(...lens)} mm) needs ${Math.min(...lens) + 3} mm`
       : fits.length === 0 ? `compartment [${i}, ${j}] ${f} side: a finger scoop rises above the holder's bottom (z ${r1(zbot)}); raise the dividers or drop the scoop`
       : "";
-    return { entry: name, ok: reason === "", reason, ...(reason === "" ? { cardLength: fits[0] } : {}) };
+    if (reason !== "") return { entry: name, ok: false, reason };
+    const angle = f === "back" ? 0 : f === "front" ? 180 : f === "right" ? -90 : 90;
+    return { entry: name, ok: true, reason, cardLength: fits[0], x: xd ? div! : mid, y: xd ? mid : div!, angle };
   });
   return place(entries);
 }
