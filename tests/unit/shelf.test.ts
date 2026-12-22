@@ -166,15 +166,15 @@ test("nothing changed writes nothing", () => {
   assert.deepEqual(kv.writes, []);
 });
 
-test("a change to the library alone writes the bin, not the project's edit time", () => {
+test("a change to the library alone writes only the bin", () => {
   const { kv, p, base } = openKV();
   designBin(p.library[1]!).name = "Spare parts";
   assert.equal(shelf.save(kv, "p1", p, base, 100), "saved");
-  assert.deepEqual(kv.writes, ["sortimo-planner/b/spare"]);
-  designBin(p.library[0]!).name = "Used a lot"; // placed here: the project's copy follows, its edit time doesn't
+  designBin(p.library[0]!).name = "Used a lot"; // placed here: its key wins over the project's copy
   shelf.save(kv, "p1", p, base, 100);
-  assert.deepEqual(kv.writes.slice(1), ["sortimo-planner/b/used", "sortimo-planner/p/p1"]);
+  assert.deepEqual(kv.writes, ["sortimo-planner/b/spare", "sortimo-planner/b/used"]);
   assert.equal(JSON.parse(kv.getItem("sortimo-planner/p/p1")!).edited, 5);
+  assert.deepEqual(names(openProject(kv).library), ["Used a lot", "Spare parts"]);
 });
 
 test("a change to the project stamps it, and stores only the bins it places", () => {
@@ -219,6 +219,30 @@ test("a placed bin whose key is gone, or is unreadable, comes back from the proj
     const c = shelf.compose(kv.getItem("sortimo-planner/p/p1"), shelf.readBins(kv))!;
     assert.deepEqual([c.restored, names(c.project.library)], [["used"], ["Used", "Spare"]]);
   }
+});
+
+test("a bin key that can't be read is never written over: not by a save, a restore or an import", () => {
+  const { kv, p, base } = openKV();
+  kv.setItem("sortimo-planner/b/used", "?");
+  kv.writes.length = 0;
+  designBin(p.library[0]!).name = "Renamed";
+  assert.equal(shelf.save(kv, "p1", p, base), "same");
+  shelf.restoreBins(kv, p, ["used"]);
+  const file = project("P", saved(newProject(), "used", "Another", spec({ footprintY: 4 })));
+  const r = shelf.importProject(kv, file, "file");
+  assert.notEqual(r.project.library.find((b) => designBin(b).name === "Another")!.id, "used");
+  assert.equal(kv.getItem("sortimo-planner/b/used"), "?");
+});
+
+test("a bin missing its key is written back; renaming a listed project stamps it", () => {
+  const { kv, p } = openKV();
+  kv.removeItem("sortimo-planner/b/used");
+  shelf.restoreBins(kv, p, ["used"]);
+  assert.deepEqual(names(shelf.readBins(kv)), ["Used", "Spare"]);
+  assert.equal(shelf.renameProject(kv, "p1", "Van 2", 42), true);
+  assert.equal(shelf.renameProject(kv, "p1", "Van 2", 43), false, "the same name changes nothing");
+  assert.equal(shelf.renameProject(kv, "gone", "Any"), false);
+  assert.deepEqual([openProject(kv).name, openProject(kv).edited, names(openProject(kv).library)], ["Van 2", 42, ["Used", "Spare"]]);
 });
 
 test("the list is newest first, with an unreadable key last and left as it is", () => {

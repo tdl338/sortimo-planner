@@ -127,16 +127,17 @@ export function freeName(base: string, taken: readonly string[]): string {
 /** What this tab last read or wrote. Saving compares with it, so a tab with no change writes nothing. */
 export interface Baseline {
   bins: Map<string, string>;
-  /** The open project: its name, print bed and cases, and its copy of the placed bins. */
+  /** The open project: its name, print bed and cases. (Its copy of the placed bins only changes with the cases.) */
   core: string;
-  copy: string;
   /** The project has a key, so finding none means another tab deleted it. */
   stored: boolean;
 }
 export const binText = (b: LibraryBin) => JSON.stringify(b);
 export const coreText = (p: Project) => JSON.stringify([p.name, p.settings, p.cases]);
-export const copyText = (p: Project) => JSON.stringify(withPlacedBins(p).library);
-export const baseline = (p: Project, stored: boolean): Baseline => ({ bins: new Map(p.library.map((b) => [b.id, binText(b)])), core: coreText(p), copy: copyText(p), stored });
+export const baseline = (p: Project, stored: boolean): Baseline => ({ bins: new Map(p.library.map((b) => [b.id, binText(b)])), core: coreText(p), stored });
+
+/** A bin key that holds something that isn't a bin is never written over (projects that place it use their copy). */
+const unreadable = (id: string, text: string | null) => text !== null && !parseBin(id, text);
 
 export const writeProject = (kv: KV, id: string, p: Project) => kv.setItem(PROJECT_PREFIX + id, JSON.stringify(withPlacedBins(p)));
 
@@ -150,7 +151,8 @@ export function saveBins(kv: KV, p: Project, base: Baseline): number {
   for (const b of p.library) {
     const text = binText(b);
     if (base.bins.get(b.id) === text) continue;
-    if (base.bins.has(b.id) && kv.getItem(BIN_PREFIX + b.id) === null && !placed.has(b.id)) continue;
+    const there = kv.getItem(BIN_PREFIX + b.id);
+    if (unreadable(b.id, there) || (there === null && base.bins.has(b.id) && !placed.has(b.id))) continue;
     kv.setItem(BIN_PREFIX + b.id, text);
     base.bins.set(b.id, text);
     n++;
@@ -159,26 +161,42 @@ export function saveBins(kv: KV, p: Project, base: Baseline): number {
 }
 
 /**
- * Writes what changed: saved bins first, then the project with its copy. "gone": the project was deleted in another
- * tab, nothing of it is written. `edited` is stamped only for a change to the project itself, not to the library; a
- * library change alone never stores a project that has no key yet. Throws when the storage refuses; the baseline then
- * still says what is really stored.
+ * Writes what changed: saved bins first, then the project with its copy. A change to the library alone writes only the
+ * bins: it doesn't stamp `edited` and doesn't store a project that has no key yet. "gone": the project was deleted in
+ * another tab, nothing of it is written. Throws when the storage refuses; the baseline then still says what is stored.
  */
 export function save(kv: KV, id: string, p: Project, base: Baseline, now = Date.now()): "saved" | "same" | "gone" {
   const bins = saveBins(kv, p, base);
-  const core = coreText(p), changed = core !== base.core;
-  if (!changed && (!base.stored || copyText(p) === base.copy)) return bins ? "saved" : "same";
+  const core = coreText(p);
+  if (core === base.core) return bins ? "saved" : "same";
   if (base.stored && kv.getItem(PROJECT_PREFIX + id) === null) return "gone";
-  if (changed) p.edited = now;
+  p.edited = now;
   writeProject(kv, id, p);
-  Object.assign(base, { core, copy: copyText(p), stored: true });
+  Object.assign(base, { core, stored: true });
   return "saved";
 }
 
-/** Removes a saved bin's key, unless a stored project places it (the open one is the caller's to check). */
-export function deleteBin(kv: KV, id: string): boolean {
-  if (projectsUsing(kv, id).length) return false;
+/** Writes back the bins `compose` took from the project's copy. */
+export function restoreBins(kv: KV, p: Project, ids: readonly string[]): void {
+  for (const id of ids) {
+    const bin = p.library.find((b) => b.id === id);
+    if (bin && !unreadable(id, kv.getItem(BIN_PREFIX + id))) kv.setItem(BIN_PREFIX + id, binText(bin));
+  }
+}
+
+/** Removes a saved bin's key, unless a stored project other than `open` places it (the open one is the caller's to check). */
+export function deleteBin(kv: KV, id: string, open?: string): boolean {
+  if (projectsUsing(kv, id, open).length) return false;
   kv.removeItem(BIN_PREFIX + id);
+  return true;
+}
+
+/** Renames a stored project that isn't open, from the list. */
+export function renameProject(kv: KV, id: string, name: string, now = Date.now()): boolean {
+  let doc: Project | null;
+  try { doc = JSON.parse(kv.getItem(PROJECT_PREFIX + id)!) as Project | null; } catch { return false; }
+  if (!doc || doc.name === name) return false;
+  kv.setItem(PROJECT_PREFIX + id, JSON.stringify({ ...doc, name, edited: now }));
   return true;
 }
 
@@ -207,7 +225,7 @@ const stemName = (name: string) => name.replace(/ \(\d+\)$/, "");
  * versions it lacks; a name match must already have them all; anything else is a new bin. No name, tint or version
  * already in the library ever changes.
  */
-export function mergeImport(library: LibraryBin[], incoming: Project, source: "file" | "link", makeId: () => string = () => newId("bin")): Merged {
+export function mergeImport(library: LibraryBin[], incoming: Project, source: "file" | "link", makeId: () => string = () => newId("bin"), taken: readonly string[] = []): Merged {
   const out = structuredClone(library), before = [...out];
   const match = new Map<LibraryBin, LibraryBin>(), claimed = new Set<LibraryBin>(), byId = new Set<LibraryBin>();
   // All-digit ids come from a link (also when they arrive in a file or an autosave later).
@@ -223,7 +241,7 @@ export function mergeImport(library: LibraryBin[], incoming: Project, source: "f
   pass((t, free) => free.find((b) => designBin(b).name === designBin(t).name && hasAll(b, t)));
   pass((t, free) => free.find((b) => stemName(designBin(b).name) === stemName(designBin(t).name) && hasAll(b, t)));
 
-  const ids = new Set(out.map((b) => b.id)), names = new Set(out.map((b) => designBin(b).name));
+  const ids = new Set([...out.map((b) => b.id), ...taken]), names = new Set(out.map((b) => designBin(b).name));
   const moved = new Map<string, string>(), changed: LibraryBin[] = [], renamed: Merged["renamed"] = [];
   const stem = makeId();
   let added = 0;
@@ -264,7 +282,8 @@ export function findSame(kv: KV, project: Project): string | null {
  * identical one is stored (`existing`) or `keep` is false (then only the bins stay).
  */
 export function importProject(kv: KV, incoming: Project, source: "file" | "link", { now = Date.now(), keep = true } = {}): Merged & { id: string | null; existing: boolean } {
-  const merged = mergeImport(readBins(kv), incoming, source);
+  // every bin key's id is taken, also one that can't be read
+  const merged = mergeImport(readBins(kv), incoming, source, undefined, keysWith(kv, BIN_PREFIX).map((k) => k.slice(BIN_PREFIX.length)));
   for (const b of merged.changed) kv.setItem(BIN_PREFIX + b.id, binText(b));
   if (!keep) return { ...merged, id: null, existing: false };
   const same = findSame(kv, merged.project);
