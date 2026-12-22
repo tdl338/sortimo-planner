@@ -152,6 +152,7 @@ test("Cullenect label: minimum height", { todo: "drift: BinSpec has no Cullenect
   for (const c of golden.cases.filter((c) => c.extra?.label_style)) near(minHeightMm({ ...full(c), labelStyle: "cullenect" as BinSpec["labelStyle"] }), c.out.total, c.name);
 });
 test("Cullenect divider labels", { todo: "drift: BinSpec has no divider_label_style; sockets take 42n - 6 mm labels (generator sortimo_bin.scad:110-115, 398-399; planner bin.ts:checkDividerLabels)" }, () => sameHolders(caseOf("divider labels: cullenect")));
+test("holder positions: Cullenect divider labels", { todo: "drift: a socket hangs lower than a card holder, where the taper leaves a shorter span, so its middle moves (generator sortimo_bin.scad:437; planner bin.ts:checkDividerLabels zbot)" }, () => { const c = caseOf("divider labels: cullenect"); samePositions(c, placedBy(c)); });
 
 const cavityByCells = (list: Case[]) => { for (const c of list) { near(cavity(full(c).footprintX), c.out.cavityFloor[0], `${c.name}: x`); near(cavity(full(c).footprintY), c.out.cavityFloor[1], `${c.name}: y`); } };
 test("dividers.ts cavity(): 1.5 mm walls", () => cavityByCells(cases.filter((c) => full(c).wallThickness === 1.5)));
