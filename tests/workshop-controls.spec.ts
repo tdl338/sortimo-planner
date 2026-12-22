@@ -1,7 +1,7 @@
 // T29 (G-09..G-15): the workshop's controls for scoops, stacking lip, label slot,
 // divider labels and the printed label card reach the spec, refused options block
 // with a reason, and the label card renders to its own download.
-import { expect, test, type Locator, openLabels, setZones, addHolder } from "./base";
+import { expect, test, type Locator, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
 import { goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -15,10 +15,15 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await openLabels(page);
   const form = page.locator(".workshop");
 
-  // Slot-only fields appear only for the slot style.
-  await expect(form.locator('input[name="cardDepth"]')).toBeHidden();
-  await pick(form.locator('input[name="labelStyle"][value="slot"]'));
-  await expect(form.locator('input[name="cardDepth"]')).toBeVisible();
+  // Slot-only fields appear only for the slot style (in the label's dialog).
+  const dlg = page.locator("#label-dialog");
+  await page.locator("#label-picker [data-edit-edge]").click();
+  await expect(dlg.locator('[data-f="labelHeight"]')).toBeVisible();
+  await expect(dlg.locator('[data-f="cardDepth"]')).toHaveCount(0);
+  await dlg.locator('.ld-tile[data-kind="slot"]').click();
+  await expect(dlg.locator('[data-f="cardDepth"]')).toBeVisible();
+  await dlg.locator("#ld-go").click();
+  await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
 
   // Scoop radius and lip height are off until a scoop / the lip is on.
   await expect(form.locator('input[name="scoopRadius"]')).toBeHidden();
@@ -58,7 +63,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await form.locator('input[name="footprintX"]').dispatchEvent("input");
   await expect(page.locator("#issues li.block")).toContainText("No label card fits");
   await expect(page.locator("#render")).toBeDisabled();
-  await pick(form.locator('input[name="labelStyle"][value="shelf"]'));
+  await setEdgeLabel(page, { style: "shelf" });
   await expect(page.locator("#issues li.block")).toHaveCount(0);
   await expect(page.locator("#render")).toBeEnabled();
 });

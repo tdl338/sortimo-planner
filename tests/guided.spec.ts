@@ -588,8 +588,10 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
   await openLabels(page);
   const w = page.locator("#label-picker");
   await expect(w.locator(".lp-edge")).toHaveText(["HINGE", "HANDLE", "LEFT", "RIGHT"]); // T187: the side names place the label
+  await expect(w.locator(".ep-rotated")).toBeVisible(); // A62 §1: the note sits under the edge row
   await expect(w.locator(".ep-rotated")).toContainText("turned 180°");
-  await w.locator('.lp-band[data-side="left"]').click();
+  await w.locator('.lp-band[data-side="left"]').click(); // A62: opens the dialog with that side chosen
+  await page.locator("#label-dialog #ld-go").click();
   await expect(w.locator('input[name="labelEdge"][value="left"]')).toBeChecked();
 });
 

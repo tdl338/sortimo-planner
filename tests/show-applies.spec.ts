@@ -1,6 +1,6 @@
 // T146 (A38): the Workshop shows only the options that apply to the current choices,
 // and a hidden field keeps its value, so switching back restores it.
-import { expect, test, type Locator, openLabels, setZones } from "./base";
+import { expect, test, type Locator, openLabels, setZones, setEdgeLabel } from "./base";
 import { goHash } from "./reload";
 
 async function pick(input: Locator) {
@@ -13,36 +13,48 @@ test("options hide when they do not apply and keep their values", async ({ page 
   await openLabels(page);
   const form = page.locator(".workshop");
   const f = (n: string) => form.locator(`[name="${n}"]`);
-  const label = f("label");
-  if (!(await label.isChecked())) await label.check();
+  const dlg = page.locator("#label-dialog"), df = (n: string) => dlg.locator(`[data-f="${n}"]`);
+  const edit = async (kind: string) => {
+    await page.locator("#label-picker [data-edit-edge]").click();
+    await dlg.locator(`.ld-tile[data-kind="${kind}"]`).click();
+  };
+  const save = async () => { await dlg.locator("#ld-go").click(); await expect(dlg).toBeHidden(); };
 
   // Shelf style: shelf text options show, card slot options and the card form hide.
-  await pick(form.locator('input[name="labelStyle"][value="shelf"]'));
-  await expect(f("textSize")).toBeVisible();
-  await expect(f("labelTextFacing")).toBeVisible();
-  await expect(f("cardDepth")).toBeHidden();
-  await expect(f("cardThickness")).toBeHidden();
+  await edit("shelf");
+  await expect(df("textSize")).toBeVisible();
+  await expect(df("labelTextFacing")).toBeVisible();
+  await expect(df("cardDepth")).toHaveCount(0);
+  await expect(df("cardThickness")).toHaveCount(0);
+  await df("textSize").fill("7");
+  await save();
   await expect(page.locator("#card-form")).toBeHidden();
-  await f("textSize").fill("7");
-  await f("textSize").dispatchEvent("change");
 
   // Slot style: the reverse, and the label cards appear.
-  await pick(form.locator('input[name="labelStyle"][value="slot"]'));
-  await expect(f("textSize")).toBeHidden();
-  await expect(f("labelTextFacing")).toBeHidden();
-  await expect(f("cardDepth")).toBeVisible();
+  await edit("slot");
+  await expect(df("textSize")).toHaveCount(0);
+  await expect(df("labelTextFacing")).toHaveCount(0);
+  await expect(df("cardDepth")).toBeVisible();
+  await df("cardDepth").fill("7");
+  await save();
   await expect(page.locator("#card-form")).toBeVisible();
 
   // Back to shelf: the text size typed earlier is still there.
-  await pick(form.locator('input[name="labelStyle"][value="shelf"]'));
-  await expect(f("textSize")).toHaveValue("7");
+  await edit("shelf");
+  await expect(df("textSize")).toHaveValue("7");
+  await save();
 
-  // Label off: every label option hides.
-  await label.uncheck();
-  for (const n of ["labelHeight", "labelText", "textSize", "cardDepth"]) await expect(f(n)).toBeHidden();
-  await expect(form.locator('input[name="labelStyle"]').first()).toBeHidden();
-  await label.check();
-  await expect(f("labelHeight")).toBeVisible();
+  // Label off: its row and the card form go; adding it again brings the values back.
+  await setEdgeLabel(page, { style: "slot" });
+  await page.locator("#label-picker [data-remove-edge]").click();
+  await expect(page.locator('#label-picker li[data-row="edge"]')).toHaveCount(0);
+  await expect(page.locator("#card-form")).toBeHidden();
+  await page.locator("#lp-add").click();
+  await dlg.locator('.ld-tile[data-kind="slot"]').click();
+  await expect(df("cardDepth")).toHaveValue("7");
+  await dlg.locator('.ld-tile[data-kind="shelf"]').click();
+  await expect(df("textSize")).toHaveValue("7");
+  await dlg.locator("#ld-cancel").click();
 
   // Scoops and lip.
   await expect(f("scoopRadius")).toBeHidden();
