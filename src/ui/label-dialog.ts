@@ -28,8 +28,8 @@ let dlg: HTMLDialogElement | null = null;
 /** Open the dialog. `opener` gets the focus back on close. */
 export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Element | null): void {
   const spec = withDefaults(io.spec());
-  let editing: Editing = preset.edit ?? null, d: Draft = start();
   const ask = (kind: LabelKind, side?: Edge, at?: Draft["at"]): Draft => ({ kind, side, at, text: "", fields: fieldsOf(spec) });
+  let editing: Editing = preset.edit ?? null, d: Draft = start();
 
   function start(): Draft {
     const p = preset, plan = planOf(spec);
@@ -53,7 +53,7 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
     const any = plan.cells.some((c) => FACES.some((f) => faceKind(spec, { i: c.i, j: c.j, f }) === kind && !held.has(faceKey(c.i, c.j, f)) && holderFit(spec, { i: c.i, j: c.j, f }, editing).ok));
     return any ? { ok: true, why: "" } : { ok: false, why: "No place fits" };
   }
-  const heldKeys = () => new Set(spec.dividerLabels.split(";").map((e) => e.replace(/\s+/g, "")).filter(Boolean).filter((e) => !(editing && "entry" in editing && editing.entry === e)));
+  function heldKeys() { return new Set(spec.dividerLabels.split(";").map((e) => e.replace(/\s+/g, "")).filter(Boolean).filter((e) => !(editing && "entry" in editing && editing.entry === e))); }
 
   const el = dlg ?? (dlg = document.body.appendChild(Object.assign(document.createElement("dialog"), { id: "label-dialog", className: "upd label-dialog" })));
   el.innerHTML = `<form method="dialog" id="ld-form" novalidate>

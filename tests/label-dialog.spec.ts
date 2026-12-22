@@ -11,15 +11,18 @@ const size = async (p: Page, x: string, y: string) => {
 const open = async (p: Page) => { await goHash(p, "#workshop"); await openLabels(p); };
 /** What the bin holds now: the hidden fields read() fills. */
 const edge = (p: Page) => p.evaluate(() => {
-  const f = (n: string) => document.querySelector<HTMLInputElement>(`#bin-form input[name="${n}"]`)!;
-  return { on: f("label").checked, side: document.querySelector<HTMLInputElement>('#bin-form input[name="labelEdge"]:checked')?.value, style: document.querySelector<HTMLInputElement>('#bin-form input[name="labelStyle"]:checked')?.value, text: f("labelText").value };
+  const f = (n: string) => document.querySelector<HTMLInputElement>(`input[name="${n}"]`)!;
+  return { on: f("label").checked, side: document.querySelector<HTMLInputElement>('input[name="labelEdge"]:checked')?.value, style: document.querySelector<HTMLInputElement>('input[name="labelStyle"]:checked')?.value, text: f("labelText").value };
 });
+/** A new bin starts with the shelf label on the hinge wall: take it off with its ×, as a person does. */
+const noLabel = async (p: Page) => { const x = picker(p).locator("[data-remove-edge]"); if (await x.count()) await x.click(); await expect(x).toHaveCount(0); };
 const rows = (p: Page) => picker(p).locator(".lp-list li[data-row]");
 
 test("1: Add label offers five types; the bin changes only on the main button; Cancel and Esc change nothing", async ({ page }) => {
   await open(page);
   await size(page, "2", "2");
   await setZones(page, "1,1");
+  await noLabel(page);
   await picker(page).locator("#lp-add").click();
   await expect(dlg(page)).toBeVisible();
   await expect(dlg(page).locator(".ld-tile")).toHaveCount(5);
@@ -59,6 +62,7 @@ test("1b: each holder type adds a holder", async ({ page }) => {
   await open(page);
   await size(page, "2", "1");
   await setZones(page, "1,1", "1");
+  await noLabel(page);
   await picker(page).locator("#lp-add").click();
   await dlg(page).locator('.ld-tile[data-kind="wall"]').click();
   await dlg(page).locator(".ld-spot.free").first().click();
@@ -77,6 +81,7 @@ test("2: a side band and a face open the dialog with that place; a held face and
   await open(page);
   await size(page, "2", "1");
   await setZones(page, "1,1", "1");
+  await noLabel(page);
   await picker(page).locator('.lp-band[data-side="back"]').click();
   await expect(dlg(page)).toBeVisible();
   await expect(dlg(page).locator("#ld-title")).toHaveText("Add label");
@@ -119,6 +124,7 @@ test("5: one compartment: Divider holder is off with its reason, a wall holder c
   await open(page);
   await size(page, "1", "1");
   await setZones(page, "1", "1");
+  await noLabel(page);
   await picker(page).locator("#lp-add").click();
   await expect(dlg(page).locator('.ld-tile[data-kind="divider"]')).toBeDisabled();
   await expect(dlg(page).locator('.ld-tile[data-kind="divider"]')).toContainText("No dividers yet");
@@ -132,7 +138,7 @@ test("7: editing a holder moves it and its text with it; Remove clears both", as
   await open(page);
   await size(page, "1", "1");
   await setZones(page, "1", "2,1");
-  await page.locator('#bin-form input[name="label"]').evaluate((i: HTMLInputElement) => { i.checked = false; });
+  await noLabel(page);
   const { addHolder } = await import("./base");
   await addHolder(page, "0,0,front", "Front card");
   await picker(page).locator('li[data-entry="0,0,front"] [data-edit]').click();
