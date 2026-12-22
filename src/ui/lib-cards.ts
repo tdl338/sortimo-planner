@@ -5,6 +5,7 @@ import { CELL_MM } from "../model/cases.ts";
 import { caseLabel, freeSpotFor, tooTallFor } from "../model/layout.ts";
 import { latest } from "../model/library.ts";
 import { designBin, type CaseInstance, type LibraryBin, type Project } from "../model/project.ts";
+import { store } from "../state.ts";
 import { binSvg, binTint } from "./bin-draw.ts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -30,6 +31,34 @@ export function linkedText(p: Project, binId: string): string {
   return n ? `${n} linked` : "not placed";
 }
 
+// A60: the "Used in" filter of the Library drawer and the Workshop's list: "all", "this" (the open project), another
+// project's id, or "none" (used nowhere). One choice for both lists; not stored, so a reload shows all bins.
+let usedChoice = "all";
+
+export const usedFilterHtml = (id: string) => `<label class="used-in">Used in <select id="${id}"></select></label>`;
+
+export interface Shown { only: Set<string> | null; empty: string }
+
+/** Fills the filter and says which bins to list (null: all of them) and what to say when there are none. */
+export function usedFilter(select: HTMLSelectElement, p: Project): Shown {
+  const others = store.projects().flatMap((s) => (s.broken || s.id === store.id ? [] : [s])); // newest first
+  if (usedChoice === store.id) usedChoice = "this";
+  const other = others.find((o) => o.id === usedChoice);
+  if (!other && usedChoice !== "this" && usedChoice !== "none") usedChoice = "all"; // e.g. the project was deleted
+  select.innerHTML = [["all", "All bins"], ["this", "This project"], ...others.map((o) => [o.id, o.name]), ["none", "Not used"]]
+    .map(([v, t]) => `<option value="${esc(v!)}">${esc(t!)}</option>`).join("");
+  select.value = usedChoice;
+  const here = new Set(p.cases.flatMap((c) => c.placements.flatMap((q) => (q.ref ? [q.ref.id] : []))));
+  if (other) return { only: other.uses, empty: `No saved bins are used in ${other.name}.` };
+  if (usedChoice === "this") return { only: here, empty: "This project uses no saved bins yet." };
+  if (usedChoice === "none") return { only: new Set(p.library.map((b) => b.id).filter((id) => !here.has(id) && !others.some((o) => o.uses.has(id)))), empty: "Every saved bin is used in a project." };
+  return { only: null, empty: "" };
+}
+
+export function wireUsedFilter(select: HTMLSelectElement, redraw: () => void) {
+  select.onchange = () => { usedChoice = select.value; redraw(); };
+}
+
 export interface CardOpts {
   /** The open case: adds the fits-here chip and the Place button. */
   inst?: CaseInstance;
@@ -39,12 +68,16 @@ export interface CardOpts {
   actions: boolean;
   /** Whether a bin may be removed (no copies placed). */
   removable?: (b: LibraryBin) => boolean;
+  /** A60: the "Used in" filter's choice. */
+  shown?: Shown;
 }
 
 export function libCardsHtml(p: Project, o: CardOpts): string {
   // O-06: the library holds saved types only; bins on the plan don't need one.
   if (p.library.length === 0) return `<li class="lib-empty muted"><b>No saved bins yet.</b><br>Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save to library.</li>`;
-  return p.library.map((b) => {
+  const only = o.shown?.only, bins = only ? p.library.filter((b) => only.has(b.id)) : p.library;
+  if (!bins.length) return `<li class="lib-empty muted">${esc(o.shown!.empty)}</li>`;
+  return bins.map((b) => {
     const v = latest(b), s = v.bin.spec, nm = designBin(b).name;
     // A too-tall bin is not placeable here, free spot or not.
     const tall = o.inst ? tooTallFor(o.inst.kind, s) : null;

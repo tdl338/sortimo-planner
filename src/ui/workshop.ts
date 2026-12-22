@@ -2,7 +2,7 @@
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { designBin, newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
-import { libCardsHtml } from "./lib-cards.ts";
+import { libCardsHtml, usedFilter, usedFilterHtml, wireUsedFilter } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
 import { DEFAULT_BIN, DIVIDER_RANGE, WALL_RANGE, thicknessIn, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
@@ -211,7 +211,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     </form></dialog>
     <div class="ws-cols"><aside class="ws-lib" aria-label="Library">
       <button class="ghost" id="ws-new">New bin</button>
-      <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
+      ${usedFilterHtml("ws-used")}
+      <ul class="lib-cards" id="ws-lib-list"></ul>
     </aside><div class="ws-main">
       <div class="ws-head">
         <h2 class="sr-h2">Workshop</h2>
@@ -622,6 +623,15 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const remount = () => mountWorkshop(el, client);
 
   // WS-04: a card opens that bin; New bin starts from the defaults.
+  const used = $<HTMLSelectElement>("ws-used");
+  const listBins = () => {
+    used.parentElement!.hidden = store.project.library.length === 0;
+    $("ws-lib-list").innerHTML = libCardsHtml(store.project, { actions: false, activeId: eb?.id, shown: usedFilter(used, store.project) });
+  };
+  listBins();
+  wireUsedFilter(used, listBins);
+  // A project made, renamed or deleted from the panel, or another tab's change, while this view is open.
+  const offBins = store.subscribe(() => { if (!used.isConnected) offBins(); else listBins(); });
   $("ws-lib-list").addEventListener("click", (ev) => {
     const li = (ev.target as Element).closest<HTMLElement>("li.lib-card");
     if (li?.dataset.bin) { openInWorkshop(li.dataset.bin); remount(); }
@@ -672,6 +682,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         $("upd-title").innerHTML = `<span class="upd-ok" aria-hidden="true">${icon("check")}</span>${escH(designBin(eb).name)} v${n} saved`;
         const sw = tintColors(binTint(designBin(eb)));
         $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${designBin(eb).name}. Choose which to update to v${n}.`;
+        const elsewhere = store.otherUses(eb.id).length;
+        if (elsewhere) $("upd-text").append(` Also used in ${elsewhere} other project${elsewhere === 1 ? "; it keeps its" : "s; they keep their"} version.`);
         list.innerHTML = [...new Set(copies.map((c) => c.caseId))].map((id) => {
           const c = store.project.cases.find((x) => x.id === id)!;
           return `<fieldset class="upd-case"><legend>${escH(caseLabel(store.project, c))} · ${CASES[c.kind].name}</legend>` +

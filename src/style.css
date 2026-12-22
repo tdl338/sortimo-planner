@@ -1368,3 +1368,10 @@ dialog.gl-save h3 { margin:0 0 6px; }
 #save-failed { font-size:12px; font-weight:600; color:var(--bad); }
 #save-failed:empty { display:none; }
 /* ==== A60 projects panel (T227): end ==== */
+
+/* ==== A60 "Used in" filter (T227): start ==== */
+.used-in { display:flex; align-items:center; gap:8px; margin:0; font-size:13px; color:var(--muted); white-space:nowrap; }
+.used-in[hidden] { display:none; }
+.used-in select { flex:1 1 auto; min-width:0; }
+.ws-lib .used-in { margin:8px 0; }
+/* ==== A60 "Used in" filter (T227): end ==== */
