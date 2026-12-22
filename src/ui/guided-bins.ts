@@ -188,7 +188,7 @@ function renderStep(el: HTMLElement) {
   // N-09: the Lane N control, as in the Workshop. Each change re-renders the step.
   const drawTop = (s: BinSpec = spec, o: Partial<TopOpts> = {}): number => {
     const box = $("#gdv-top-box"), w = box.getBoundingClientRect().width || 340;
-    const t = topSvg(s, tint, { idp: "gdv", maxW: Math.max(240, w), maxH: Math.max(240, Math.min(440, window.innerHeight - 420)), modes: dv!.mode, sel: dvSel, ...o });
+    const t = topSvg(s, tint, { idp: "gdv", maxW: Math.max(240, w), maxH: Math.max(240, Math.min(440, window.innerHeight - 510)), modes: dv!.mode, sel: dvSel, ...o });
     box.innerHTML = t.html;
     if (!o.drag) { // N-05b: the bar and the warnings change only on release
       const bar = $("#gdv-dbar"), h = dividerBarHtml(s, dvSel);
@@ -205,8 +205,10 @@ function renderStep(el: HTMLElement) {
       ...(c.holders ? { dividerLabels: c.holders.dividerLabels, holderTexts: c.holders.holderTexts } : {}) });
   };
   const selDiv = (s: { a: Axis; k: number } | null) => { dvSel = s; drawTop(); };
-  wireTopDrag($("#gdv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: selDiv });
-  wireDividerBar($("#gdv-dbar"), { spec: () => spec, sel: () => dvSel, apply: applyDiv, select: selDiv });
+  // T193: a change made on the drawing or the divider bar switches that direction to Custom, before commit() rebuilds the step from dv.
+  const toCustom = (a: Axis) => { dv!.mode[a] = "custom"; };
+  wireTopDrag($("#gdv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: selDiv, custom: toCustom });
+  wireDividerBar($("#gdv-dbar"), { spec: () => spec, sel: () => dvSel, apply: applyDiv, select: selDiv, custom: toCustom });
   wireDividerBlocks($("#gdv-blocks"), { spec: () => spec, state: () => dv!, apply: applyDiv, refresh: () => { updateDividerBlocks(el, spec, dv!); mountBinsStep(el); } });
   drawTop();
   el.querySelector(".bin-groups")!.addEventListener("click", (ev) => {

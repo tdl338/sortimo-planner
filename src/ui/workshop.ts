@@ -20,7 +20,7 @@ import { createAutoRender, cachePut, renderKey } from "./auto-render.ts";
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
-import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, noFitLines, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
+import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, noFitLines, openDivState, topSvg, touchUi, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
 import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
 import type { Axis } from "../model/dividers.ts";
 
@@ -320,7 +320,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   let dvSel: { a: Axis; k: number } | null = null;
   function drawTop(s: BinSpec = spec, o: Partial<TopOpts> = {}): number {
     const box = $("dv-top-box"), r = box.getBoundingClientRect();
-    const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - 260)), modes: dv?.mode, sel: dvSel, ...o });
+    const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - (touchUi() ? 260 : 375))), modes: dv?.mode, sel: dvSel, ...o });
     box.innerHTML = t.html;
     const bar = $("dv-dbar"), h = dividerBarHtml(s, dvSel);
     if (!o.drag) { // N-05b: the bar and the warnings change only on release
@@ -344,8 +344,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   };
   // N-05: drag a Custom divider in the Top drawing.
   const selDiv = (q: { a: Axis; k: number } | null) => { dvSel = q; if (!q && wsView === "top") drawTop(); };
-  wireTopDrag($("dv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: selDiv });
-  wireDividerBar($("dv-dbar"), { spec: () => spec, sel: () => dvSel, apply: applyDiv, select: selDiv });
+  // T193: a change made on the drawing or the divider bar switches that direction to Custom (read() updates the switch).
+  const toCustom = (a: Axis) => { if (dv) dv.mode[a] = "custom"; };
+  wireTopDrag($("dv-top-box"), { spec: () => spec, draw: drawTop, apply: applyDiv, select: selDiv, custom: toCustom });
+  wireDividerBar($("dv-dbar"), { spec: () => spec, sel: () => dvSel, apply: applyDiv, select: selDiv, custom: toCustom });
   wireDividerBlocks($("dv-blocks"), {
     spec: () => spec,
     state: () => dv!,

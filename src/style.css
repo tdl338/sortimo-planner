@@ -1156,7 +1156,7 @@ dialog .row > button { height:40px; }
 .dv-n { font-weight:600; min-width:20px; text-align:center; }
 .dv-cap { font-size:12px; color:var(--muted); }
 .dv-top { margin:0; display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px 0; }
-.dv-top-box { width:100%; display:flex; justify-content:center; }
+.dv-top-box { width:100%; display:flex; flex-direction:column; align-items:center; }
 .dv-top-svg { max-width:100%; height:auto; }
 .dv-top-svg .dv-size { fill:var(--ink); font-weight:600; text-anchor:middle; dominant-baseline:central; }
 .dv-top-svg .dv-edge { fill:var(--muted); font-weight:700; text-anchor:middle; dominant-baseline:central; }
@@ -1188,7 +1188,15 @@ dialog .row > button { height:40px; }
 .dv-top-svg .dv-bubble text { fill:#fff; font-weight:600; text-anchor:middle; dominant-baseline:central; }
 .dv-top-svg .dv-bubble.removing rect { fill:var(--bad); }
 .dv-top-svg .dv-knob, .dv-top-svg .dv-bar { touch-action:none; }
-.dv-top-svg .dv-add { fill:transparent; cursor:copy; }
+.dv-top-svg .dv-add { fill:transparent; cursor:copy; touch-action:none; }
+.dv-top-svg .dv-add[data-edge-add="x"] { touch-action:pan-y; }
+.dv-top-svg .dv-addband { fill:var(--accent-l); stroke:var(--accent); stroke-opacity:.35; pointer-events:none; }
+.dv-top-svg .dv-plus-btn { cursor:copy; outline:none; }
+.dv-top-svg .dv-plus-hit { fill:transparent; }
+.dv-top-svg .dv-plus-c { fill:#fff; stroke:var(--accent); }
+.dv-top-svg .dv-plus-btn text { fill:var(--accent); font-weight:700; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+.dv-top-svg .dv-plus-btn:focus-visible .dv-plus-c { stroke-width:3px; stroke:var(--ink); }
+.dv-hint { margin:0; font-size:13px; line-height:32px; min-height:32px; color:var(--muted); text-align:center; }
 .dv-top-svg .dv-add.full { cursor:not-allowed; }
 .dv-top-svg .dv-addline { stroke:var(--accent); }
 .dv-top-svg .dv-plus circle { fill:#fff; stroke:var(--accent); }

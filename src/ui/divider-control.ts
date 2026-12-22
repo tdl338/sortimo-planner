@@ -4,7 +4,7 @@
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
 import { CARD_LENGTHS, BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { faceStatuses, innerFaces, planOf } from "../model/label-picker.ts";
-import { FINGER, fractions, thickOf, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
+import { FINGER, add, cavityOf, faceAt, fractions, thickOf, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 
 export interface DivState {
@@ -150,7 +150,7 @@ export interface TopOpts {
   /** While dragging: the two spaces beside it light up; `tag` is the snap name; `removing` once off the bin. */
   drag?: { a: Axis; k: number; tag: string; removing: boolean; bubble: string; finger?: { x: number; y: number } } | null;
   /** N-06: hovering an edge strip: where a new divider would go (mm of its middle), or no room. */
-  hover?: { a: Axis; at: number; ok: boolean; bubble: string } | null;
+  hover?: { a: Axis; at: number; ok: boolean; bubble: string; finger?: { x: number; y: number } } | null;
   /** N-10: touch sizes (28px knobs with 44px targets, 44px bar and edge strip). Default: a phone width or a coarse pointer. */
   touch?: boolean;
 }
@@ -163,7 +163,9 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   const s = withDefaults(spec), plan = planOf(s), c = tintColors(tint), idp = o.idp ?? "dv";
   const rim = s.wallThickness + 2; // the wall plus a little of the rim, as in the frame
   const touch = o.touch ?? touchUi();
-  const gap = touch ? 46 : 26; // px for the edge captions (N-10: room for the 44px edge strip)
+  // T193: the add strip (24px, 44px with a finger) sits against the wall and the edge captions sit outside it,
+  // so a caption never covers a place that adds a divider.
+  const stripPx = touch ? 30 : 24, gap = stripPx + 16;
   const ow = plan.w + 2 * rim, oh = plan.h + 2 * rim;
   const scale = o.scale ?? Math.max(0.5, Math.min(((o.maxW ?? 520) - 2 * gap) / ow, ((o.maxH ?? 520) - 2 * gap) / oh, 4.5));
   const k = 1 / scale; // mm per px
@@ -252,14 +254,30 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     else if (tw(one) < h * 0.9 && lh < w * 0.9) t = `<text class="dv-size" ${size} x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}" transform="rotate(-90 ${n2(cx)} ${n2(cy)})">${one}</text>`;
     out.push(`<g class="dv-space${narrow(cell.i, cell.j) ? " narrow" : ""}" data-space="${cell.i},${cell.j}" ${size}>${t}</g>`);
   }
-  // N-06: a 24px strip outside the wall adds a divider: hinge and handle for Across, left and right for Front to back.
+  // T193 (was N-06, Custom only): in both modes an add zone on each wall: a strip outside the wall (24px, 30px
+  // with a finger) that also reaches over the rim and 24px into the bin (at most a quarter of the inside); in
+  // the corners the nearest wall wins (the inside part is cut at 45°). Drawn before the dividers' bars and
+  // knobs, so those win. The hinge and left strips are drawn, with a + in the middle of each space that can split.
   if (o.modes) {
-    const sw = (touch ? 44 : 24) * k, hw = plan.w / 2, hh = plan.h / 2;
+    const sw = stripPx * k, hw = plan.w / 2, hh = plan.h / 2, d = Math.min(24 * k, plan.w / 4, plan.h / 4);
     const cls = (a: Axis) => `dv-add${o.hover && o.hover.a === a && !o.hover.ok ? " full" : ""}`;
-    if (o.modes.x === "custom") for (const e of ["back", "front"] as const)
-      out.push(`<rect class="${cls("x")}" data-edge-add="x" data-edge="${e}" x="${n2(-hw)}" y="${n2(e === "back" ? -oh / 2 - sw : oh / 2)}" width="${n2(plan.w)}" height="${n2(sw)}"/>`);
-    if (o.modes.y === "custom") for (const e of ["left", "right"] as const)
-      out.push(`<rect class="${cls("y")}" data-edge-add="y" data-edge="${e}" x="${n2(e === "left" ? -ow / 2 - sw : ow / 2)}" y="${n2(-hh)}" width="${n2(sw)}" height="${n2(plan.h)}"/>`);
+    const poly = (q: number[][]) => q.map(([x, y]) => `${n2(x!)},${n2(y!)}`).join(" ");
+    const zone: Record<"back" | "front" | "left" | "right", number[][]> = {
+      back: [[-hw, -oh / 2 - sw], [hw, -oh / 2 - sw], [hw, -hh], [hw - d, -hh + d], [-hw + d, -hh + d], [-hw, -hh]],
+      front: [[-hw, oh / 2 + sw], [hw, oh / 2 + sw], [hw, hh], [hw - d, hh - d], [-hw + d, hh - d], [-hw, hh]],
+      left: [[-ow / 2 - sw, -hh], [-ow / 2 - sw, hh], [-hw, hh], [-hw + d, hh - d], [-hw + d, -hh + d], [-hw, -hh]],
+      right: [[ow / 2 + sw, -hh], [ow / 2 + sw, hh], [hw, hh], [hw - d, hh - d], [hw - d, -hh + d], [hw, -hh]],
+    };
+    const band = (x0: number, y0: number, w: number, h: number) => `<rect class="dv-addband" x="${n2(x0)}" y="${n2(y0)}" width="${n2(w)}" height="${n2(h)}" rx="${n2(4 * k)}" stroke-width="${n2(1 * k)}" stroke-dasharray="${n2(3 * k)} ${n2(2 * k)}"/>`;
+    out.push(band(-hw, -oh / 2 - sw, plan.w, sw), band(-ow / 2 - sw, -hh, sw, plan.h));
+    for (const e of ["back", "front"] as const) out.push(`<polygon class="${cls("x")}" data-edge-add="x" data-edge="${e}" points="${poly(zone[e])}"/>`);
+    for (const e of ["left", "right"] as const) out.push(`<polygon class="${cls("y")}" data-edge-add="y" data-edge="${e}" points="${poly(zone[e])}"/>`);
+    if (!o.hover && !dr) for (const a of AXES) for (const m of plusMarks(s, a)) {
+      if (m.px * scale < (touch ? 68 : 42)) continue; // too narrow on screen: clear of the knobs; the strip still works
+      const r = (touch ? 12 : 10) * k, [x, y] = a === "x" ? [m.at - plan.w / 2, -oh / 2 - sw / 2] : [-ow / 2 - sw / 2, Y(m.at - plan.h / 2)];
+      const name = `Add a divider ${a === "x" ? "across" : "front to back"}, in the middle of space ${m.k + 1} of ${m.n}, ${mm(m.px)} mm`;
+      out.push(`<g class="dv-plus-btn" data-testid="dv-plus" data-plus-a="${a}" data-plus-k="${m.k}" tabindex="0" role="button" aria-label="${name}">${touch ? `<circle class="dv-plus-hit" cx="${n2(x)}" cy="${n2(y)}" r="${n2(22 * k)}"/>` : ""}<circle class="dv-plus-c" cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}" stroke-width="${n2(1.5 * k)}"/><text x="${n2(x)}" y="${n2(y)}" font-size="${n2(14 * k)}">+</text></g>`);
+    }
     const hv = o.hover;
     if (hv) {
       const C = hv.a === "x" ? plan.w : plan.h, p = hv.at - C / 2, kr = 9 * k;
@@ -270,7 +288,9 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
         out.push(`<g class="dv-plus"><circle cx="${n2(px)}" cy="${n2(py)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/><text x="${n2(px)}" y="${n2(py)}" font-size="${n2(14 * k)}">+</text></g>`);
       }
       const fsb = 12 * k, bw = hv.bubble.length * fsb * CHAR_EM + 16 * k, bh = 24 * k;
-      const bx = hv.a === "x" ? Math.max(-ow / 2 + bw / 2, Math.min(ow / 2 - bw / 2, p)) : -ow / 2 + bw / 2 + 4 * k, by = hv.a === "x" ? -oh / 2 + bh / 2 + 4 * k : Y(p) - bh;
+      let bx = hv.a === "x" ? Math.max(-ow / 2 + bw / 2, Math.min(ow / 2 - bw / 2, p)) : -ow / 2 + bw / 2 + 4 * k, by = hv.a === "x" ? -oh / 2 + bh / 2 + 4 * k : Y(p) - bh;
+      // T193: with a finger, the bubble sits 56px above it, as when dragging.
+      if (hv.finger) { bx = Math.max(-vw / 2 + bw / 2, Math.min(vw / 2 - bw / 2, hv.finger.x)); by = Math.max(-vh / 2 + bh / 2, hv.finger.y - 56 * k); }
       out.push(`<g class="dv-bubble${hv.ok ? "" : " removing"}" data-testid="dv-bubble"><rect x="${n2(bx - bw / 2)}" y="${n2(by - bh / 2)}" width="${n2(bw)}" height="${n2(bh)}" rx="${n2(6 * k)}"/><text x="${n2(bx)}" y="${n2(by)}" font-size="${n2(fsb)}">${esc(hv.bubble)}</text></g>`);
     }
   }
@@ -282,7 +302,6 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   };
   if (o.modes) plan.dividers.forEach((d, n) => {
     const a: Axis = n < plan.nx - 1 ? "x" : "y", ki = a === "x" ? n : n - (plan.nx - 1);
-    if (o.modes![a] !== "custom") return;
     const on = (dr && dr.a === a && dr.k === ki) || (o.sel && o.sel.a === a && o.sel.k === ki);
     const id = `data-dv-axis="${a}" data-dv-k="${ki}"`, hb = (touch ? 22 : 8) * k, kr = (touch ? 14 : 9) * k, off = kr + 1 * k, hr = 22 * k;
     // N-10: an unseen 44px circle round each knob; drawn after the strips, so a knob wins over the strip.
@@ -307,10 +326,26 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     }
   }
   const cap = (x: number, y: number, t: string, rot = 0) => `<text class="dv-edge" x="${n2(x)}" y="${n2(y)}" font-size="${n2(11 * k)}" letter-spacing="${n2(1.54 * k)}"${rot ? ` transform="rotate(${rot} ${n2(x)} ${n2(y)})"` : ""}>${t}</text>`;
-  const g2 = pad / 2;
+  const g2 = (stripPx + 9) * k; // T193: the name's middle, in a 16px band outside the add strip
   out.push(cap(0, -oh / 2 - g2, "HINGE"), cap(0, oh / 2 + g2, "HANDLE"), cap(-ow / 2 - g2, 0, "LEFT", -90), cap(ow / 2 + g2, 0, "RIGHT", 90));
   const html = `<svg class="dv-top-svg" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${plan.nx} × ${plan.ny} spaces" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
-  return { html, scale };
+  return { html: (o.modes ? `<p class="dv-hint" data-testid="dv-hint">${topHint(s, touch)}</p>` : "") + html, scale };
+}
+
+/** T193: the one-line hint above the Top drawing. */
+export function topHint(spec: BinSpec, touch: boolean): string {
+  const s = withDefaults(spec);
+  if (AXES.every((a) => !plus(widthsOf(s, a), thickOf(s)))) return "No room for another divider: each space needs 10 mm.";
+  return touch ? "Tap + to split a space. Slide along an edge to place it." : "Click + to split a space, or anywhere along an edge to place a divider.";
+}
+
+/** T193: the + marks: one per space that can split (21.5 mm or more, fewer than 8 spaces); `at` is where the new divider's middle goes. */
+export function plusMarks(spec: BinSpec, a: Axis): { k: number; n: number; at: number; px: number }[] {
+  const s = withDefaults(spec), w = widthsOf(s, a), t = thickOf(s), C = cavityOf(s, a);
+  return w.flatMap((x, k) => {
+    const at = (k > 0 ? faceAt(w, k - 1, t) + t : 0) + x / 2;
+    return x >= 21.5 && w.length < 8 && add(w, at, C, t) ? [{ k, n: w.length, at, px: x }] : [];
+  });
 }
 
 /** N-06b: one line under the drawing for the selected divider. */
