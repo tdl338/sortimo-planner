@@ -222,7 +222,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="heightSel" value="${h}"${(custom ? "custom" : String(spec.height)) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
         <label data-custom>Custom height (mm)<input name="customHeight" type="number" min="15" max="150" step="0.5" value="${custom ? spec.height : 45}"></label>
       </fieldset>
-      <fieldset class="grp"><legend>Dividers</legend>
+      <fieldset class="grp grp-div"><legend>Dividers</legend>
         <div class="dv-blocks wide" id="dv-blocks">${dividerBlocksHtml(spec, (dv ??= openDivState(spec)))}</div>
         <label class="range-line" data-needs="dividers"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>

@@ -13,7 +13,7 @@ async function seed(page: Page, loose: boolean) {
   await reloadFresh(page);
 }
 
-test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose bin at once", async ({ page }) => {
+test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose bin at once", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seed(page, true);
   const g = page.locator("#guided .step-bins"), across = g.locator('.dv-block[data-axis="x"]');
@@ -26,11 +26,13 @@ test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose b
   await across.getByText("Custom", { exact: true }).click();
   await expect(g.locator(".bin-edit")).toHaveClass(/dv-custom/);
   // The card is 420px wide, "Where it sits" about 112px, and both stay in view with the Dividers group at 1440 × 900.
+  if (info.project.name !== "phone") { // a coarse pointer stacks step 3 (N-10)
   const card = (await g.locator(".gb-view").boundingBox())!;
   expect(Math.round(card.width)).toBe(420);
   expect((await g.locator(".mini-plan").boundingBox())!.width).toBeLessThanOrEqual(112.5);
   expect(card.y + card.height).toBeLessThanOrEqual(900);
   await expect(g.locator(".gb-form fieldset").first()).toBeInViewport();
+  }
 
   await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().scrollIntoViewIfNeeded();
   const knob = (await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().boundingBox())!;

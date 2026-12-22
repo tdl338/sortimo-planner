@@ -66,8 +66,8 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     if (!t) { io.select?.(null); return; }
     const a = t.dataset.dvAxis as Axis, k = Number(t.dataset.dvK), spec = io.spec();
     const w0 = widthsOf(spec, a), C = cavityOf(spec, a);
-    const scale = io.draw(spec, { sel: { a, k } });
     io.select?.({ a, k });
+    const scale = io.draw(spec, { sel: { a, k } });
     const at = toMm(a, e.clientX, e.clientY, C);
     g = { a, k, id: e.pointerId, x0: e.clientX, y0: e.clientY, w0, C, grab: at - faceAt(w0, k), scale, live: false, w: w0, tag: "", removing: false, spec0: spec, touch: e.pointerType === "touch" };
     box.setPointerCapture(e.pointerId);

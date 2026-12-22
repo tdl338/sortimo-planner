@@ -1240,3 +1240,17 @@ dialog.gl-save h3 { margin:0 0 6px; }
   .dv-dbar .btn.sm { min-height:44px; min-width:44px; }
   .dv-dbar .dv-mm { display:none; }
 }
+/* N-10: on a phone or touch screen, the divider bar, the warnings and the Dividers group come right under the drawing. */
+@media (max-width: 900px), (pointer: coarse) {
+  .step-bins .bin-edit { display:flex; flex-direction:column; gap:12px; }
+  .step-bins .gb-view, .step-bins .gb-side { display:contents; }
+  .step-bins .gb-bin { order:0; }
+  .step-bins .gb-form { order:1; }
+  .step-bins .gb-where { order:2; margin-top:0; }
+  .step-bins .gb-form > fieldset:first-of-type { display:flex; flex-direction:column; gap:10px; }
+  .step-bins .gb-form > fieldset:first-of-type > .dv-dbar, .step-bins .gb-form > fieldset:first-of-type > .dv-warn { order:-1; }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  body:has(#pane-top:not([hidden])) #bin-form { display:flex; flex-direction:column; }
+  body:has(#pane-top:not([hidden])) #bin-form > .grp-div { order:-1; }
+}
