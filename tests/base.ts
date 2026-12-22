@@ -1,4 +1,4 @@
-import { test as base } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 export * from "@playwright/test";
 
 /** T192: many specs build a project in the page with the schema 3 shapes (a type has name/tint and versions with a spec;
@@ -32,3 +32,30 @@ export const test = base.extend({
     await use(page);
   },
 });
+
+/** T187: the edge label, holder and card fields are in the Workshop's "Labels" view. */
+export async function openLabels(page: Page) {
+  const view = page.locator('#ws-view input[value="holders"]');
+  if (!(await view.isChecked())) await page.locator("#ws-view label", { hasText: "Labels" }).click();
+  await expect(view).toBeChecked();
+}
+
+/** Set the divider ratios of the open bin. They have no field (T188): the hidden inputs the divider control writes. */
+export async function setZones(page: Page, x?: string, y?: string) {
+  for (const [name, v] of [["zonesX", x], ["zonesY", y]] as const) {
+    if (v === undefined) continue;
+    await page.locator(`#bin-form input[name="${name}"]`).evaluate((i: HTMLInputElement, value) => {
+      i.value = value;
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+    }, v);
+  }
+}
+
+/** Put a card holder on a divider face ("column,row,face") in the Labels view. */
+export async function addHolder(page: Page, key: string) {
+  await openLabels(page);
+  const picker = page.locator("#label-picker"), cell = picker.locator(`[data-cell="${key.split(",").slice(0, 2).join(",")}"]`);
+  if ((await cell.getAttribute("aria-pressed")) !== "true") await cell.click();
+  await picker.locator(`[data-add="${key}"]`).click();
+  await expect(picker.locator(`li[data-entry="${key}"]`)).toHaveCount(1);
+}

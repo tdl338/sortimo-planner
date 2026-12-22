@@ -19,7 +19,7 @@ import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
 import { createAutoRender, cachePut, renderKey } from "./auto-render.ts";
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
-import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
+import { issueText, labelPickerHtml, mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
 import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, noFitLines, openDivState, topSvg, touchUi, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
 import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
@@ -31,8 +31,7 @@ let preview: BinPreview | null = null;
 // OpenSCAD WASM always prints this; it only means translations are not bundled.
 const HARMLESS = [/^Could not initialize localization/];
 const ENTRY = "sortimo_bin_v1.3.scad";
-const EDGES: Edge[] = ["back", "front", "left", "right"];
-let spec: BinSpec = newBinSpec();
+let spec: BinSpec = newBinSpec(); // T202: the Settings defaults
 /** T157 O-5 (lead R18): no Case select. The case is the open loose bin's; for a type, the shortest case it sits in,
  * else the shortest case in the project (320 if none), so "fits" is never wrong. */
 function wsCaseKind(): CaseKind {
@@ -128,15 +127,6 @@ const escH = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`
 /** Customizer ranges (the generator does not check them): out-of-range or empty becomes the nearest end, or the default. */
 const clamp = (v: number, lo: number, hi: number, dflt: number) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : dflt);
 
-const opt = (vals: readonly string[], cur: string, label: (v: string) => string = (v) => v) =>
-  vals.map((v) => `<option value="${v}"${v === cur ? " selected" : ""}>${label(v)}</option>`).join("");
-/** Edges as the person names them: hinge (back) / handle (front) / left / right. */
-/** M-07: the label edge as the Hinge · Handle · Left · Right segment that guided step 3 uses. */
-const edgeSegHtml = (cur: Edge, rotated: string) =>
-  (rotated ? `<p class="ep-rotated" role="note"><b>Rotated to fit.</b> ${rotated} The label edge is your choice, separate from the rotation.</p>` : "") +
-  `<div class="seg ws-edge" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label data-edge="${e}"><input type="radio" name="labelEdge" value="${e}"${cur === e ? " checked" : ""}><span>${cap(EDGE_LABEL[e])}</span></label>`).join("")}</div>`;
-const edgeText = (v: string) => (v in EDGE_LABEL ? `${EDGE_LABEL[v as Edge]}${v === "back" || v === "front" ? ` (${v})` : ""}` : v);
-
 /** Number field with -/+ buttons (0.5 cell steps). */
 const stepper = (name: string, label: string, v: number) =>
   `<div class="stepper"><span class="lbl">${label}</span><div class="step-row"><button type="button" class="ghost" data-step="${name}" data-d="-0.5" aria-label="${label} minus">−</button><input name="${name}" type="number" min="0.5" max="8" step="0.5" value="${v}" aria-label="${label}"><button type="button" class="ghost" data-step="${name}" data-d="0.5" aria-label="${label} plus">+</button></div></div>`;
@@ -195,12 +185,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <input id="bin-name" class="ws-title" aria-label="Bin name" value="${escH((eb && designBin(eb).name) ?? looseName())}" placeholder="Name this bin">
         <span class="ws-chip" id="ws-chip" data-testid="ws-chip"></span><button type="button" class="ghost" id="ws-undo" hidden>Undo changes</button>
         <div class="ws-tabs">
-        <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["3d", "3D"], ["top", "Top"], ["section", "Section"], ["holders", "Card holders"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
+        <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["3d", "3D"], ["top", "Top"], ["section", "Section"], ["holders", "Labels"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
         <span class="muted ws-hint" id="ws-view-hint"></span>
         </div>
       </div>
       <ul class="issues" id="issues"></ul>
-      <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
+      <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker">${labelPickerHtml(spec, { rotated: eb ? rotatedNote(store.project, eb.id, spec) : "" })}</div></div>
       <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><div class="dv-dbar" id="dv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="dv-warn" data-testid="dv-warn" role="status" hidden></div><div class="dv-nofit" id="dv-nofit" data-testid="dv-nofit" role="status" hidden></div><p class="dv-note muted" id="dv-note" data-testid="dv-note" role="status"></p><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
       <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" || wsView === "top" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
@@ -245,22 +235,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <div class="dv-blocks wide" id="dv-blocks">${dividerBlocksHtml(spec, (dv ??= openDivState(spec)))}</div>
         <label class="range-line" data-needs="dividers"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
         <label data-needs="dividers">Divider thickness (mm)<input name="dividerThickness" type="number" min="${DIVIDER_RANGE.min}" max="${DIVIDER_RANGE.max}" step="0.1" value="${spec.dividerThickness ?? DEFAULT_BIN.dividerThickness}"></label>
-        <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
-          <div class="zr-pair"><label>Across (ratios)<input name="zonesX" value="${escH(spec.zonesX)}"></label><label>Front to back (ratios)<input name="zonesY" value="${escH(spec.zonesY)}"></label></div>
-          <label data-needs="divcode">Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
-            <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker fills this in, and typing here updates the picker.</small></label>
-        </details>
-      </fieldset>
-      <fieldset class="grp"><legend>Label</legend>
-        <label class="check wide"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
-        <div class="wide" data-needs="label"><span class="lbl">Label edge</span>${edgeSegHtml(spec.labelEdge, eb ? rotatedNote(store.project, eb.id, spec) : "")}</div>
-        <label data-needs="label shelf">Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
-        <label data-needs="label">Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
-        <label data-needs="label">Label text<input name="labelText" maxlength="40"></label>
-        <label data-needs="label shelf">Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
-        <div class="wide" data-needs="label"><span class="lbl">Label style</span><div class="seg" role="radiogroup" aria-label="Label style">${(Object.entries(LABEL_STYLE_NAME) as [LabelStyle, string][]).map(([v, t]) => `<label><input type="radio" name="labelStyle" value="${v}"${spec.labelStyle === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
-        <label data-needs="label slot">Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
-        <label data-needs="label slot">Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
+        <!-- T188: the ratios are storage only (spec and links); the divider control writes them here for read(). -->
+        <input type="hidden" name="zonesX" value="${escH(spec.zonesX)}"><input type="hidden" name="zonesY" value="${escH(spec.zonesY)}">
       </fieldset>
       <fieldset class="grp"><legend>Scoops <span class="muted size-hint">finger scoops, per wall</span></legend>
         <div class="wide chips" role="group" aria-label="Scoop walls">${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="chip-check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""} aria-label="Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall"><span>${cap(EDGE_LABEL[w.toLowerCase() as Edge])}</span></label>`).join("")}</div>
@@ -271,13 +247,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label class="check"><input name="stackingLip" type="checkbox"${spec.stackingLip ? " checked" : ""}> Stacking lip</label>
         <label data-needs="lip">Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
           <small>Counts inside the chosen height.</small></label>
-      </fieldset>
-      <fieldset class="grp" id="card-form" data-needs="cards"><legend>Label cards</legend>
-        <label>Card text<input name="cardText" maxlength="30" aria-describedby="card-text-help"></label>
-        <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="${spec.cardTextSize}"></label>
-        <label class="check wide cards-toggle"><input name="cardsInExport" type="checkbox"${spec.cardsInExport ? " checked" : ""}> <span id="cards-n">0 cards</span> <span>· Add to export</span></label>
-        <small class="wide" id="card-text-help">Card text is used by every holder that has no text of its own. Cards are rendered with the export; the toggle is saved with the bin.</small>
-        <p class="wide muted cards-list" id="cards-list"></p>
       </fieldset>
     </form>
     <div class="lib-bar ws-save">
@@ -312,13 +281,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
   const progress = $<HTMLProgressElement>("progress");
 
-  // Divider-label picker (WS-07). Picker -> code goes through the field and read(); read() never writes the field.
-  const labelsIn = form.elements.namedItem("dividerLabels") as HTMLInputElement;
-  const cardTextIn = form.elements.namedItem("cardText") as HTMLInputElement;
+  // Labels view (WS-07, A45). `spec` holds the holder code.
+  const setLabels = (t: string) => { spec = { ...spec, dividerLabels: t.trim() }; };
   const picker: LabelPicker = mountLabelPicker($("label-picker"), {
-    getText: () => labelsIn.value,
-    setText: (t) => { labelsIn.value = t; read(); },
-    getCardText: () => cardTextIn.value,
+    form,
+    getText: () => spec.dividerLabels,
+    setText: (t) => { setLabels(t); read(); },
+    read: () => read(),
     // K-20: the picker is filled with the bin's tint (the same one the preview uses).
     getTint: () => { const L = looseNow(); return eb ? binTint(designBin(eb)) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.bin?.tint }) : tintFor($<HTMLInputElement>("bin-name").value.trim() || `${spec.footprintX}x${spec.footprintY}`); },
     setHolderText: (k, t) => { spec = { ...spec, holderTexts: withHolderText(spec.holderTexts, k, t) }; read(); },
@@ -346,7 +315,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const applyDiv = (c: DivChange) => {
     if (c.zonesX !== undefined) (form.elements.namedItem("zonesX") as HTMLInputElement).value = c.zonesX;
     if (c.zonesY !== undefined) (form.elements.namedItem("zonesY") as HTMLInputElement).value = c.zonesY;
-    if (c.holders) { labelsIn.value = c.holders.dividerLabels; spec = { ...spec, holderTexts: c.holders.holderTexts }; }
+    if (c.holders) { setLabels(c.holders.dividerLabels); spec = { ...spec, holderTexts: c.holders.holderTexts }; }
     // N-07: say it once under the drawing when holders went with a divider.
     const d = c.holders?.dropped ?? 0;
     $("dv-note").textContent = d ? `${d} card holder${d === 1 ? "" : "s"} went with the divider.` : "";
@@ -370,7 +339,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   // N-07a: while Top shows, the red box under the drawing replaces checkBin's own no-room holder lines.
   const showIssues = () => {
     const shown = wsView === "top" && noFitLines(spec).length ? lastIssues.filter((i) => !(i.code === "divider-label" && / mm clear/.test(i.message))) : lastIssues;
-    issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
+    issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: issueText(spec, i.message) })));
   };
   // T160: the real render comes by itself when the form rests, while the 3D view shows.
   const auto = createAutoRender(ENTRY, (r, asked, stale) => {
@@ -398,6 +367,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   $("ws-view").addEventListener("change", (e) => showView((e.target as HTMLInputElement).value as WsView));
 
   const read = () => {
+    // The fields of the Labels view belong to the form (form="bin-form"), so FormData and form.elements have them.
     const f = new FormData(form);
     // Read from the element: FormData skips disabled fields (scoop radius, lip height).
     const n = (k: string) => Number((form.elements.namedItem(k) as HTMLInputElement | null)?.value ?? f.get(k));
@@ -417,7 +387,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       cardThickness: clamp(n("cardThickness"), 0.3, 1, DEFAULT_BIN.cardThickness),
       wallThickness: thicknessIn(n("wallThickness"), WALL_RANGE),
       dividerThickness: thicknessIn(n("dividerThickness"), DIVIDER_RANGE),
-      dividerLabels: s("dividerLabels").trim(),
       scoopFront: f.has("scoopFront"), scoopBack: f.has("scoopBack"), scoopLeft: f.has("scoopLeft"), scoopRight: f.has("scoopRight"),
       scoopRadius: clamp(n("scoopRadius"), 5, 30, DEFAULT_BIN.scoopRadius),
       stackingLip: f.has("stackingLip"),
@@ -441,10 +410,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       label: spec.label, shelf: !slot, slot,
       scoop: spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight,
       lip: spec.stackingLip, dividers: hasDiv,
-      divcode: hasDiv || !!spec.dividerLabels.trim(), // a stale code stays visible so it can be cleared
+      depth: (spec.label && slot) || !!spec.dividerLabels.trim(), // they set the holder's fit too
       cards: (spec.label && slot) || !!spec.dividerLabels.trim(),
     };
-    form.querySelectorAll<HTMLElement>("[data-needs]").forEach((e) => (e.hidden = !e.dataset.needs!.split(" ").every((k) => applies[k])));
+    el.querySelectorAll<HTMLElement>("[data-needs]").forEach((e) => (e.hidden = !e.dataset.needs!.split(" ").every((k) => applies[k])));
     const { bedX, bedY } = store.project.settings;
     const issues = checkBin(spec, { caseKind: wsCaseKind(), bedX, bedY });
     const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM;

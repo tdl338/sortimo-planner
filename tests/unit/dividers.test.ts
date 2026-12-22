@@ -1,4 +1,6 @@
 // Lane N: the divider math. Every worked example in the spec and every check in the designer's divider-math.mjs.
+import { flipInside } from "../../src/model/resize.ts";
+import { DEFAULT_BIN as BIN0 } from "../../src/model/bin.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BIN_FLOOR_MM, DEFAULT_BIN, geometry, zoneRatios } from "../../src/model/bin.ts";
@@ -65,4 +67,20 @@ test("renumberHolders moves the code and the texts together; odd entries pass th
   const y = renumberHolders({ dividerLabels: "0,1,front; 0,0,back", holderTexts: [] }, "y", { remove: 0 });
   assert.deepEqual(y.dividerLabels, "");
   assert.equal(y.dropped, 2);
+});
+
+// T185: a holder on an outer wall stays on that wall when dividers come, go, or the bin is turned.
+test("outer-wall holders keep their wall through add, remove, merge and flip", () => {
+  const one = { dividerLabels: "0,0,left; 0,0,right; 0,0,front; 0,0,back", holderTexts: [["0,0,right", "R"]] as [string, string][] };
+  const x = renumberHolders(one, "x", { add: 0, w: [50, 45] });
+  assert.equal(x.dividerLabels, "0,0,left; 1,0,right; 0,0,front; 0,0,back");
+  assert.deepEqual(x.holderTexts, [["1,0,right", "R"]]);
+  assert.equal(renumberHolders(one, "y", { add: 0, w: [45, 50] }).dividerLabels, "0,1,left; 0,1,right; 0,0,front; 0,1,back"); // side walls follow the wider row
+  assert.deepEqual(renumberHolders(x, "x", { remove: 0 }), { ...one, dropped: 0 });
+  // Two back-wall holders land on one face when their columns merge: the left one stays, with its text.
+  const two = { dividerLabels: "1,0,back; 0,0,back", holderTexts: [["0,0,back", "L"], ["1,0,back", "Rr"]] as [string, string][] };
+  assert.deepEqual(renumberHolders(two, "x", { remove: 0 }), { dividerLabels: "0,0,back", holderTexts: [["0,0,back", "L"]], dropped: 1 });
+  const f = flipInside({ ...BIN0, zonesX: "1,1", zonesY: "1,1", dividerLabels: "0,0,left; 1,1,back", holderTexts: [["0,0,left", "L"]] });
+  assert.equal(f.dividerLabels, "1,1,right; 0,0,front");
+  assert.deepEqual(f.holderTexts, [["1,1,right", "L"]]);
 });

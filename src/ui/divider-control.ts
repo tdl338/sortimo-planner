@@ -3,7 +3,7 @@
 // plus the flat Top drawing from planOf(). Nothing here keeps state of its own: the caller holds a DivState
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
 import { CARD_LENGTHS, BIN_FLOOR_MM, geometry, holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
-import { faceStatuses, innerFaces, planOf } from "../model/label-picker.ts";
+import { FACES, faceStatuses, planOf } from "../model/label-picker.ts";
 import { FINGER, add, cavityOf, faceAt, fractions, thickOf, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 
@@ -238,12 +238,13 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   // N-04a: card holders at their real place, shown only.
   const { faces } = faceStatuses(s, plan);
   out.push(`<defs><pattern id="${idp}-hatch" patternUnits="userSpaceOnUse" width="${n2(4 * k)}" height="${n2(4 * k)}" patternTransform="rotate(45)"><rect width="${n2(4 * k)}" height="${n2(4 * k)}" fill="#f6d5d5"/><rect width="${n2(1.5 * k)}" height="${n2(4 * k)}" fill="#a12d2d"/></pattern></defs>`);
-  for (const cell of plan.cells) for (const f of innerFaces(plan, cell.i, cell.j)) {
+  for (const cell of plan.cells) for (const f of FACES) {
     const key = `${cell.i},${cell.j},${f}`, st = faces.get(key);
     if (!st?.placed) continue;
     const vert = f === "left" || f === "right", along = vert ? cell.y1 - cell.y0 : cell.x1 - cell.x0;
     const len = Math.min((st.cardLength ?? 20) + 3, along), dep = Math.max(1.6, 7 * k);
-    const mid = vert ? (cell.y0 + cell.y1) / 2 : (cell.x0 + cell.x1) / 2;
+    // Where the generator puts the holder; a skipped one has no place, so it is hatched mid-face.
+    const mid = (vert ? st.y : st.x) ?? (vert ? (cell.y0 + cell.y1) / 2 : (cell.x0 + cell.x1) / 2);
     const [x0, y0, x1, y1] = vert
       ? (f === "left" ? [cell.x0, mid - len / 2, cell.x0 + dep, mid + len / 2] : [cell.x1 - dep, mid - len / 2, cell.x1, mid + len / 2])
       : (f === "front" ? [mid - len / 2, cell.y0, mid + len / 2, cell.y0 + dep] : [mid - len / 2, cell.y1 - dep, mid + len / 2, cell.y1]);

@@ -1,6 +1,6 @@
 // T146 (A38): the Workshop shows only the options that apply to the current choices,
 // and a hidden field keeps its value, so switching back restores it.
-import { expect, test, type Locator } from "./base";
+import { expect, test, type Locator, openLabels, setZones } from "./base";
 import { goHash } from "./reload";
 
 async function pick(input: Locator) {
@@ -10,7 +10,8 @@ async function pick(input: Locator) {
 
 test("options hide when they do not apply and keep their values", async ({ page }) => {
   await goHash(page, "#workshop");
-  const form = page.locator("#bin-form");
+  await openLabels(page);
+  const form = page.locator(".workshop");
   const f = (n: string) => form.locator(`[name="${n}"]`);
   const label = f("label");
   if (!(await label.isChecked())) await label.check();
@@ -52,11 +53,8 @@ test("options hide when they do not apply and keep their values", async ({ page 
   await expect(f("lipHeight")).toBeVisible();
 
   // Divider options appear only once there is a divider.
-  await page.locator("#adv-labels").evaluate((d: HTMLDetailsElement) => (d.open = true));
   await expect(f("dividerHeight")).toBeHidden();
   await expect(f("dividerLabels")).toBeHidden();
-  await f("zonesX").fill("1,1");
-  await f("zonesX").dispatchEvent("change");
+  await setZones(page, "1,1");
   await expect(f("dividerHeight")).toBeVisible();
-  await expect(f("dividerLabels")).toBeVisible();
 });

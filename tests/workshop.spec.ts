@@ -1,6 +1,6 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
-import { expect, test, type Locator } from "./base";
+import { expect, test, type Locator, openLabels, setZones, addHolder } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -45,12 +45,12 @@ test.describe("I-13 layout", () => {
     await expect(chip).toHaveText("3 × 2 · H63 v2 not saved");
   });
 
-  test("the centre column switches between the holder picker and the 3D view", async ({ page }) => {
+  test("the centre column switches between the Labels view and the 3D view", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await goHash(page, "#workshop");
     await expect(page.locator("#bin-preview canvas")).toBeVisible();
     await expect(page.locator("#label-picker")).toBeHidden();
-    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    await page.locator("#ws-view label", { hasText: "Labels" }).click();
     await expect(page.locator("#label-picker svg.lp-plan")).toBeVisible();
     await expect(page.locator("#bin-preview")).toBeHidden();
     await page.locator("#ws-view label", { hasText: "3D" }).click();
@@ -66,7 +66,7 @@ test("phone: the workshop is one column and nothing scrolls sideways", async ({ 
   expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth)).toBe(true);
   const a = await page.locator(".ws-pane:not([hidden])").first().boundingBox(), b = await page.locator(".ws-side").boundingBox(); // T157: .ws-main is display:contents on a phone
   expect(b!.y).toBeGreaterThanOrEqual(a!.y + a!.height - 1);
-  await page.locator("#ws-view label", { hasText: "Card holders" }).tap();
+  await page.locator("#ws-view label", { hasText: "Labels" }).tap();
   await expect(page.locator("#label-picker svg.lp-plan")).toBeVisible();
   await expect(page.locator("#ws-chip")).toBeVisible();
 });
@@ -74,7 +74,8 @@ test("phone: the workshop is one column and nothing scrolls sideways", async ({ 
 test.describe("I-15 control styles", () => {
   test("label style is a segmented Shelf / Horizontal slot / Vertical slot, scoops are wall chips, Size says up to 6 × 8", async ({ page }) => {
     await goHash(page, "#workshop");
-    const form = page.locator("#bin-form");
+    await openLabels(page);
+    const form = page.locator(".workshop");
     await expect(form.locator("legend", { hasText: "Size" })).toContainText("up to 6 × 8");
     // No select or plain checkbox row for these any more.
     await expect(form.locator('select[name="labelStyle"]')).toHaveCount(0);
@@ -102,18 +103,18 @@ test.describe("I-15 control styles", () => {
   test("label cards: 'n cards · Add to export' replaces the Render button, and the cards reach the Export queue", async ({ page }) => {
     await goHash(page, "#workshop");
     await expect(page.locator("#render-card")).toHaveCount(0);
-    const form = page.locator("#bin-form");
+    await openLabels(page);
+    const form = page.locator(".workshop");
     await form.locator('input[name="footprintX"]').fill("3");
     await form.locator('input[name="footprintY"]').fill("2");
-    await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
-    await form.locator('input[name="zonesX"]').fill("1,2,1");
-    await form.locator('input[name="zonesY"]').fill("1,1");
+    await setZones(page, "1,2,1", "1,1");
     await form.locator('input[name="labelText"]').fill("Bits");
     await pick(form.locator('input[name="labelStyle"][value="slot"]'));
     const toggle = page.locator(".cards-toggle");
     await expect(toggle).toContainText("1 card · Add to export"); // the label slot
     await page.evaluate(() => { (window as any).sortimo.dividerTest = 1; });
-    await form.locator('input[name="dividerLabels"]').fill("0,0,right; 1,0,right");
+    await addHolder(page, "0,0,right");
+    await addHolder(page, "1,0,right");
     await expect(toggle).toContainText("3 cards · Add to export");
     await expect(page.locator("#cards-list")).toContainText("“Bits” 30 mm (label slot)");
     await expect(page.locator("#cards-list")).toContainText("2 × “Label” 30 mm");
@@ -145,8 +146,8 @@ test.describe("I-15 control styles", () => {
     await reloadFresh(page);
     await goHash(page, "#workshop");
     await page.locator("#ws-lib-list li.lib-card").first().click();
-    await expect(page.locator('#bin-form input[name="cardText"]')).toHaveValue("Label");
-    await expect(page.locator('#bin-form input[name="cardsInExport"]')).not.toBeChecked();
+    await expect(page.locator('#label-picker input[name="cardText"]')).toHaveValue("Label");
+    await expect(page.locator('#label-picker input[name="cardsInExport"]')).not.toBeChecked();
     await expect(page.locator("#ws-chip")).toContainText("v1 saved");
   });
 });
@@ -154,13 +155,11 @@ test.describe("I-15 control styles", () => {
 test.describe("I-14 per-holder card text", () => {
   async function threeByTwo(page: import("@playwright/test").Page) {
     await goHash(page, "#workshop");
-    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
-    const form = page.locator("#bin-form");
+    await openLabels(page);
+    const form = page.locator(".workshop");
     await form.locator('input[name="footprintX"]').fill("3");
     await form.locator('input[name="footprintY"]').fill("2");
-    await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
-    await form.locator('input[name="zonesX"]').fill("1,2,1");
-    await form.locator('input[name="zonesY"]').fill("1,1");
+    await setZones(page, "1,2,1", "1,1");
     return form;
   }
 
@@ -184,8 +183,6 @@ test.describe("I-14 per-holder card text", () => {
     await expect(rows.nth(1).locator("input.lp-text")).toHaveAttribute("placeholder", "Label");
     await form.locator('input[name="cardText"]').fill("Std");
     await expect(rows.nth(1).locator("input.lp-text")).toHaveAttribute("placeholder", "Std");
-    // The code the generator gets is untouched by the texts.
-    await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("0,0,right; 1,0,right");
 
     // Saved with the bin, keyed by holder; removing a holder drops its text; the texts show on a reload from the library.
     await page.locator("#bin-name").fill("Nuts");
@@ -193,8 +190,9 @@ test.describe("I-14 per-holder card text", () => {
     await page.click("#sv-go");
     const spec = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec);
     expect(spec.holderTexts).toEqual([["0,0,right", "M5 nuts"]]);
+    expect(spec.dividerLabels).toBe("0,0,right; 1,0,right"); // the code the generator gets is untouched by the texts
     expect(spec.cardText).toBe("Std");
-    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    await page.locator("#ws-view label", { hasText: "Labels" }).click();
     await expect(p.locator('li[data-entry="0,0,right"] input.lp-text')).toHaveValue("M5 nuts");
     await p.locator('li[data-entry="0,0,right"] button[data-remove]').click();
     await expect(p.locator("li.ok")).toHaveCount(1);
@@ -215,7 +213,7 @@ test.describe("I-14 per-holder card text", () => {
     await page.locator("#bin-name").fill("T");
     await page.click("#save-open");
     await page.click("#sv-go");
-    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    await page.locator("#ws-view label", { hasText: "Labels" }).click();
     await p.locator("input.lp-text").fill("Own");
     await expect(page.locator("#ws-chip")).toContainText("v2 not saved");
     await page.click("#save-open");
@@ -228,12 +226,11 @@ test.describe("I-14 per-holder card text", () => {
 
   test("legend beside the picker (K-20); the no-fit reason is shown at its face", async ({ page }) => {
     await goHash(page, "#workshop");
-    await page.locator("#ws-view label", { hasText: "Card holders" }).click();
+    await page.locator("#ws-view label", { hasText: "Labels" }).click();
     const form = page.locator("#bin-form");
     await form.locator('input[name="footprintX"]').fill("0.5");
     await form.locator('input[name="footprintY"]').fill("2");
-    await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
-    await form.locator('input[name="zonesY"]').fill("1,1");
+    await setZones(page, undefined, "1,1");
     const p = page.locator("#label-picker");
     const legend = p.locator(".lp-legend");
     await expect(legend).toContainText("Holder with card");

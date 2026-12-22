@@ -1,5 +1,5 @@
 // Lane N (T122) N-02..N-04: the Workshop's divider control (− / + and Equal · Custom per direction) and the flat Top drawing.
-import { expect, test } from "./base";
+import { expect, test, setZones, addHolder } from "./base";
 import { goHash } from "./reload";
 
 test("Across: + / − save equal ratios; Custom shows Top, + splits the widest space; Equal and back restores it", async ({ page }) => {
@@ -23,8 +23,7 @@ test("Across: + / − save equal ratios; Custom shows Top, + splits the widest s
   await expect(svg).toHaveAttribute("data-nx", "2");
 
   // Worked example: 40,56.5 then + gives 40,27,28.
-  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
-  await zx.fill("40,56.5");
+  await setZones(page, "40,56.5");
   await expect(page.getByTestId("dv-cap-x")).toHaveText("40 · 56.5 mm");
   await across.getByRole("button", { name: "Across: one space more" }).click();
   await expect(zx).toHaveValue("40,27,28");
@@ -43,9 +42,8 @@ test("Top draws the label shelf at its edge and a card holder; − takes the hol
   await goHash(page, "#workshop");
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("2");
-  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
-  await form.locator('input[name="zonesX"]').fill("1,1");
-  await form.locator('input[name="dividerLabels"]').fill("0,0,right");
+  await setZones(page, "1,1");
+  await addHolder(page, "0,0,right");
   await page.getByRole("radiogroup", { name: "Centre view" }).getByText("Top", { exact: true }).click();
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   await expect(svg.locator('.dv-holder[data-holder="0,0,right"]')).toHaveCount(1);
@@ -55,7 +53,6 @@ test("Top draws the label shelf at its edge and a card holder; − takes the hol
   expect(shelf!.y).toBeLessThan(cell!.y + cell!.height / 2);
   await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space less" }).click();
   await expect(form.locator('input[name="zonesX"]')).toHaveValue("1");
-  await expect(form.locator('input[name="dividerLabels"]')).toHaveValue("");
   await expect(svg.locator(".dv-holder")).toHaveCount(0);
   await expect(page.getByTestId("dv-note")).toHaveText("1 card holder went with the divider.");
 });
@@ -67,9 +64,8 @@ test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts 
   const across = form.locator('.dv-block[data-axis="x"]');
   await across.getByRole("button", { name: "Across: one space more" }).click();
   await across.getByText("Custom", { exact: true }).click();
-  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
   const zx = form.locator('input[name="zonesX"]');
-  await zx.fill("40,56.5");
+  await setZones(page, "40,56.5");
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   await expect(svg.locator('.dv-space[data-space="0,0"]')).toHaveAttribute("data-size", /^40 × /);
   // px per mm, from the drawn size and the viewBox.
@@ -88,7 +84,7 @@ test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts 
   await expect(zx).toHaveValue("55,41.5");
   await drag(-6.6); // 48.4: within 1.5 mm of 1/2 (48.25), so it snaps there
   await expect(zx).toHaveValue("1,1");
-  await zx.fill("40,56.5");
+  await setZones(page, "40,56.5");
   await drag(12, 0, "esc");
   await expect(zx).toHaveValue("40,56.5");
   await expect(svg.locator(".dv-bubble")).toHaveCount(0);
@@ -140,13 +136,12 @@ test("N-08: a narrow column is filled and warned about under the drawing; saving
   const across = form.locator('.dv-block[data-axis="x"]');
   await across.getByRole("button", { name: "Across: one space more" }).click();
   await across.getByText("Custom", { exact: true }).click();
-  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true));
   const sl = form.locator('input[name="scoopLeft"]');
   if ((await sl.count()) && (await sl.isChecked())) await sl.evaluate((i) => (i as HTMLInputElement).click());
-  await form.locator('input[name="zonesX"]').fill("14,82.5");
+  await setZones(page, "14,82.5");
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   await expect(svg.locator('.dv-cell.narrow[data-cell="0,0"]')).toHaveCount(1);
   await expect(page.getByTestId("dv-warn")).toHaveText("Left column is 14 mm wide. A finger needs about 20 mm.");
-  await form.locator('input[name="zonesX"]').fill("40,56.5");
+  await setZones(page, "40,56.5");
   await expect(page.getByTestId("dv-warn")).toBeHidden();
 });
