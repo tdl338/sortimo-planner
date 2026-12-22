@@ -37,10 +37,12 @@ export interface AutoRender {
   stop(): void;
 }
 
-export function createAutoRender(entry: string, show: (stl: ArrayBuffer, spec: BinSpec) => void, onState: (s: AutoState, key: string) => void): AutoRender {
+export function createAutoRender(entry: string, show: (stl: ArrayBuffer, spec: BinSpec, stale: boolean) => void, onState: (s: AutoState, key: string) => void): AutoRender {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let job: Job | null = null;
   let latest = "";
+  /** The last real render shown; a blocked spec keeps showing it, marked stale, instead of dropping to the sketch. */
+  let last: { stl: ArrayBuffer; spec: BinSpec } | null = null;
   const halt = () => {
     if (timer) { clearTimeout(timer); timer = null; }
     if (job) { const j = job; job = null; client().cancel(j.id); }
@@ -51,9 +53,9 @@ export function createAutoRender(entry: string, show: (stl: ArrayBuffer, spec: B
       if (key === latest && (timer || job)) return; // same bin already on its way (a tint or name change)
       halt();
       latest = key;
-      if (blocked) return onState("blocked", key);
+      if (blocked) { if (last) show(last.stl, last.spec, true); return onState("blocked", key); }
       const hit = cacheGet(key);
-      if (hit) { show(hit, spec); return onState("cached", key); }
+      if (hit) { last = { stl: hit, spec: structuredClone(spec) }; show(hit, spec, false); return onState("cached", key); }
       const asked = structuredClone(spec);
       onState("waiting", key);
       timer = setTimeout(async () => {
@@ -66,7 +68,7 @@ export function createAutoRender(entry: string, show: (stl: ArrayBuffer, spec: B
         if (r.exitCode === "cancelled") return;
         if (r.ok && r.stl) {
           cachePut(key, r.stl);
-          if (latest === key) { show(r.stl, asked); onState("done", key); }
+          if (latest === key) { last = { stl: r.stl, spec: asked }; show(r.stl, asked, false); onState("done", key); }
         } else if (latest === key) onState("failed", key);
       }, AUTO_DELAY_MS);
     },

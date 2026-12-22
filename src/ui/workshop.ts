@@ -285,7 +285,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   // T113: the caption says which the 3D view shows: the live sketch or the generator's real render.
   function previewCaption() {
     const cap = el.querySelector("#bin-preview-cap");
-    if (cap) cap.textContent = preview?.source() === "render" ? "real render (OpenSCAD) · edit a field to go back to the live drawing" : "drawn in the browser, no render";
+    if (cap) cap.textContent = preview?.source() === "render" && staleRender ? "last real render · these settings cannot be made, see the notes" : preview?.source() === "render" ? "real render (OpenSCAD) · edit a field to go back to the live drawing" : "drawn in the browser, no render";
   }
   const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
   const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
@@ -351,9 +351,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
   };
   // T160: the real render comes by itself when the form rests, while the 3D view shows.
-  const auto = createAutoRender(ENTRY, (stl, asked) => {
-    if (!el.isConnected || !preview || renderKey(asked) !== renderKey(spec)) return;
-    try { preview.showRender(stl, asked); } catch { /* the sketch stays */ }
+  let staleRender = false;
+  const auto = createAutoRender(ENTRY, (stl, asked, stale) => {
+    if (!el.isConnected || !preview || (!stale && renderKey(asked) !== renderKey(spec))) return;
+    try { preview.showRender(stl.slice(0), asked); } catch { return; /* the sketch stays */ }
+    staleRender = stale;
     previewCaption();
   }, (st) => { const h = document.getElementById("bin-preview"); if (h) h.dataset.auto = st; });
   const autoWant = () => {
@@ -998,6 +1000,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       viewer = null;
       if (preview && JSON.stringify(asked) === JSON.stringify(spec)) {
         if (wsView === "holders" || wsView === "top") showView("3d");
+        staleRender = false;
         try { preview.showRender(r.stl, asked); } catch (e) { status.textContent = `3D view could not show the render (${(e as Error).message}); the STL download still works.`; }
       }
       previewCaption();

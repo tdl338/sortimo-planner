@@ -25,12 +25,13 @@ test("the real render comes without Render STL; Undo shows the cached one at onc
   await expect(host).toHaveAttribute("data-auto", "cached");
   await expect(host).toHaveAttribute("data-source", "render");
   expect(await page.evaluate(() => (window as any).sortimo.autoCache.size())).toBe(2);
-  // A size the form blocks (7 x 7) does not render.
+  // A size the form blocks (7 x 7) does not render; the last real render stays, marked stale.
   await page.getByRole("radiogroup", { name: "Centre view" }).getByText("3D", { exact: true }).click();
   await fx.fill("7");
   await page.locator('#bin-form input[name="footprintY"]').fill("7");
   await page.locator('#bin-form input[name="footprintY"]').dispatchEvent("change");
   await expect(host).toHaveAttribute("data-auto", "blocked");
-  await expect(host).toHaveAttribute("data-source", "sketch");
+  await expect(host).toHaveAttribute("data-source", "render");
+  await expect(page.locator("#bin-preview-cap")).toContainText("last real render");
   expect(await page.evaluate(() => (window as any).__jobs)).toBe(0);
 });
