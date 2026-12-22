@@ -10,8 +10,11 @@ await p.waitForFunction(() => document.querySelector("#engine").textContent.incl
 console.log("engine:", await p.textContent("#engine"));
 // A45: the label text lives in the Labels view, and only shows while the bin has a label.
 await p.locator("#ws-view label", { hasText: "Labels" }).click();
-if (!(await p.locator('#label-picker input[name="label"]').isChecked())) await p.locator('#label-picker input[name="label"]').check();
-await p.fill('#label-picker input[name="labelText"]', "Live");
+// T229: the label is set in the Add label dialog (Edit when the bin has one, which is the default).
+if (await p.locator("#label-picker [data-edit-edge]").count()) await p.locator("#label-picker [data-edit-edge]").click();
+else { await p.locator("#lp-add").click(); await p.locator('#label-dialog .ld-tile[data-kind="shelf"]').click(); await p.locator("#label-dialog .ld-spot.free").first().click(); }
+await p.fill('#label-dialog [data-f="text"]', "Live");
+await p.locator("#ld-go").click();
 await p.locator("#ws-view label", { hasText: "3D" }).click();
 const [dl] = await Promise.all([
   p.waitForEvent("download", { timeout: 90000 }),
