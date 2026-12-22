@@ -20,7 +20,7 @@ test("placed bins stay on their version until updated (W-01)", () => {
   p.cases.push({ id: "c", kind: "320", placements: [{ ref: { id: "b1", version: 1 }, x: 0, y: 0, rot: 0 }, { ref: { id: "b1", version: 1 }, x: 1, y: 0, rot: 0 }] });
   const n = addVersion(p, "b1", { ...DEFAULT_BIN, magnets: false });
   assert.equal(placementsBehind(p, "b1", n), 2);
-  assert.equal(p.cases[0]!.placements[0]!.version, 1);
+  assert.equal(p.cases[0]!.placements[0]!.ref?.version, 1);
   assert.equal(updatePlacements(p, "b1", n), 2);
   assert.equal(placementsBehind(p, "b1", n), 0);
 });
@@ -59,7 +59,7 @@ test("copiesBehind lists place and fit per copy; updatePlacements only moves cho
     ["b:0", "F, 1\u20132", true, 95.5],
   ]);
   assert.equal(updatePlacements(p, "b1", n, new Set(["b:0"])), 1);
-  assert.deepEqual(p.cases.map((x) => x.placements.map((q) => q.version)), [[1, 1], [n]]);
+  assert.deepEqual(p.cases.map((x) => x.placements.map((q) => q.ref?.version)), [[1, 1], [n]]);
   assert.equal(copiesBehind(p, "b1", n).length, 2);
   // I-04: the plan's own labels; y counts from the handle, rows are named from the hinge.
   assert.equal(planPlace("320", { x: 3, y: 3, w: 1, h: 1 }), "C, 4");

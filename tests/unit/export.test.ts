@@ -105,11 +105,11 @@ test("exportItems: placed versions first with counts, equal specs merged, unplac
   addBin(p, "b", "Big", { ...DEFAULT_BIN, footprintX: 2 });
   addBin(p, "c", "Spare", { ...DEFAULT_BIN, footprintX: 9 });
   p.cases.push({ id: "c1", kind: "320", placements: [
-    { binId: "a", version: 1, x: 0, y: 0, rot: 0 },
-    { binId: "a", version: 2, x: 1, y: 0, rot: 0 },
-    { binId: "b", version: 1, x: 2, y: 0, rot: 0 },
+    { ref: { id: "a", version: 1 }, x: 0, y: 0, rot: 0 },
+    { ref: { id: "a", version: 2 }, x: 1, y: 0, rot: 0 },
+    { ref: { id: "b", version: 1 }, x: 2, y: 0, rot: 0 },
   ] });
-  p.cases.push({ id: "c2", kind: "120", placements: [{ binId: "b", version: 1, x: 0, y: 0, rot: 0 }] });
+  p.cases.push({ id: "c2", kind: "120", placements: [{ ref: { id: "b", version: 1 }, x: 0, y: 0, rot: 0 }] });
   const rows = exportItems(p);
   assert.deepEqual(rows.map((r) => [r.name, r.file, r.placed, !!r.blocked]), [
     ["Screws v1, v2", "Screws_v1", 2, false], // I-05: both versions are named
@@ -125,8 +125,8 @@ test("exportItems (I-05): a row of same-shape bins names each bin it covers", ()
   addBin(p, "a", "2x3", { ...DEFAULT_BIN, footprintX: 2, footprintY: 3 });
   addBin(p, "b", "2x3 (2)", { ...DEFAULT_BIN, footprintX: 2, footprintY: 3 });
   p.cases.push({ id: "c1", kind: "320", placements: [
-    { binId: "a", version: 1, x: 0, y: 0, rot: 0 },
-    { binId: "b", version: 1, x: 2, y: 0, rot: 0 },
+    { ref: { id: "a", version: 1 }, x: 0, y: 0, rot: 0 },
+    { ref: { id: "b", version: 1 }, x: 2, y: 0, rot: 0 },
   ] });
   const rows = exportItems(p);
   assert.deepEqual(rows.map((r) => [r.name, r.placed]), [["2x3 v1, 2x3 (2) v1", 2]]);
@@ -143,8 +143,8 @@ test("O-01: loose bins are export rows with no version; identical loose bins sha
   const c = { id: "c1", kind: "320" as const, placements: [] as import("../../src/model/project.ts").Placement[] };
   p.cases.push(c);
   const a = { ...DEFAULT_BIN, footprintX: 1, footprintY: 1, label: false };
-  c.placements.push({ id: "qa", spec: a, x: 0, y: 0, rot: 0 }, { id: "qb", spec: { ...a }, x: 1, y: 0, rot: 0 },
-    { id: "qc", spec: { ...a, footprintX: 2 }, name: "Holder", x: 0, y: 1, rot: 0 });
+  c.placements.push({ id: "qa", bin: { spec: a, name: "" }, x: 0, y: 0, rot: 0 }, { id: "qb", bin: { spec: { ...a }, name: "" }, x: 1, y: 0, rot: 0 },
+    { id: "qc", bin: { spec: { ...a, footprintX: 2 }, name: "Holder" }, x: 0, y: 1, rot: 0 });
   const rows = exportItems(p).filter((r) => r.kind !== "card");
   const one = rows.find((r) => r.name === "1 × 1")!;
   assert.match(one.key, /^loose\|/); // O-13: loose + the generator arguments
@@ -161,11 +161,11 @@ test("O-01: loose bins are export rows with no version; identical loose bins sha
 test("O-13: a reorder keeps a loose row's key; loose and linked of the same STL share a row; repeated file names get _2", () => {
   const p = newProject();
   const a = { ...DEFAULT_BIN, footprintX: 2, footprintY: 3, label: false };
-  p.library.push({ id: "w", name: "WAGO 221", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec: { ...a } }] });
+  p.library.push({ id: "w", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", bin: { spec: { ...a }, name: "WAGO 221" } }] });
   const c = { id: "c1", kind: "320" as const, placements: [
-    { id: "q1", binId: "w", version: 1, x: 0, y: 0, rot: 0 as const },
-    { id: "q2", spec: { ...a }, x: 2, y: 0, rot: 0 as const },
-    { id: "q3", spec: { ...a, magnets: !a.magnets }, name: "WAGO 221", x: 4, y: 0, rot: 0 as const },
+    { id: "q1", ref: { id: "w", version: 1 }, x: 0, y: 0, rot: 0 as const },
+    { id: "q2", bin: { spec: { ...a }, name: "" }, x: 2, y: 0, rot: 0 as const },
+    { id: "q3", bin: { spec: { ...a, magnets: !a.magnets }, name: "WAGO 221" }, x: 4, y: 0, rot: 0 as const },
   ] as import("../../src/model/project.ts").Placement[] };
   p.cases.push(c);
   const rows = exportItems(p).filter((r) => r.kind !== "card");
@@ -174,6 +174,6 @@ test("O-13: a reorder keeps a loose row's key; loose and linked of the same STL 
   c.placements.reverse();
   assert.ok(exportItems(p).some((r) => r.key === k));
   // Two loose bins with one name and different arguments: the second file is _2.
-  c.placements.push({ id: "q4", spec: { ...a, footprintX: 1 }, name: "WAGO 221", x: 6, y: 0, rot: 0 });
+  c.placements.push({ id: "q4", bin: { spec: { ...a, footprintX: 1 }, name: "WAGO 221" }, x: 6, y: 0, rot: 0 });
   assert.deepEqual(exportItems(p).filter((r) => r.kind !== "card" && !r.key.includes("@")).map((r) => r.file).sort(), ["WAGO_221", "WAGO_221_2"]);
 });
