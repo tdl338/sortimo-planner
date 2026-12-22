@@ -41,7 +41,8 @@ export class RenderClient {
   private pageBusy = false;
 
   /** `lazy` (T218): a worker for small echo-only runs (the rules entry): it fetches only the files a run names. */
-  constructor(private readonly opts: { lazy?: boolean } = {}) { this.spawn(); }
+  private readonly opts: { lazy?: boolean };
+  constructor(opts: { lazy?: boolean } = {}) { this.opts = opts; this.spawn(); }
 
   onChange(fn: Listener) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
