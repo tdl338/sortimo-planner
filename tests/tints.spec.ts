@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { reloadFresh, goHash } from "./reload";
+import { reloadFresh, goHash, addTypes, placeType } from "./reload";
 
 type Lib = { library: { name: string; tint?: string }[] };
 const lib = (page: import("@playwright/test").Page) =>
@@ -13,7 +13,8 @@ test.beforeEach(async ({ page }) => {
 
 test("rename and tint a bin in the Selected panel; tint shows on plan, card and export row (PL-06)", async ({ page }) => {
   await page.click('[data-add-case="320"]');
-  await page.click("#quick-add button");
+  await addTypes(page, [[2, 1]]); // O-03: a linked bin's name and color belong to its type
+  await placeType(page, "2x1");
   await page.locator("#grid g.bin").first().click();
   const before = (await lib(page))[0]!;
   await page.fill("#sel-name", "Screws");

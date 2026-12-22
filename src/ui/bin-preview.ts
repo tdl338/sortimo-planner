@@ -11,7 +11,7 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { withDefaults, type BinSpec } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 import { binParts, type BinParts } from "./bin-preview-csg.ts";
-import { binDetails, binShape, scoopFill, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
+import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
 
 export type PreviewView = "3d" | "top" | "section";
 
@@ -52,25 +52,12 @@ const box = (b: Box, mat: THREE.Material) => {
 
 /** A scoop fillet: the 2D profile (inward, up) extruded along the wall, then turned to the wall's edge. */
 function scoopMesh(c: Scoop, mat: THREE.Material): THREE.Mesh {
-  // T135: a height field over the floor near the path, z = floor + h(distance to the path), 1 mm steps.
-  const lo = [c.area[0], c.area[1]], hi = [c.area[2], c.area[3]];
-  const nx = Math.max(2, Math.ceil(hi[0]! - lo[0]!) + 1), ny = Math.max(2, Math.ceil(hi[1]! - lo[1]!) + 1);
-  const pos = new Float32Array(nx * ny * 3), h = new Float32Array(nx * ny), idx: number[] = [];
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const x = lo[0]! + ((hi[0]! - lo[0]!) * i) / (nx - 1), y = lo[1]! + ((hi[1]! - lo[1]!) * j) / (ny - 1), k = j * nx + i;
-    h[k] = scoopFill(c, x, y);
-    pos.set([x, y, 4 + h[k]! + 0.02], k * 3);
-  }
-  for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
-    const a = j * nx + i, b = a + 1, d = a + nx, e = d + 1;
-    if (h[a]! + h[b]! + h[d]! + h[e]! <= 0) continue;
-    idx.push(a, b, e, a, e, d);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  return new THREE.Mesh(geo, mat);
+  const m = new THREE.Mesh(new THREE.ExtrudeGeometry(poly(c.profile), { depth: c.len, bevelEnabled: false }), mat);
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+  const inward = c.edge === "front" ? Y : c.edge === "back" ? Y.clone().negate() : c.edge === "left" ? X : X.clone().negate();
+  const along = c.edge === "front" || c.edge === "back" ? X : Y;
+  m.applyMatrix4(new THREE.Matrix4().makeBasis(inward, Z, along).setPosition(c.origin[0], c.origin[1], 4));
+  return m;
 }
 
 interface Mats {

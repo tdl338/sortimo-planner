@@ -1,7 +1,7 @@
 // J-03: the app shell as on the frames: tabs Plan / Workshop / Assembly / Export, a project switcher
 // ("name ▾ · n cases"), "Library · n" and Share link in the top bar; About and How it works in the footer.
 import { test, expect } from "@playwright/test";
-import { reloadFresh, goHash, showLibrary } from "./reload";
+import { reloadFresh, goHash, showLibrary, addTypes, placeType } from "./reload";
 
 test.beforeEach(async ({ page }) => {
   await goHash(page, "./#planner");
@@ -25,6 +25,8 @@ test("tabs, Library · n, project switcher and footer links", async ({ page }) =
   await page.fill('#quick-add input[name="y"]', "1");
   await page.click("#quick-add button");
   await expect(page.locator("#project-cases")).toHaveText("· 1 case");
+  await expect(page.locator("#lib-btn")).toHaveText("Library · 0"); // O-03: that bin is loose; the button counts types
+  await addTypes(page, [[2, 1]]);
   await expect(page.locator("#lib-btn")).toHaveText("Library · 1");
 
   // Library · n from another tab opens the Plan with its library search focused.
@@ -72,7 +74,8 @@ test("tabs, Library · n, project switcher and footer links", async ({ page }) =
 
 test("T94: the library drawer has Library · n bins and closes; the Library button opens it again", async ({ page }) => {
   await page.click('[data-add-case="320"]');
-  await page.click("#quick-add button");
+  await addTypes(page, [[2, 1]]); // O-03: the library holds saved types
+  await placeType(page, "2x1");
   await showLibrary(page); // K-04: the new bin is selected, so the right rail shows it until the library is asked for
   const drawer = page.locator("#lib-drawer");
   await expect(drawer.locator("#lib-title")).toHaveText("Library · 1 bin");
