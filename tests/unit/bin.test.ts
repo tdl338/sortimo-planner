@@ -191,8 +191,8 @@ test("bed warning (G-06): 6x4 on 256x256 warns, fits after a bigger bed", () => 
 test("a placed bin too big for the bed shows in the planner checks (G-06)", async () => {
   const { caseIssues } = await import("../../src/model/layout.ts");
   const spec = { ...DEFAULT_BIN, footprintX: 6, footprintY: 4 };
-  const project: any = { settings: { bedX: 256, bedY: 256 }, library: [{ id: "b", name: "Big", versions: [{ n: 1, spec }] }], cases: [] };
-  const inst: any = { id: "c", kind: "320", placements: [{ binId: "b", version: 1, x: 0, y: 0, rot: 0 }] };
+  const project: any = { settings: { bedX: 256, bedY: 256 }, library: [{ id: "b", versions: [{ n: 1, bin: { spec, name: "Big" } }] }], cases: [] };
+  const inst: any = { id: "c", kind: "320", placements: [{ ref: { id: "b", version: 1 }, x: 0, y: 0, rot: 0 }] };
   assert.ok(caseIssues(project, inst).some((i) => i.level === "warn" && i.message.includes("does not fit the 256 x 256 mm print bed")));
 });
 

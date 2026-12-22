@@ -81,8 +81,8 @@ test("old specs without the fields read as 1.5; links and library diff carry the
   delete old.wallThickness; delete old.dividerThickness;
   assert.deepEqual(geometry(old as never).cavityAt(4), geometry(DEFAULT_BIN).cavityAt(4));
   const spec = { ...DEFAULT_BIN, wallThickness: 2.3, dividerThickness: 1.1 };
-  const p = { ...newProject(), library: [{ id: "b1", name: "T", versions: [{ n: 1, createdAt: "2026-12-22T00:00:00.000Z", spec }] }] };
-  const back = fromShareBytes(toShareBytes(p)).library[0]!.versions[0]!.spec;
+  const p = { ...newProject(), library: [{ id: "b1", versions: [{ n: 1, createdAt: "2026-12-22T00:00:00.000Z", bin: { spec, name: "T" } }] }] };
+  const back = fromShareBytes(toShareBytes(p)).library[0]!.versions[0]!.bin.spec;
   assert.equal(back.wallThickness, 2.3);
   assert.equal(back.dividerThickness, 1.1);
   assert.deepEqual(specChanges(DEFAULT_BIN, spec), ["wall thickness 1.5 → 2.3 mm", "divider thickness 1.5 → 1.1 mm"]);

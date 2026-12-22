@@ -57,10 +57,10 @@ test("vslot preview: a card on the wall and no shelf", () => {
 test("vslot survives a save file and a share link, and is named in version changes", () => {
   const p = {
     ...newProject(),
-    library: [{ id: "b1", name: "Bits", versions: [{ n: 1, createdAt: "2026-12-21T00:00:00.000Z", spec: vslot }] }],
+    library: [{ id: "b1", versions: [{ n: 1, createdAt: "2026-12-21T00:00:00.000Z", bin: { spec: vslot, name: "Bits" } }] }],
   };
-  assert.equal(parseProject(toFileText(p)).library[0]!.versions[0]!.spec.labelStyle, "vslot");
-  assert.equal(fromShareBytes(toShareBytes(p)).library[0]!.versions[0]!.spec.labelStyle, "vslot");
+  assert.equal(parseProject(toFileText(p)).library[0]!.versions[0]!.bin.spec.labelStyle, "vslot");
+  assert.equal(fromShareBytes(toShareBytes(p)).library[0]!.versions[0]!.bin.spec.labelStyle, "vslot");
   assert.ok(specChanges(DEFAULT_BIN, vslot).includes("label style shelf → vertical slot"));
 });
 
