@@ -150,16 +150,22 @@ export interface TopOpts {
   /** The selected divider (knobs filled). */
   sel?: { a: Axis; k: number } | null;
   /** While dragging: the two spaces beside it light up; `tag` is the snap name; `removing` once off the bin. */
-  drag?: { a: Axis; k: number; tag: string; removing: boolean; bubble: string } | null;
+  drag?: { a: Axis; k: number; tag: string; removing: boolean; bubble: string; finger?: { x: number; y: number } } | null;
   /** N-06: hovering an edge strip: where a new divider would go (mm of its middle), or no room. */
   hover?: { a: Axis; at: number; ok: boolean; bubble: string } | null;
+  /** N-10: touch sizes (28px knobs with 44px targets, 44px bar and edge strip). Default: a phone width or a coarse pointer. */
+  touch?: boolean;
 }
+
+/** N-10: phone or coarse pointer. */
+export const touchUi = () => typeof matchMedia === "function" && matchMedia("(max-width: 900px), (pointer: coarse)").matches;
 
 /** N-04: the flat top view, hinge at the top, handle at the bottom. Returns the SVG and the px-per-mm it used. */
 export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: string; scale: number } {
   const s = withDefaults(spec), plan = planOf(s), c = tintColors(tint), idp = o.idp ?? "dv";
   const rim = WALL + 2; // the wall plus a little of the rim, as in the frame
-  const gap = 26; // px for the edge captions
+  const touch = o.touch ?? touchUi();
+  const gap = touch ? 46 : 26; // px for the edge captions (N-10: room for the 44px edge strip)
   const ow = plan.w + 2 * rim, oh = plan.h + 2 * rim;
   const scale = o.scale ?? Math.max(0.5, Math.min(((o.maxW ?? 520) - 2 * gap) / ow, ((o.maxH ?? 520) - 2 * gap) / oh, 4.5));
   const k = 1 / scale; // mm per px
@@ -249,7 +255,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   }
   // N-06: a 24px strip outside the wall adds a divider: hinge and handle for Across, left and right for Front to back.
   if (o.modes) {
-    const sw = 24 * k, hw = plan.w / 2, hh = plan.h / 2;
+    const sw = (touch ? 44 : 24) * k, hw = plan.w / 2, hh = plan.h / 2;
     const cls = (a: Axis) => `dv-add${o.hover && o.hover.a === a && !o.hover.ok ? " full" : ""}`;
     if (o.modes.x === "custom") for (const e of ["back", "front"] as const)
       out.push(`<rect class="${cls("x")}" data-edge-add="x" data-edge="${e}" x="${n2(-hw)}" y="${n2(e === "back" ? -oh / 2 - sw : oh / 2)}" width="${n2(plan.w)}" height="${n2(sw)}"/>`);
@@ -274,21 +280,25 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     const a: Axis = n < plan.nx - 1 ? "x" : "y", ki = a === "x" ? n : n - (plan.nx - 1);
     if (o.modes![a] !== "custom") return;
     const on = (dr && dr.a === a && dr.k === ki) || (o.sel && o.sel.a === a && o.sel.k === ki);
-    const id = `data-dv-axis="${a}" data-dv-k="${ki}"`, hb = 8 * k, kr = 9 * k, off = kr + 1 * k;
+    const id = `data-dv-axis="${a}" data-dv-k="${ki}"`, hb = (touch ? 22 : 8) * k, kr = (touch ? 14 : 9) * k, off = kr + 1 * k, hr = 22 * k;
+    // N-10: an unseen 44px circle round each knob; drawn after the strips, so a knob wins over the strip.
+    const hit = (x: number, y: number) => touch ? `<circle class="dv-knob-hit" ${id} cx="${n2(x)}" cy="${n2(y)}" r="${n2(hr)}"/>` : "";
     const cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2;
     if (a === "x") {
       out.push(`<rect class="dv-bar" ${id} x="${n2(cx - hb)}" y="${n2(-oh / 2)}" width="${n2(2 * hb)}" height="${n2(oh)}"/>`);
-      for (const yy of [-oh / 2 - off, oh / 2 + off]) out.push(`<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(cx)}" cy="${n2(yy)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
+      for (const yy of [-oh / 2 - off, oh / 2 + off]) out.push(hit(cx, yy) + `<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(cx)}" cy="${n2(yy)}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
     } else {
       out.push(`<rect class="dv-bar" ${id} x="${n2(-ow / 2)}" y="${n2(Y(cy) - hb)}" width="${n2(ow)}" height="${n2(2 * hb)}"/>`);
-      for (const xx of [-ow / 2 - off, ow / 2 + off]) out.push(`<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(xx)}" cy="${n2(Y(cy))}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
+      for (const xx of [-ow / 2 - off, ow / 2 + off]) out.push(hit(xx, Y(cy)) + `<circle class="dv-knob${on ? " on" : ""}" ${id} cx="${n2(xx)}" cy="${n2(Y(cy))}" r="${n2(kr)}" stroke-width="${n2(2 * k)}"/>`);
     }
   });
   if (dr) {
     const d = plan.dividers[dr.a === "x" ? dr.k : plan.nx - 1 + dr.k];
     if (d) {
       const fsb = 12 * k, bw = dr.bubble.length * fsb * CHAR_EM + 16 * k, bh = 24 * k;
-      const bx = dr.a === "x" ? (d.x0 + d.x1) / 2 : -ow / 2 + bw / 2 + 4 * k, by = dr.a === "x" ? -oh / 2 + bh / 2 + 4 * k : Y((d.y0 + d.y1) / 2) - bh;
+      let bx = dr.a === "x" ? (d.x0 + d.x1) / 2 : -ow / 2 + bw / 2 + 4 * k, by = dr.a === "x" ? -oh / 2 + bh / 2 + 4 * k : Y((d.y0 + d.y1) / 2) - bh;
+      // N-10: with a finger, the bubble sits 56px above it, so the finger does not hide it.
+      if (dr.finger) { bx = Math.max(-vw / 2 + bw / 2, Math.min(vw / 2 - bw / 2, dr.finger.x)); by = Math.max(-vh / 2 + bh / 2, dr.finger.y - 56 * k); }
       out.push(`<g class="dv-bubble${dr.removing ? " removing" : ""}" data-testid="dv-bubble"><rect x="${n2(bx - bw / 2)}" y="${n2(by - bh / 2)}" width="${n2(bw)}" height="${n2(bh)}" rx="${n2(6 * k)}"/><text x="${n2(bx)}" y="${n2(by)}" font-size="${n2(fsb)}">${esc(dr.bubble)}</text></g>`);
     }
   }
@@ -307,7 +317,7 @@ export function dividerBarHtml(spec: BinSpec, sel: { a: Axis; k: number } | null
   const [lo, hi] = sel.a === "x" ? ["left", "right"] : ["handle side", "hinge side"];
   return `<span class="dv-bar-name">Divider ${sel.k + 1} of ${w.length - 1} · ${sel.a === "x" ? "across" : "front to back"}</span>`
     + `<span>${mm(w[sel.k]!)} mm ${lo}</span><span>${mm(w[sel.k + 1]!)} mm ${hi}</span>`
-    + `<button type="button" class="btn sm" data-dvbar="-1">− 1 mm</button><button type="button" class="btn sm" data-dvbar="1">+ 1 mm</button><button type="button" class="btn sm" data-dvbar="remove">Remove</button>`;
+    + `<button type="button" class="btn sm" data-dvbar="-1" aria-label="− 1 mm">− 1<span class="dv-mm"> mm</span></button><button type="button" class="btn sm" data-dvbar="1" aria-label="+ 1 mm">+ 1<span class="dv-mm"> mm</span></button><button type="button" class="btn sm" data-dvbar="remove">Remove</button>`;
 }
 
 /**

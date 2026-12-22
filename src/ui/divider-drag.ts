@@ -17,6 +17,8 @@ export interface DragIO {
 }
 
 export const PRESS_PX = 3, REMOVE_PX = 48;
+/** N-10: with a finger a press selects until it moves 6px, and removing needs 72px outside the bin. */
+export const TOUCH_PRESS_PX = 6, TOUCH_REMOVE_PX = 72;
 
 /** The bubble text: "40 · 56.5 mm", plus the snap name. */
 export const bubbleOf = (w: number[], k: number, tag: string) => `${mm(w[k]!)} · ${mm(w[k + 1]!)} mm${tag ? ` · ${tag}` : ""}`;
@@ -24,7 +26,7 @@ export const bubbleOf = (w: number[], k: number, tag: string) => `${mm(w[k]!)} �
 export function wireTopDrag(box: HTMLElement, io: DragIO) {
   let g: {
     a: Axis; k: number; id: number; x0: number; y0: number; w0: number[]; C: number; grab: number;
-    scale: number; live: boolean; w: number[]; tag: string; removing: boolean; spec0: BinSpec;
+    scale: number; live: boolean; w: number[]; tag: string; removing: boolean; spec0: BinSpec; touch: boolean;
   } | null = null;
   const svg = () => box.querySelector<SVGSVGElement>("svg.dv-top-svg");
   /** Pointer to mm from the left (x) or handle (y) inner wall. */
@@ -34,11 +36,13 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     const p = new DOMPoint(cx, cy).matrixTransform(m.inverse());
     return a === "x" ? p.x + C / 2 : -p.y + C / 2;
   };
-  const outside = (cx: number, cy: number) => {
+  /** The pointer in SVG units (for the bubble above a finger). */
+  const at = (cx: number, cy: number) => { const m = svg()?.getScreenCTM(); if (!m) return undefined; const p = new DOMPoint(cx, cy).matrixTransform(m.inverse()); return { x: p.x, y: p.y }; };
+  const outside = (cx: number, cy: number, far: number) => {
     const r = box.querySelector(".dv-rim")?.getBoundingClientRect();
     if (!r) return false;
     const dx = Math.max(r.left - cx, cx - r.right, 0), dy = Math.max(r.top - cy, cy - r.bottom, 0);
-    return Math.max(dx, dy) > REMOVE_PX;
+    return Math.max(dx, dy) > far;
   };
   let hovering = false;
   const addAt = (a: Axis, cx: number, cy: number) => {
@@ -65,7 +69,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     const scale = io.draw(spec, { sel: { a, k } });
     io.select?.({ a, k });
     const at = toMm(a, e.clientX, e.clientY, C);
-    g = { a, k, id: e.pointerId, x0: e.clientX, y0: e.clientY, w0, C, grab: at - faceAt(w0, k), scale, live: false, w: w0, tag: "", removing: false, spec0: spec };
+    g = { a, k, id: e.pointerId, x0: e.clientX, y0: e.clientY, w0, C, grab: at - faceAt(w0, k), scale, live: false, w: w0, tag: "", removing: false, spec0: spec, touch: e.pointerType === "touch" };
     box.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
@@ -82,23 +86,24 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
       return;
     }
     if (e.pointerId !== g.id) return;
-    if (!g.live && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < PRESS_PX) return;
+    if (!g.live && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < (g.touch ? TOUCH_PRESS_PX : PRESS_PX)) return;
     g.live = true;
-    g.removing = outside(e.clientX, e.clientY);
+    g.removing = outside(e.clientX, e.clientY, g.touch ? TOUCH_REMOVE_PX : REMOVE_PX);
+    const finger = g.touch ? at(e.clientX, e.clientY) : undefined;
     const key = zonesKey(g.a);
     if (g.removing) {
       const j = remove(g.w0, g.k);
-      io.draw(g.spec0, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: "", removing: true, bubble: `Let go to remove · ${mm(j[g.k]!)} mm` } });
+      io.draw(g.spec0, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: "", removing: true, bubble: `Let go to remove · ${mm(j[g.k]!)} mm`, finger } });
       return;
     }
     const r = move(g.w0, g.k, toMm(g.a, e.clientX, e.clientY, g.C) - g.grab, g.C);
     g.w = r.w; g.tag = r.tag;
-    io.draw({ ...g.spec0, [key]: toRatios(r.w) }, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: r.tag, removing: false, bubble: bubbleOf(r.w, g.k, r.tag) } });
+    io.draw({ ...g.spec0, [key]: toRatios(r.w) }, { scale: g.scale, sel: { a: g.a, k: g.k }, drag: { a: g.a, k: g.k, tag: r.tag, removing: false, bubble: bubbleOf(r.w, g.k, r.tag), finger } });
   });
   const up = (e: PointerEvent) => {
     if (!g || e.pointerId !== g.id) return;
     const d = g; end();
-    if (!d.live) return; // a press that moved less than 3px only selects
+    if (!d.live) return; // a press that moved less than 3px (6px with a finger) only selects
     const key = zonesKey(d.a);
     if (d.removing) {
       io.select?.(null);

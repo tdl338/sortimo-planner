@@ -1234,3 +1234,9 @@ dialog.gl-save h3 { margin:0 0 6px; }
 #sv-name{display:block;width:100%;margin-top:4px}
 .sv-link-list{list-style:none;padding-left:24px;margin:4px 0 0}
 .sv-link-list .sv-link-note{margin-top:4px}
+/* N-10: phone or coarse pointer: unseen 44px knob targets; the divider bar's buttons are 44px high */
+.dv-top-svg .dv-knob-hit { fill:transparent; touch-action:none; cursor:grab; }
+@media (max-width: 900px), (pointer: coarse) {
+  .dv-dbar .btn.sm { min-height:44px; min-width:44px; }
+  .dv-dbar .dv-mm { display:none; }
+}
