@@ -4,7 +4,7 @@ import { EDGE_LABEL, heightMm, withDefaults, type BinSpec, LABEL_STYLE_NAME } fr
 import { CASES, planPlace, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
 import { newBinSpec } from "./defaults.ts";
-import { designBin, type LibraryBin, type Project } from "./project.ts";
+import { designBin, type CaseInstance, type LibraryBin, type Project } from "./project.ts";
 
 export const latest = (b: LibraryBin) => b.versions[b.versions.length - 1]!;
 /** The design's name and tint are its latest version's. */
@@ -142,4 +142,17 @@ export function removeBin(p: Project, binId: string): boolean {
   if (placementCount(p, binId)) return false;
   p.library = p.library.filter((b) => b.id !== binId);
   return true;
+}
+
+/** What an Undo keeps: the cases, and only the saved bins its action changes. The library is shared with other projects, so it is never put back whole (A60). */
+export interface Before { cases: CaseInstance[]; bins: LibraryBin[] }
+export const keepBefore = (p: Project, binIds: readonly string[]): Before => structuredClone({ cases: p.cases, bins: p.library.filter((b) => binIds.includes(b.id)) });
+export function putBack(p: Project, before: Before) {
+  const { cases, bins } = structuredClone(before);
+  p.cases = cases;
+  for (const bin of bins) {
+    const i = p.library.findIndex((b) => b.id === bin.id);
+    if (i < 0) p.library.push(bin);
+    else p.library[i] = bin;
+  }
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_BIN } from "../../src/model/bin.ts";
 import { newProject } from "../../src/model/project.ts";
 import { planPlace } from "../../src/model/cases.ts";
-import { addBin, addVersion, copiesBehind, copyName, specChanges, latest, placementsBehind, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
+import { addBin, addVersion, copiesBehind, copyName, keepBefore, specChanges, latest, nameOfDesign, placementsBehind, putBack, removeBin, renameDesign, sameSpec, updatePlacements } from "../../src/model/library.ts";
 
 test("versions auto-number with optional note (W-02)", () => {
   const p = newProject();
@@ -77,3 +77,18 @@ test("specChanges names what moved; copyName numbers separate bins (VR-01)", () 
   assert.equal(copyName("Screws", ["Screws"]), "Screws (2)");
   assert.equal(copyName("Screws (2)", ["Screws", "Screws (2)"]), "Screws (3)");
 });
+
+test("Undo puts back the cases and only the saved bins the action changed", () => {
+  const p = newProject();
+  addBin(p, "a", "A", DEFAULT_BIN);
+  addBin(p, "b", "B", DEFAULT_BIN);
+  p.cases.push({ id: "c", kind: "320", placements: [{ ref: { id: "a", version: 1 }, x: 0, y: 0, rot: 0 }] });
+  const before = keepBefore(p, ["a"]);
+  const n = addVersion(p, "a", { ...DEFAULT_BIN, footprintX: 2 });
+  p.cases[0]!.placements[0]!.ref!.version = n;
+  renameDesign(p.library[1]!, "Renamed elsewhere"); // not the action's bin: stays
+  putBack(p, before);
+  const [a, b] = p.library;
+  assert.deepEqual([a!.versions.length, p.cases[0]!.placements[0]!.ref!.version, nameOfDesign(b!)], [1, 1, "Renamed elsewhere"]);
+});
+

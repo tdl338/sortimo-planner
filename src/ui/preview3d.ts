@@ -31,6 +31,9 @@ const edgesOf = (mesh: THREE.Mesh, m: THREE.LineBasicMaterial) => {
 let selectedCase: string | null = null;
 /** I-19: the bin picked in the right panel's mini plan (placement index in that case), kept across rebuilds. */
 let planPick: { caseId: string; i: number } | null = null;
+// A60: another project (a duplicate has the same case ids), or another tab's change moved the placements.
+store.onSwitch(() => { selectedCase = null; planPick = null; });
+store.onPrune(() => { planPick = null; });
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 

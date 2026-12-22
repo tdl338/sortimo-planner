@@ -41,6 +41,16 @@ let saveNext: (() => void) | null = null;
 let dv: DivState | null = null, dvFor: string | null = null, dvSel: { a: Axis; k: number } | null = null, dvNote = "";
 let rendering = false; // replacing innerHTML blurs a focused field, whose change must not re-enter
 
+// A60: the open bin and its edits belong to one project.
+store.onSwitch(() => {
+  current = draft = saveNext = dv = dvFor = dvSel = null;
+  done.clear();
+  pendingSave = exportAfter = false;
+  dvNote = "";
+});
+// Another tab changed the project or a saved bin: with nothing unsaved here, take what is saved now.
+store.onPrune(() => { if (!pendingSave) draft = dvFor = null; });
+
 interface Item { c: CaseInstance; q: Placement; rp: Placed }
 /** Every placed bin that resolves, in case order. */
 function items(p: Project): Item[] {

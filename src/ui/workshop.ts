@@ -13,7 +13,7 @@ import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, specOf, to
 import { fitFor, fitLinked, flipInside, type Shaped } from "../model/resize.ts";
 import { offerUndo } from "./planner.ts";
 import { planPlace } from "../model/cases.ts";
-import { addBin, addVersion, latest, copiesBehind, copyName, renameDesign, sameSpec, specChanges, tintDesign, updatePlacements } from "../model/library.ts";
+import { addBin, addVersion, keepBefore, latest, copiesBehind, copyName, renameDesign, sameSpec, specChanges, tintDesign, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
@@ -54,6 +54,21 @@ type WsView = "holders" | PreviewView;
 let wsView: WsView = "3d";
 /** N-02: Equal · Custom per direction, screen state read from the ratios when a bin is opened. */
 let dv: DivState | null = null;
+
+// A60: another project: only a never-saved new bin's draft stays.
+store.onSwitch(() => {
+  if (editing || loose) spec = newBinSpec(); // else the last project's bin would show as a new draft
+  editing = loose = from = null;
+  dv = null;
+  saveOnMount = false;
+});
+// Another tab: a saved bin or version that is gone there is let go here.
+store.onPrune(() => {
+  const b = editing && store.project.library.find((x) => x.id === editing!.binId);
+  if (editing && !b) editing = null;
+  else if (b && !b.versions.some((v) => v.n === editing!.version)) editing = { binId: b.id, version: latest(b).n };
+  if (loose && !looseNow()) loose = null;
+});
 
 /** Load a library bin version into the workshop (used by the planner). */
 export function openInWorkshop(binId: string, version?: number, placement?: { caseId: string; id: string }) {
@@ -698,7 +713,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const overwriteVersion = () => {
     if (!eb || !editing) return;
     read();
-    const n = editing.version, plan = planUpdate(n), before = structuredClone(store.project);
+    const n = editing.version, plan = planUpdate(n), before = keepBefore(store.project, [eb.id]);
     store.update((p) => {
       // First the bins with no room: loose copies of what they are now (name, color and spec), in place.
       for (const l of plan.loose) {

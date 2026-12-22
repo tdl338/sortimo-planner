@@ -78,7 +78,7 @@ function progress() {
   const etaMs = state.running
     ? remainingMs(rows.map((r) => ({ spec: r.item.spec, status: r.status, started: r.started })), performance.now())
     : rows.filter((r) => r.status !== "done").reduce((t, r) => t + estimateMs(r.item.spec), 0);
-  return { running: state.running, paused: state.paused, starting: state.starting, finished, total: rows.length, n: Math.min(rows.length, finished + 1), etaMs };
+  return { running: state.running && !stale, paused: state.paused, starting: state.starting && !stale, finished, total: rows.length, n: Math.min(rows.length, finished + 1), etaMs };
 }
 /** "≈ 8 s left" during a run, "≈ 8 s to render" before one, "" when nothing is left to render. */
 const etaText = () => { const p = progress(); return p.etaMs > 0 || p.running ? `${fmtApprox(p.etaMs)} ${p.running ? "left" : "to render"}` : ""; };
@@ -113,12 +113,15 @@ function orderKey(r: Row): number {
 
 let wake: (() => void) | null = null;
 const nudge = () => { const w = wake; wake = null; w?.(); };
+let runClient: RenderClient | null = null; // the client of the run that is on
+let stale = false; // that run is for a project that is no longer open
 
 /** Renders `only` (default: every picked bin that is not done), one at a time, honoring pause and order. Files are packed on request (the Files panel), not at the end. */
 async function runExport(client: RenderClient, only?: Row[]) {
   const todo = (only ?? state.rows).filter((r) => r.picked && !r.item.blocked);
   if (!todo.length || state.running) return;
   state.running = true;
+  runClient = client;
   state.paused = false;
   state.starting = true;
   for (const r of todo) if (!(r.status === "done" && r.stl)) Object.assign(r, { status: "queued", jobId: undefined, error: undefined, ms: undefined, cached: false, started: undefined });
@@ -148,7 +151,9 @@ async function runExport(client: RenderClient, only?: Row[]) {
     state.running = false;
     state.paused = false;
     state.starting = false;
+    runClient = null;
   }
+  if (stale) { stale = false; syncRows(); }
   changed();
 }
 
@@ -185,6 +190,13 @@ function cancel(client: RenderClient, rows: Row[]) {
   nudge();
   changed();
 }
+
+// A60: the queue belongs to one project: another one stops the run and starts from its own bins.
+store.onSwitch(() => {
+  if (runClient) { stale = true; cancel(runClient, state.rows); }
+  state.rows = []; // the views rebuild them (syncRows), after the stopped run too
+  changed();
+});
 
 /** Packs the finished bins of the picked rows as a zip or a 3MF. Null when nothing is finished. */
 async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: string; note: string } | null> {

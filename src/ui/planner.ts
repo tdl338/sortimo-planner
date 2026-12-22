@@ -10,7 +10,7 @@ import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import { designBin, newPlacementId, type Bin, type CaseInstance, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
-import { latest, placementCount, removeBin, renameDesign, tintDesign, tintOfDesign } from "../model/library.ts";
+import { keepBefore, latest, placementCount, putBack, renameDesign, tintDesign, tintOfDesign, type Before } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { askThree } from "./three-choices.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
@@ -48,23 +48,27 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 /** PL-03 preset sizes, in cells (design X-3). */
 export const SIZES: readonly [number, number][] = [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2], [3, 3], [4, 3], [1.5, 3], [1.5, 5]];
 const setNote = (t: string) => { const e = document.getElementById("place-note"); if (e) e.textContent = t; };
+// A60: what is selected belongs to one project; after another tab's change an index may point at another bin.
+store.onSwitch(() => { selectedCase = null; selected = null; lidPick = null; bar = null; });
+store.onPrune((reloaded) => { if (reloaded) { selected = null; lidPick = null; } });
 // T128 (Q46): a trim makes a loose copy; the note offers Undo until the project changes again.
 let editGen = 0;
 store.subscribe(() => { editGen++; });
-function trimNote(text: string, before: Pick<Project, "library" | "cases">) {
+/** `before`: the cases before the trim (a trim never changes a saved bin). */
+function trimNote(text: string, before: CaseInstance[]) {
   const e = document.getElementById("place-note");
   if (!e) return;
   const gen = editGen;
   e.innerHTML = `${esc(text)} <button type="button" class="ghost link-btn" id="trim-undo">Undo</button>`;
   e.querySelector<HTMLButtonElement>("#trim-undo")!.onclick = () => {
     if (editGen !== gen) return setNote("Can't undo the trim: the layout changed since.");
-    store.update((p) => { p.library = before.library; p.cases = before.cases; });
+    store.update((p) => { p.cases = before; });
     setNote("Trim undone.");
   };
 }
 // O-05 / O-05a / O-05b: one bar under the plan where work would be lost, with one snapshot of one placement (size, place,
 // turn, link). It stays while only that bin is resized or moved, and goes on any other change, on × and on reload.
-type Bar = { text: string; caseId: string; at: number; snap: Placement | null; id: string; sig: string; proj?: Project };
+type Bar = { text: string; caseId: string; at: number; snap: Placement | null; id: string; sig: string; before?: Before };
 let bar: Bar | null = null;
 /** The project without the snapped bin's size, place and turn: any difference is "another change". */
 const barSig = (p: Project, id: string) => JSON.stringify({ l: p.library, c: p.cases.map((c) => ({ id: c.id, k: c.kind, l: c.lidSpots, q: c.placements.map((q) =>
@@ -80,10 +84,10 @@ function setBar(text: string, caseId: string, id: string, s: { at: number; snap:
   bar.sig = barSig(store.project, id);
 }
 /** O-05b from other panels (step 2's swap): show the bar after a change made with store.update. */
-export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }, proj?: Project) { setBar(text, caseId, id, sn); if (proj) bar!.proj = proj; rerender?.(); }
+export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }, before?: Before) { setBar(text, caseId, id, sn); if (before) bar!.before = before; rerender?.(); }
 function undoBar() {
   const b = bar; bar = null;
-  if (b?.proj) { store.replace(b.proj); return; } // a change to many bins at once: the whole project as it was
+  if (b?.before) { const before = b.before; store.update((p) => putBack(p, before)); return; } // a change to many bins at once
   if (!b?.snap) return;
   store.update((p) => {
     const c = p.cases.find((x) => x.id === b.caseId);
@@ -220,7 +224,9 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
     $("lib-title").textContent = p.library.length ? `Library · ${p.library.length} saved bin${p.library.length === 1 ? "" : "s"}` : "Library"; // O-06: counts types; O-10 empty: just Library
     $<HTMLInputElement>("lib-search").hidden = p.library.length === 0;
-    $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 }) +
+    // × only for a bin no project places.
+    const elsewhere = new Set(store.projects().flatMap((s) => (s.broken || s.id === store.id ? [] : [...s.uses])));
+    $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 && !elsewhere.has(b.id) }) +
       (p.library.length ? `<li class="lib-none-fit muted">No saved bin fits the free cells.</li>` : ""); // M-04: shown on step 2 when every card is hidden
     $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders
 
@@ -365,7 +371,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const distinct = [...new Map(inst.placements.map((pl) => [`${pl.ref?.id}@${pl.ref?.version}`, pl])).values()];
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
-    const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap || bar.proj ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
+    const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap || bar.before ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
     $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones <span class="lg-link"></span> linked to a saved bin · no mark: not linked</div>`) +
       `<span class="bf-right" id="board-est">${n} bin${n === 1 ? "" : "s"}${n ? ` · export ${fmtApprox(ms)}` : ""}</span>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
@@ -541,7 +547,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         });
     } else if (d.place) place(d.place);
     else if (d.edit) { openInWorkshop(d.edit); location.hash = "#workshop"; }
-    else if (d.delBin) store.update((p) => { removeBin(p, d.delBin!); });
+    else if (d.delBin && !store.deleteBin(d.delBin)) render(); // another tab placed it meanwhile
   });
 
   $<HTMLFormElement>("quick-add").addEventListener("submit", (ev) => {
@@ -671,7 +677,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!at.valid) return setNote("No room there: drop on a green spot.");
     setNote("");
     if (at.trim && src.bin) {
-      const before = structuredClone({ library: store.project.library, cases: store.project.cases });
+      const before = structuredClone(store.project.cases);
       let name = "";
       withCase((c, p) => {
         const nb = trimmedLoose(p, { binId: src.bin! }, at.trim![0], at.trim![1]);
@@ -732,7 +738,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const sizeChanged = !!q0.ref && JSON.stringify(res.spec) !== JSON.stringify(specOf(store.project.library, q0));
     // T181: a linked bin with a new size asks what the Workshop asks: a new version, update this version for every bin on it, or only this bin.
     if (sizeChanged) {
-      const before = structuredClone(store.project), name = placed(store.project, q0)?.name ?? "";
+      const before = keepBefore(store.project, [q0.ref!.id]), name = placed(store.project, q0)?.name ?? "";
       askThree(inst0.id, id, res.spec, "Resize", (ch) => {
         if (!ch) { render(); return; }
         withCase((c) => { const q = c.placements.find((x) => x.id === id); if (q) Object.assign(q, { x: res.x, y: res.y, rot: res.rot }); selected = c.placements.findIndex((x) => x.id === id); });
@@ -839,7 +845,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (d.trim) {
       // T128 (Q46): the placed copy becomes a loose copy at the trimmed size; Undo puts it back.
       svg.querySelector("#drop-ghost")?.remove();
-      const t = d.trim, before = structuredClone({ library: store.project.library, cases: store.project.cases });
+      const t = d.trim, before = structuredClone(store.project.cases);
       let name = "";
       withCase((c, p) => {
         const q = c.placements[d.i];
