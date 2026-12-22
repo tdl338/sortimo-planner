@@ -1,4 +1,4 @@
-import { test, expect, type Page, openLabels } from "./base";
+import { test, expect, type Page, setEdgeLabel } from "./base";
 import { reloadFresh, goHash, showLibrary } from "./reload";
 
 type Proj = { library: { name: string; versions: { n: number; note?: string; spec: { labelText: string } }[] }[]; cases: { placements: { version: number }[] }[] };
@@ -11,8 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ page }) => {
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "M3");
+  await setEdgeLabel(page, { text: "M3" });
   await page.fill("#bin-name", "Screws");
   await page.click("#save-open");
   await page.click("#sv-go");
@@ -29,8 +28,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   await showLibrary(page);
   await page.click("[data-edit]");
   await expect(page.locator("#bin-name")).toHaveValue("Screws");
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "M4");
+  await setEdgeLabel(page, { text: "M4" });
   await expect(page.locator("#lib-state")).toHaveText("Changed from v1, not saved.");
   await page.click("#save-open");
   await page.fill("#ver-note", "bigger screws");
@@ -42,8 +40,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
   expect(p.cases[0]!.placements.map((q) => q.ref?.version)).toEqual([1, 1]);
 
   // Save v3 and this time update the placed bins.
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "M5");
+  await setEdgeLabel(page, { text: "M5" });
   await page.click("#save-open");
   await page.click("#sv-go");
   await page.click("#upd-yes-all");
@@ -150,8 +147,7 @@ test("update dialog lists each copy by case with place and fit; only checked cop
   await expect.poll(versions).toEqual([[1, 1], [2]]);
 
   // Save v3: the two left on v1 and the one on v2 are all behind; Keep all changes nothing.
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "M5");
+  await setEdgeLabel(page, { text: "M5" });
   await page.click("#save-open");
   await page.click("#sv-go");
   await expect(page.locator(".upd-copy")).toHaveCount(3);
@@ -160,8 +156,7 @@ test("update dialog lists each copy by case with place and fit; only checked cop
   await expect.poll(versions).toEqual([[1, 1], [2]]);
 
   // Update all ignores the boxes.
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "M6");
+  await setEdgeLabel(page, { text: "M6" });
   await page.click("#save-open");
   await page.click("#sv-go");
   await page.click("#upd-none");

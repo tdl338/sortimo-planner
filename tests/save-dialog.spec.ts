@@ -1,4 +1,4 @@
-import { test, expect, type Page, openLabels } from "./base";
+import { test, expect, type Page, setEdgeLabel } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 type Proj = { library: { name: string; versions: { n: number; note?: string }[] }[]; cases: { placements: { version: number }[] }[] };
@@ -78,8 +78,7 @@ test("separate bin keeps the original and numbers the name (2) (VR-01)", async (
   await page.fill("#bin-name", "Screws");
   await page.click("#save-open");
   await page.click("#sv-go");
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "M4");
+  await setEdgeLabel(page, { text: "M4" });
   await page.click("#save-open");
   await page.check('input[name="svMode"][value="new"]');
   await page.click("#sv-go");
@@ -87,8 +86,7 @@ test("separate bin keeps the original and numbers the name (2) (VR-01)", async (
   let p = await project(page);
   expect(p.library.map((b) => [b.versions.at(-1)!.bin.name, b.versions.length])).toEqual([["Screws", 1], ["Screws (2)", 1]]);
 
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "M5");
+  await setEdgeLabel(page, { text: "M5" });
   await page.click("#save-open");
   await page.check('input[name="svMode"][value="new"]');
   await expect(page.locator("#sv-new-text")).toHaveText('A separate bin, "Screws (3)"');

@@ -1,6 +1,6 @@
 // T145 (A37): label text must reach the generator and the rendered model. A render with label text has
 // more triangles than the same bin without it; the Workshop's own Render STL sends the typed text.
-import { expect, test, openLabels } from "./base";
+import { expect, test, setEdgeLabel } from "./base";
 import { goHash } from "./reload";
 
 const facets = (b: ArrayBuffer | Uint8Array) => {
@@ -37,11 +37,9 @@ test("the Workshop's Render STL carries the typed label text", async ({ page }) 
     const fs = await import("node:fs/promises");
     return facets(await fs.readFile((await dl.path())!));
   };
-  await openLabels(page);
-  await page.fill('input[name="labelText"]', "");
+  await setEdgeLabel(page, { text: "" });
   const none = await get();
-  await openLabels(page); // the render showed the 3D view
-  await page.fill('input[name="labelText"]', "WWW");
+  await setEdgeLabel(page, { text: "WWW" }); // opens Labels again: the render showed the 3D view
   const text = await get();
   expect(text).toBeGreaterThan(none + 50);
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");

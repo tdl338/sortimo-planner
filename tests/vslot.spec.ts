@@ -1,5 +1,5 @@
 // T124: the vertical card slot in the Workshop: its fields, its minimum height, a real render, and save.
-import { expect, test, type Locator, openLabels } from "./base";
+import { expect, test, type Locator, openLabels, setEdgeLabel } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 async function pick(input: Locator) {
@@ -13,15 +13,19 @@ test("vertical slot: fields, minimum height, render and save", async ({ page }) 
   await openLabels(page);
   const form = page.locator(".workshop");
   const f = (n: string) => form.locator(`[name="${n}"]`);
-  const style = (v: string) => form.locator(`input[name="labelStyle"][value="${v}"]`);
-  await expect(form.locator('[aria-label="Label style"] label')).toHaveText(["Shelf", "Horizontal slot", "Vertical slot"]);
+  const style = (v: string) => form.locator(`input[name="labelStyle"][value="${v}"]`); // hidden: the bin's state
+  // The dialog offers the three edge styles; a vertical slot has card fields and no shelf text fields.
+  const dlg = page.locator("#label-dialog"), df = (n: string) => dlg.locator(`[data-f="${n}"]`);
+  await page.locator("#label-picker [data-edit-edge]").click();
+  await expect(dlg.locator('.ld-tile[data-kind="shelf"], .ld-tile[data-kind="slot"], .ld-tile[data-kind="vslot"]')).toHaveCount(3);
+  await dlg.locator('.ld-tile[data-kind="vslot"]').click();
+  for (const n of ["cardDepth", "cardThickness", "labelHeight"]) await expect(df(n)).toBeVisible();
+  for (const n of ["textSize", "labelTextFacing"]) await expect(df(n)).toHaveCount(0);
+  await dlg.locator("#ld-cancel").click();
+  await expect(style("shelf")).toBeChecked(); // Cancel changed nothing
 
-  await pick(style("vslot"));
-  await expect(f("cardDepth")).toBeVisible();
-  await expect(f("cardThickness")).toBeVisible();
-  await expect(f("labelHeight")).toBeVisible();
-  await expect(f("textSize")).toBeHidden();
-  await expect(f("labelTextFacing")).toBeHidden();
+  await setEdgeLabel(page, { style: "vslot" });
+  await expect(style("vslot")).toBeChecked();
   await expect(page.locator("#card-form")).toBeVisible();
   await expect(page.locator("#cards-n")).toHaveText("1 card");
   await expect(page.locator("#cards-list")).toContainText("(label slot)");
