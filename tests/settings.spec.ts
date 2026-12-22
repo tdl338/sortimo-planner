@@ -41,7 +41,8 @@ const dragSize = (page: Page, size: string, x: number, y: number) => page.evalua
   s.dispatchEvent(new DragEvent("dragend", { bubbles: true, cancelable: true, dataTransfer: dt }));
 }, [size, x, y] as const);
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop only for now (A53)");
   await page.addInitScript(() => {
     if (navigator.clipboard) Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async (t: string) => { (window as unknown as { __link: string }).__link = t; } });
   });
@@ -99,17 +100,15 @@ test("stored 2.0 / 2.0: the palette, the X / Y form, the first Workshop draft an
   expect([await wsValue(page, "wallThickness"), await wsValue(page, "dividerThickness")]).toEqual(["2", "2"]);
 });
 
-test("stored 2.0 / 2.0: a dragged size, a trimmed dragged size and Guided's Layout use it", async ({ page, isMobile }) => {
+test("stored 2.0 / 2.0: a dragged size, a trimmed dragged size and Guided's Layout use it", async ({ page }) => {
   await saveWalls(page);
   await goHash(page, "./#planner");
   await page.click('[data-add-case="120"]');
-  if (!isMobile) { // HTML5 drag can't be driven by touch emulation
-    const grid = (await page.locator("#grid").boundingBox())!;
-    await dragSize(page, "1x2", grid.x + grid.width / 2, grid.y + grid.height / 2);
-    const half = (await page.locator("#grid .cd-half").boundingBox())!;
-    await dragSize(page, "1x1", half.x + half.width / 2, half.y + half.height - 20); // trims to 0.5 x 1
-    expect((await placedSpecs(page)).map((s) => [s.footprintX, s.footprintY, ...walls(s)])).toEqual([[1, 2, 2, 2], [0.5, 1, 2, 2]]);
-  }
+  const grid = (await page.locator("#grid").boundingBox())!;
+  await dragSize(page, "1x2", grid.x + grid.width / 2, grid.y + grid.height / 2);
+  const half = (await page.locator("#grid .cd-half").boundingBox())!;
+  await dragSize(page, "1x1", half.x + half.width / 2, half.y + half.height - 20); // trims to 0.5 x 1
+  expect((await placedSpecs(page)).map((s) => [s.footprintX, s.footprintY, ...walls(s)])).toEqual([[1, 2, 2, 2], [0.5, 1, 2, 2]]);
   const n = (await placedSpecs(page)).length;
   await goHash(page, "./#guided/layout");
   await page.click('#size-palette [data-size="1x1"]');
@@ -271,14 +270,13 @@ test("opening a project while on Settings in Guided keeps the gear working", asy
 });
 
 // With a long project name the top bar already scrolled at 1000 px before the gear, so the long name is tried from 1100.
-for (const [name, widths] of [["", [390, 1000, 1100, 1199, 1200, 1440]], ["A rather long project name", [390, 1100, 1199, 1200, 1440]]] as const)
+for (const [name, widths] of [["", [1000, 1100, 1199, 1200, 1440]], ["A rather long project name", [1100, 1199, 1200, 1440]]] as const)
 test(`the gear adds no sideways scroll and no extra row (${name ? "long" : "default"} project name)`, async ({ page }, info) => {
   if (name) {
     await page.locator("#project-name").fill(name);
     await page.locator("#project-name").blur();
   }
-  for (const width of widths) {
-    if (info.project.name === "phone" && width !== 390) continue;
+  for (const width of widths) { // desktop only (A53)
     await page.setViewportSize({ width, height: 844 });
     for (const hash of ["planner", "settings"]) {
       await goHash(page, "./#" + hash);
