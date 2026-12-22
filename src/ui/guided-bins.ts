@@ -35,7 +35,7 @@ let rendering = false; // replacing innerHTML blurs a focused field, whose chang
 
 /** Bin ids placed in each case, in case order, each case listing a bin once. */
 function groups(p: Project) {
-  return p.cases.map((c) => ({ c, ids: [...new Set(c.placements.map((q) => q.binId))].filter((id) => p.library.some((b) => b.id === id)) }));
+  return p.cases.map((c) => ({ c, ids: [...new Set(c.placements.flatMap((q) => (q.binId ? [q.binId] : [])))].filter((id) => p.library.some((b) => b.id === id)) }));
 }
 
 /** Step 3's Height choice: H63/H95, or Custom mm (15 to 150, as the Workshop; it starts at the current height in mm). */

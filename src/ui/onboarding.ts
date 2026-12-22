@@ -6,9 +6,9 @@ import { GUIDED_HASH } from "./guided.ts";
 import { HOWTO_HASH } from "./howto.ts";
 import { TINTS, chamferPath, type TintName } from "./bin-draw.ts";
 
-const KEY = "sortimo-planner/project";
+const KEY = "sortimo-planner/project-3"; // same as state.ts
 /** I-17: the project New or Open replaced, so onboarding can still offer it as Recent. */
-const RECENT_KEY = "sortimo-planner/recent";
+const RECENT_KEY = "sortimo-planner/recent-3";
 /** `#start` always shows this screen ("New" lands here). */
 export const START_HASH = "start";
 

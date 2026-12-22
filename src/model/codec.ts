@@ -31,8 +31,17 @@ function checkShape(p: Project): Project {
   }
   for (const c of p.cases) {
     if (typeof c?.id !== "string" || !(c.kind in CASES) || !Array.isArray(c.placements)) bad("a case of unknown kind");
-    for (const q of c.placements)
-      if (typeof q?.binId !== "string" || typeof q.version !== "number" || typeof q.x !== "number" || typeof q.y !== "number" || ![0, 90, 180, 270].includes(q.rot)) bad("a bad placement");
+    if (c.lidSpots !== undefined && (!Array.isArray(c.lidSpots) || c.lidSpots.length > CASES[c.kind].lidSpots || c.lidSpots.some((s) => s !== null && typeof s !== "string"))) bad("bad lid spots");
+    for (const q of c.placements) {
+      if (!q || typeof q.x !== "number" || typeof q.y !== "number" || ![0, 90, 180, 270].includes(q.rot)) bad("a bad placement");
+      if (q.spec !== undefined) {
+        if (typeof q.spec !== "object" || q.binId !== undefined) bad("a bad loose bin");
+      } else {
+        if (typeof q.binId !== "string" || typeof q.version !== "number") bad("a bad placement");
+        const b = p.library.find((x) => x.id === q.binId);
+        if (!b || !b.versions.some((v) => v.n === q.version)) bad("a placed bin whose type or version is missing");
+      }
+    }
   }
   return p;
 }

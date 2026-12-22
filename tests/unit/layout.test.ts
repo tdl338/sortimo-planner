@@ -174,3 +174,15 @@ test("T128: a 1x1 on the 120 half column trims to 0.5 x 1 at x 0; a 1x1 on a 0.5
   const w = trimToFit("120", { footprintX: 2, footprintY: 1 }, [], { x: 0.2, y: 1.4 })!;
   assert.deepEqual([w.footprintX, w.footprintY, w.x], [0.5, 1, 0]);
 });
+
+test("O-01 placed(): linked takes the type's name; loose its name, else label text, else the size", async () => {
+  const { placed } = await import("../../src/model/layout.ts");
+  const { DEFAULT_BIN: D } = await import("../../src/model/bin.ts");
+  const lib = [{ id: "b1", name: "Screws", tint: "red", versions: [{ n: 1, createdAt: "", spec: { ...D } }] }];
+  const at = { id: "q", x: 0, y: 0, rot: 0 as const };
+  assert.equal(placed({ library: lib }, { ...at, binId: "b1", version: 1 })?.name, "Screws");
+  assert.equal(placed({ library: lib }, { ...at, binId: "b1", version: 2 }), undefined);
+  assert.equal(placed({ library: lib }, { ...at, spec: { ...D, footprintX: 2, footprintY: 3, labelText: "" } })?.name, "2 × 3");
+  assert.equal(placed({ library: lib }, { ...at, spec: { ...D, labelText: "Bits" } })?.name, "Bits");
+  assert.equal(placed({ library: lib }, { ...at, spec: { ...D, labelText: "Bits" }, name: "Ferrules" })?.name, "Ferrules");
+});

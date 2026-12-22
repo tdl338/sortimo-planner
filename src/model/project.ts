@@ -1,19 +1,27 @@
 // Project document (S-01 save/share). schemaVersion first: share links and
-// saved files outlive the code, so every load goes through migrate().
+// saved files outlive the code, so every load goes through migrate() (schema 3 only, Q47).
 import { withDefaults, type BinSpec } from "./bin.ts";
 import type { CaseKind } from "./cases.ts";
-import { footprint, specOf } from "./layout.ts";
 
 /**
- * 1: 320/330 drawn portrait (6 x 8 cells). 2: landscape (8 x 6): migrate() turns a version 1
- * layout 90 degrees so every bin keeps its place in the case.
+ * 3 (Lane O, Q47): a placement is linked (binId + version) or loose (its own spec); every
+ * placement has an id. Older files and links are refused, not migrated.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export interface BinVersion { n: number; note?: string; spec: BinSpec; createdAt: string }
 export interface LibraryBin { id: string; name: string; versions: BinVersion[]; /** PL-06: one of the six preset tints, or a custom "#rrggbb" (A30); left out = picked from the name. */ tint?: string }
-export interface Placement { binId: string; version: number; x: number; y: number; rot: 0 | 90 | 180 | 270 }
-export interface CaseInstance { id: string; kind: CaseKind; placements: Placement[]; lidSpots?: [string | null, string | null] }
+export type Rot = 0 | 90 | 180 | 270;
+/** id: points at one placed bin (Workshop, step 3, Undo); made on place and on load, not written to the link. */
+interface Spot { id: string; x: number; y: number; rot: Rot }
+export interface LinkedBin extends Spot { binId: string; version: number; spec?: undefined; name?: undefined; tint?: undefined }
+export interface LooseBin extends Spot { spec: BinSpec; name?: string; tint?: string; binId?: undefined; version?: undefined }
+export type Placement = LinkedBin | LooseBin;
+export const isLoose = (q: Placement): q is LooseBin => !!q.spec;
+/**
+ * Lid spots: a 320/330 has two, a 120 one (T144: a 120 on a 120). Each holds a 120's case id or null.
+ */
+export interface CaseInstance { id: string; kind: CaseKind; placements: Placement[]; lidSpots?: (string | null)[] }
 
 export interface Project {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -33,42 +41,30 @@ export const newProject = (): Project => ({
   cases: [],
 });
 
-/** Cells across and deep of a 320/330 in schema 1 (portrait). */
-const V1_DEPTH = 8;
+let seq = 0;
+/** A placement id, unique within the page. */
+export const newPlacementId = () => `q${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-/**
- * Schema 1 -> 2: the 320/330 turned from portrait (6 x 8) to landscape (8 x 6). The whole layout
- * is turned 90 degrees counter-clockwise, like turning the case on the table: each placement
- * (x, y, w x h) becomes (8 - y - h, x, h x w) with rot + 90, so bins keep their place, their
- * label edge and their neighbors. The two lid spots swap places (what was at the front is now
- * on the right). 120s are not changed. Returns a new project; the input is left alone.
- */
-function v1ToV2(d: Record<string, unknown>): Project {
-  const lib = Array.isArray(d.library) ? (d.library as LibraryBin[]) : [];
-  const cases = Array.isArray(d.cases) ? (d.cases as CaseInstance[]) : [];
-  const turned = cases.map((c) => {
-    if (!c || (c.kind !== "320" && c.kind !== "330") || !Array.isArray(c.placements)) return c;
-    const out: CaseInstance = {
-      ...c,
-      placements: c.placements.map((q) => {
-        const s = q && specOf(lib, q);
-        if (!s || typeof q.x !== "number" || typeof q.y !== "number" || ![0, 90, 180, 270].includes(q.rot)) return q; // checkShape / the layout checks report it
-        const h = footprint(s, q.rot).h;
-        return { ...q, x: V1_DEPTH - q.y - h, y: q.x, rot: ((q.rot + 90) % 360) as Placement["rot"] };
-      }),
-    };
-    if (Array.isArray(c.lidSpots)) out.lidSpots = [c.lidSpots[1] ?? null, c.lidSpots[0] ?? null];
-    return out;
-  });
-  return { ...d, schemaVersion: SCHEMA_VERSION, cases: turned } as unknown as Project;
-}
+export const OLD_PROJECT = "This project was made with an older version of the planner and can't be opened.";
 
 export function migrate(doc: unknown): Project {
   const d = doc as { schemaVersion?: number };
   if (!d || typeof d !== "object") throw new Error("Not a project file.");
-  if (d.schemaVersion === SCHEMA_VERSION) return fillSpecs(d as Project);
-  if (d.schemaVersion === 1) return fillSpecs(v1ToV2(d as Record<string, unknown>));
+  if (d.schemaVersion === SCHEMA_VERSION) return withIds(fillSpecs(d as Project));
+  if (typeof d.schemaVersion === "number" && d.schemaVersion < SCHEMA_VERSION) throw new Error(OLD_PROJECT);
   throw new Error(`Unsupported project schemaVersion ${d.schemaVersion}.`);
+}
+
+/** Every placement gets an id (links leave them out). */
+function withIds(p: Project): Project {
+  const seen = new Set<string>();
+  for (const c of Array.isArray(p.cases) ? p.cases : [])
+    for (const q of Array.isArray(c?.placements) ? c.placements : [])
+      if (q && typeof q === "object") {
+        if (typeof q.id !== "string" || seen.has(q.id)) q.id = newPlacementId();
+        seen.add(q.id);
+      }
+  return p;
 }
 
 /**
@@ -81,5 +77,9 @@ function fillSpecs(p: Project): Project {
       if (Array.isArray(b?.versions))
         for (const v of b.versions)
           if (v?.spec && typeof v.spec === "object") v.spec = withDefaults(v.spec);
+  if (Array.isArray(p.cases))
+    for (const c of p.cases)
+      if (Array.isArray(c?.placements))
+        for (const q of c.placements) if (q?.spec && typeof q.spec === "object") q.spec = withDefaults(q.spec);
   return p;
 }

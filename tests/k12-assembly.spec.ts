@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { goHash, reloadFresh } from "./reload";
 
 const seed = {
-  schemaVersion: 2, name: "Seed", settings: { bedX: 256, bedY: 256 }, library: [],
+  schemaVersion: 3, name: "Seed", settings: { bedX: 256, bedY: 256 }, library: [],
   cases: [
     { id: "c320", kind: "320", lidSpots: ["c120a", null], placements: [] },
     { id: "c120a", kind: "120", placements: [] },
@@ -18,7 +18,7 @@ test("Assembly: view modes in the left rail, 3D fills the center, ortho camera, 
   await goHash(page, "./#planner");
   await page.evaluate((doc) => {
     (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
-    localStorage.setItem("sortimo-planner/project", JSON.stringify(doc));
+    localStorage.setItem("sortimo-planner/project-3", JSON.stringify(doc));
   }, seed);
   await goHash(page, "./#preview");
   await reloadFresh(page);

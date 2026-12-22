@@ -35,7 +35,7 @@ export function exportItems(p: Project): ExportItem[] {
   const inCases = new Map<string, string[]>();
   const specAt = (binId: string, n: number) => p.library.find((b) => b.id === binId)?.versions.find((v) => v.n === n)?.spec;
   for (const c of p.cases) for (const q of c.placements) {
-    const k = placementKey(c.kind, specAt(q.binId, q.version), q);
+    const k = placementKey(c.kind, q.spec ?? (q.binId ? specAt(q.binId, q.version) : undefined), q);
     placed.set(k, (placed.get(k) ?? 0) + 1);
     const ids = inCases.get(k) ?? [];
     if (!ids.includes(c.id)) inCases.set(k, [...ids, c.id]);

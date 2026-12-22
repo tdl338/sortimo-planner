@@ -62,7 +62,7 @@ export function mountStepEditor(box: HTMLElement) {
     if (!e || !sel) return;
     store.update((p) => {
       const pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index], from = pl && specOf(p.library, pl);
-      if (!pl || !from || from.labelEdge === e.value) return;
+      if (!pl || !pl.binId || !from || from.labelEdge === e.value) return;
       const to = { ...from, labelEdge: e.value as Edge };
       updatePlacements(p, pl.binId, addVersion(p, pl.binId, to, specChanges(from, to).join(", ")));
     });

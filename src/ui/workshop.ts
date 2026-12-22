@@ -1,6 +1,7 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
+import { newPlacementId } from "../model/project.ts";
 import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
@@ -380,7 +381,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     store.update((p) => {
       const c = p.cases.find((x) => x.id === caseId);
       const spot = c && freeSpotFor(p.library, c, v.spec);
-      if (c && spot) c.placements.push({ binId: eb.id, version: v.n, ...spot });
+      if (c && spot) c.placements.push({ id: newPlacementId(), binId: eb.id, version: v.n, ...spot });
     });
     location.hash = "#planner";
   };

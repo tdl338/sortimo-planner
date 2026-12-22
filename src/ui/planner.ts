@@ -7,7 +7,7 @@ import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
-import type { CaseInstance, Placement, Project } from "../model/project.ts";
+import { newPlacementId, type CaseInstance, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { addBin, addSizeBin, copyName, latest, placementCount, removeBin } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop } from "./workshop.ts";
@@ -192,7 +192,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (inst && pl && !keepSel) {
       const b = p.library.find((x) => x.id === pl.binId);
       const s = specOf(p.library, pl);
-      const last = b ? latest(b) : undefined, behind = !!last && last.n > pl.version;
+      const last = b ? latest(b) : undefined, behind = !!last && last.n > (pl.version ?? 0);
       const maxH = CASES[inst.kind].maxBinHeightMm;
       const tooTall = behind && heightMm(last!.spec.height) > maxH + 1e-6;
       // PL-07: where each version is used, across all cases.
@@ -203,7 +203,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const others = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q !== pl && q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
       const chips = (n: number) => { const u = others(n); return (n === pl.version ? '<span class="chip use this">this bin</span>' : "") + [...new Set(u)].map((c) => { const k = u.filter((x) => x === c).length; return `<span class="chip use">${k > 1 ? `${k}× ` : ""}in ${esc(c)}</span>`; }).join(""); };
       const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><span class="hv"><b>v${v.n}</b> ${v.note ? esc(v.note) : '<span class="muted">No note</span>'}<br><span class="muted">${esc(when(v.createdAt))} · ${heightMm(v.spec.height)} mm${where(v.n) === "not placed" ? " · not placed" : ""}</span></span><span class="uses">${chips(v.n)}</span></li>`).join("") : "";
-      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(b?.name ?? pl.binId)}</b> <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
+      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(b?.name ?? pl.binId ?? "")}</b> <span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
         ${s ? `<p class="sel-meta" id="sel-meta">${footprint(s, pl.rot).w} × ${footprint(s, pl.rot).h} · ${typeof s.height === "number" ? `${s.height} mm` : s.height} · <span id="sel-place">${selPlace(planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) }))}</span>${pl.rot ? ` · turned ${pl.rot}°` : ""}</p>` : ""}
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         ${b ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(b.name)}" aria-label="Bin name"></label>
@@ -236,7 +236,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       };
       pick?.addEventListener("input", picked);
       pick?.addEventListener("change", picked);
-      $("edit").addEventListener("click", () => { openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
+      $("edit").addEventListener("click", () => { if (pl.binId) openInWorkshop(pl.binId, pl.version); location.hash = "#workshop"; });
       el.querySelector("#upd")?.addEventListener("click", () => withCase((c, pr) => {
         const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
         if (q && lb) q.version = latest(lb).n;
@@ -303,7 +303,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   /** PL-08: " · 2 bins have a newer version" for the case header, or "". */
   function outdatedNote(p: Project, inst: CaseInstance): string {
-    const n = inst.placements.filter((pl) => { const b = p.library.find((x) => x.id === pl.binId); return b && latest(b).n > pl.version; }).length;
+    const n = inst.placements.filter((pl) => { const b = p.library.find((x) => x.id === pl.binId); return b && latest(b).n > (pl.version ?? 0); }).length;
     return n === 0 ? "" : ` · ${n} bin${n === 1 ? " has" : "s have"} a newer version`;
   }
 
@@ -339,7 +339,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       }
       // PL-08: a dark "v2 · v3 available" tag on a copy older than the library's latest version.
       const lb = p.library.find((b) => b.id === pl.binId);
-      if (lb && latest(lb).n > pl.version && ppm >= 0.9) {
+      if (lb && latest(lb).n > (pl.version ?? 0) && ppm >= 0.9) {
         // The tag fits inside the bin: the full text where there is room, else shorter; when it cannot share the
         // bottom row with the height chip (bottom right), it sits above that row.
         const full = `v${pl.version} · v${latest(lb).n} available`, short = `v${pl.version} → v${latest(lb).n}`;
@@ -382,7 +382,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const pl = c.placements[selected!];
       const s = pl && specOf(p.library, pl);
       const spot = s && findFreeSpot(p.library, c, s, pl.rot);
-      if (pl && spot) { c.placements.push({ ...pl, ...spot }); selected = c.placements.length - 1; }
+      if (pl && spot) { c.placements.push({ ...pl, ...spot, id: newPlacementId() }); selected = c.placements.length - 1; }
       else setNote("No free spot for a copy in this case.");
     });
   }
@@ -394,7 +394,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const tall = tooTallFor(c.kind, v.spec);
       if (tall) return setNote(`${b.name} ${tall}`);
       const spot = freeSpotFor(p.library, c, v.spec);
-      if (spot) { c.placements.push({ binId, version: v.n, ...spot }); selected = c.placements.length - 1; return; }
+      if (spot) { c.placements.push({ id: newPlacementId(), binId, version: v.n, ...spot }); selected = c.placements.length - 1; return; }
       setNote(`${b.name} does not fit in the free space of this case.`);
     });
   }
@@ -563,7 +563,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         const id = trimmedCopy(p, src.bin!, at.trim![0], at.trim![1]);
         if (!id) return;
         name = p.library.find((x) => x.id === id)!.name;
-        c.placements.push({ binId: id, version: 1, rot: at.rot, x: at.x, y: at.y });
+        c.placements.push({ id: newPlacementId(), binId: id, version: 1, rot: at.rot, x: at.x, y: at.y });
         selected = c.placements.length - 1;
       });
       if (name) trimNote(`Trimmed to ${at.trim[0]} × ${at.trim[1]} to fill the half space: ${name} is a separate copy.`, before);
@@ -573,7 +573,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     withCase((c, p) => {
       const b = p.library.find((x) => x.id === binId);
       if (!b) return;
-      c.placements.push({ binId, version: b.versions[b.versions.length - 1]!.n, rot: at.rot, x: at.x, y: at.y });
+      c.placements.push({ id: newPlacementId(), binId, version: b.versions[b.versions.length - 1]!.n, rot: at.rot, x: at.x, y: at.y });
       selected = c.placements.length - 1;
     });
   });
@@ -641,7 +641,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       let name = "";
       withCase((c, p) => {
         const q = c.placements[d.i];
-        const id = q && trimmedCopy(p, q.binId, t.size[0], t.size[1]);
+        const id = q?.binId && trimmedCopy(p, q.binId, t.size[0], t.size[1]);
         if (!q || !id) return;
         Object.assign(q, { binId: id, version: 1, x: t.x, y: t.y, rot: t.rot });
         name = p.library.find((x) => x.id === id)!.name;

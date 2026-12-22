@@ -36,7 +36,7 @@ test("New confirms, then returns to onboarding; the Recent card reopens the proj
     p.cases.push({ id: "c2", kind: "320", placements: [] });
   }));
   await page.evaluate(() => (window as any).sortimo.store.flush());
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sortimo-planner/project")!).edited)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sortimo-planner/project-3")!).edited)).toBeGreaterThan(0);
 
   let asked = 0;
   page.on("dialog", (d) => { asked++; void d.dismiss(); });

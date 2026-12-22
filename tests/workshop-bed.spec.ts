@@ -17,7 +17,7 @@ test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async (
   await expect(page.locator("#issues")).not.toContainText("print bed");
 
   // Saved in the project (autosave), so file and share link carry it.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("sortimo-planner/project") ?? "null")?.settings?.bedX)).toBe(320);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("sortimo-planner/project-3") ?? "null")?.settings?.bedX)).toBe(320);
 
   await form.locator('input[name="footprintX"]').fill("7");
   await form.locator('input[name="footprintY"]').fill("7");

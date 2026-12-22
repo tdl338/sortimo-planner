@@ -130,9 +130,29 @@ export function nextTurn(kind: CaseKind, spec: Foot, rot: Rot): Rot {
   return ((rot + (flip ? 180 : 90)) % 360) as Rot;
 }
 
-export function specOf(lib: LibraryBin[], p: Pick<Placement, "binId" | "version">): BinSpec | undefined {
+export function specOf(lib: LibraryBin[], p: Pick<Placement, "binId" | "version" | "spec">): BinSpec | undefined {
+  if (p.spec) return p.spec;
   return lib.find((b) => b.id === p.binId)?.versions.find((v) => v.n === p.version)?.spec;
 }
+
+/** The size as a name: "2 × 3". */
+export const sizeName = (s: Pick<BinSpec, "footprintX" | "footprintY">) => `${s.footprintX} × ${s.footprintY}`;
+
+export interface Placed { spec: BinSpec; name: string; tint?: string; type?: LibraryBin; version?: number }
+/**
+ * O-01: the one resolver for a placed bin. Linked: the type's name and tint at its version.
+ * Loose: its own name, else the label text, else the size. Undefined for a linked bin whose type
+ * or version is missing.
+ */
+export function placed(p: Pick<Project, "library">, q: Placement): Placed | undefined {
+  if (q.spec) return { spec: q.spec, name: q.name?.trim() || (q.spec.label && q.spec.labelText.trim()) || sizeName(q.spec), tint: q.tint };
+  const type = p.library.find((b) => b.id === q.binId);
+  const spec = type?.versions.find((v) => v.n === q.version)?.spec;
+  return type && spec ? { spec, name: type.name, tint: type.tint, type, version: q.version } : undefined;
+}
+
+/** A name for a placement even when its type is missing (Checks). */
+const nameOf = (p: Pick<Project, "library">, q: Placement) => placed(p, q)?.name ?? p.library.find((b) => b.id === q.binId)?.name ?? q.binId ?? "a bin";
 
 export function rectOf(lib: LibraryBin[], p: Placement): Rect | undefined {
   const s = specOf(lib, p);
@@ -184,7 +204,7 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
   const rects = inst.placements.map((p) => rectOf(lib, p));
   inst.placements.forEach((p, i) => {
     const s = specOf(lib, p);
-    const name = lib.find((b) => b.id === p.binId)?.name ?? p.binId;
+    const name = nameOf(project, p);
     const at = { placement: i, caseId: inst.id };
     if (!s) return out.push({ level: "block", message: `${name} v${p.version} is not in the library.`, ...at });
     const r = rects[i]!;
@@ -197,7 +217,7 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
     for (let j = 0; j < i; j++) {
       const o = rects[j];
       if (o && overlaps(r, o)) {
-        const other = lib.find((b) => b.id === inst.placements[j]!.binId)?.name ?? "another bin";
+        const other = nameOf(project, inst.placements[j]!);
         out.push({ level: "block", message: `${name} overlaps ${other}.`, ...at });
       }
     }

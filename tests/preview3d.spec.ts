@@ -150,7 +150,7 @@ const spec = (o: Record<string, unknown>) => ({
 });
 const lib = (id: string, name: string, tint: string, o: Record<string, unknown>) => ({ id, name, tint, versions: [{ n: 1, spec: spec(o), createdAt: "2026-01-01" }] });
 const seed = {
-  schemaVersion: 2, name: "Seed", settings: { bedX: 256, bedY: 256 },
+  schemaVersion: 3, name: "Seed", settings: { bedX: 256, bedY: 256 },
   library: [
     lib("b-fast", "Fasteners", "green", { footprintX: 2, footprintY: 1, zonesX: "1,1", labelEdge: "back" }),
     lib("b-tools", "Tools", "orange", { footprintX: 3, footprintY: 2, zonesX: "1,2", zonesY: "1", labelEdge: "left", dividerHeight: 60, labelStyle: "slot", labelHeight: 14 }),
@@ -175,7 +175,7 @@ const loadSeed = async (page: import("@playwright/test").Page) => {
   // The page flushes its own (empty) project on pagehide, which would overwrite the seed; stop that for this reload.
   await page.evaluate((doc) => {
     (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
-    localStorage.setItem("sortimo-planner/project", JSON.stringify(doc));
+    localStorage.setItem("sortimo-planner/project-3", JSON.stringify(doc));
   }, seed);
   await goHash(page, "./#preview");
   await reloadFresh(page); // the store reads localStorage on load
@@ -372,7 +372,7 @@ test("3D plan panel: the selected case's plan, the project print list, the expor
 test("3D plan panel: a project with no bins says so and the Export button is off", async ({ page }) => {
   await page.evaluate(() => {
     (window as unknown as { sortimo: { store: { flush: () => void } } }).sortimo.store.flush = () => {};
-    localStorage.setItem("sortimo-planner/project", JSON.stringify({ schemaVersion: 2, name: "Empty", settings: { bedX: 256, bedY: 256 }, library: [], cases: [{ id: "c1", kind: "320", placements: [] }] }));
+    localStorage.setItem("sortimo-planner/project-3", JSON.stringify({ schemaVersion: 3, name: "Empty", settings: { bedX: 256, bedY: 256 }, library: [], cases: [{ id: "c1", kind: "320", placements: [] }] }));
   });
   await goHash(page, "./#preview");
   await reloadFresh(page);

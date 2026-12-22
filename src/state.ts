@@ -2,7 +2,7 @@
 // reload keeps the work. Files and share links: model/codec.ts, ui/projectbar.ts (S-01).
 import { migrate, newProject, type Project } from "./model/project.ts";
 
-const KEY = "sortimo-planner/project";
+const KEY = "sortimo-planner/project-3"; // O-01: schema 3, an older autosave is ignored and kept
 type Listener = (p: Project) => void;
 
 function load(): Project {
