@@ -15,7 +15,6 @@ test("a 3-case, ~60-bin project survives reload and a share link in a fresh brow
   await goHash(page, "./#planner");
   await page.evaluate(() => localStorage.clear());
   await reloadFresh(page);
-  page.on("dialog", (d) => void d.dismiss()); // the long-link "Save a file instead?" question: keep the link
 
   await page.fill("#project-name", "Van, full fit-out");
   await page.press("#project-name", "Enter");
@@ -54,8 +53,8 @@ test("a 3-case, ~60-bin project survives reload and a share link in a fresh brow
 
   // Share link: length, then a fresh browser context opens it.
   await page.click("#project-share");
-  await expect(page.locator("#project-msg")).toHaveAttribute("data-link", /#p=[A-Za-z0-9_-]+$/);
-  const link = (await page.locator("#project-msg").getAttribute("data-link"))!;
+  await expect(page.locator("#project-share")).toHaveAttribute("data-link", /#p=[A-Za-z0-9_-]+$/);
+  const link = (await page.locator("#project-share").getAttribute("data-link"))!;
   const json = JSON.stringify(before).length;
   info.annotations.push({ type: "share-link", description: `${before.library.length} library bins, ${bins} placed, JSON ${json} chars, link ${link.length} chars` });
   console.log(`S-01 big project: ${before.library.length} library bins, ${bins} placed; JSON ${json} chars; link ${link.length} chars`);

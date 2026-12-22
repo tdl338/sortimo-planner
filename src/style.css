@@ -1146,3 +1146,13 @@ dialog .row > button { height:40px; }
 .dv-top-svg .dv-holder { fill:#fff; stroke:var(--ink); }
 .dv-top-svg .dv-holder.nofit { fill:#f6d5d5; stroke:#a12d2d; }
 .dv-top-svg .dv-holder-t { fill:var(--ink); text-anchor:middle; dominant-baseline:central; }
+/* A35: Share link reports at the button. Both labels share one cell, so the swap never changes the button's width. */
+.share-label { display:inline-grid; white-space:nowrap; }
+.share-label > span { grid-area:1/1; }
+.share-done, #project-share.copied .share-idle { visibility:hidden; }
+#project-share.copied .share-done { visibility:visible; }
+#project-share.copied { border-color:var(--ok); background:var(--ok-l); color:var(--ok); }
+#share-pop { position:fixed; z-index:60; box-sizing:border-box; width:min(320px, calc(100vw - 16px)); padding:12px; font-size:13px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(24,32,46,.16); }
+#share-pop p { margin:0 0 8px; }
+#share-pop input { box-sizing:border-box; width:100%; margin-bottom:8px; font-size:16px; } /* 16px: no zoom on iOS focus */
+.share-pop-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
