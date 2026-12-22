@@ -6,7 +6,7 @@
 :is(.step-export, .export) .queue-col { min-width:0; }
 :is(.step-export, .export) .side-col { display:flex; flex-direction:column; gap:12px; min-width:0; }
 :is(.step-export, .export) .side-col > * { flex:none; margin:0; }
-:is(.step-export, .export) .side-card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+:is(.step-export, .export) .side-card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }
 :is(.step-export, .export) .side-card h3 { margin:0 0 8px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
 :is(#gx-time, #export-time) { display:flex; flex-direction:column; gap:8px; }
 #gx-time:empty { display:none; }
@@ -27,7 +27,7 @@
 .step-export .queue-col .actions { margin:0 0 6px; justify-content:flex-end; }
 .step-export .qcase h3 { margin:12px 0 6px; font-size:13px; font-weight:700; }
 .step-export .qrows { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
-.step-export .qrows li { display:flex; align-items:center; gap:12px; min-height:40px; margin:0; padding:0 12px; background:#fff; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+.step-export .qrows li { display:flex; align-items:center; gap:12px; min-height:40px; margin:0; padding:0 12px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); font-size:13px; }
 .step-export .qrows li .swatch { flex:none; margin-right:0; }
 .step-export .qrows li .nm { flex:0 0 130px; min-width:0; overflow-wrap:anywhere; line-height:1.25; font-weight:500; }
 .step-export .qrows li .sz { flex:0 0 52px; white-space:nowrap; }
@@ -41,7 +41,7 @@
 /* Export tab (L-04): no page card; one white queue card with 32px rows and a line under each. The rows stay a
    table in the markup, laid out as flex lines. */
 @media (min-width: 1000px) and (min-height: 600px) { .export { padding:18px 28px; } }
-.export .queue-col { display:flex; flex-direction:column; background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 20px; }
+.export .queue-col { display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px 20px; }
 .export .queue-head { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .export .queue-head h3 { margin:0; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
 .export .queue-head .actions { margin:0 0 0 auto; gap:10px; }

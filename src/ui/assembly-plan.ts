@@ -6,6 +6,7 @@ import { rectOf, specOf, caseLabel, placedSpec, placed } from "../model/layout.t
 import type { CaseInstance, Project } from "../model/project.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { exportItems } from "../export/items.ts";
+import { planFor, planNow } from "../render/plan-client.ts";
 import { binSvg, binTint } from "./bin-draw.ts";
 import { caseGeom, caseLayersSvg } from "./case-draw.ts";
 
@@ -35,7 +36,8 @@ export function printList(p: Project): PrintList {
     groups.set(k, g);
   }
   const rows = [...groups.values()].sort((a, b) => b.count - a.count || a.size.localeCompare(b.size, undefined, { numeric: true }) || a.height.localeCompare(b.height, undefined, { numeric: true }));
-  const items = exportItems(p).filter((i) => i.placed > 0);
+  const items = exportItems(p, planNow).filter((i) => i.placed > 0); // T217: card files count once the generator answered
+  for (const it of items) if (it.checking) void planFor(it.spec);
   return { rows, total, files: items.length, ms: items.reduce((t, i) => t + estimateMs(i.spec), 0) };
 }
 

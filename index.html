@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sortimo Planner</title>
+    <script>
+      // T224: the theme before first paint, so dark mode never flashes light (same rule as src/theme.ts).
+      (function () {
+        var c = null;
+        try { c = localStorage.getItem("sortimo-planner/theme"); } catch (e) {}
+        if (c !== "light" && c !== "dark") c = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = c;
+      })();
+    </script>
   </head>
   <body>
     <header class="topbar">

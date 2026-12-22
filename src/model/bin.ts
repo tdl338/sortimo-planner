@@ -266,7 +266,12 @@ export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
 /** Largest bin is 8 x 6 cells (G-05): the short side may be at most 6. */
 export const MAX_SHORT_CELLS = 6;
 
-export function checkBin(spec: BinSpec, ctx: CheckContext = {}): Issue[] {
+/**
+ * T217: `fromGenerator` = the generator's own verdicts for this spec (plan.ts planIssues on its PLAN: min height, card
+ * fit, scoop room, divider labels). Given, the copies of those rules below are not used; only the app's rules (case,
+ * printer, footprint) and the form checks for the generator's asserts (thickness ranges, text facing, card depth) run here.
+ */
+export function checkBin(spec: BinSpec, ctx: CheckContext = {}, fromGenerator?: Issue[]): Issue[] {
   const s = withDefaults(spec);
   const out: Issue[] = [];
   const half = (n: number) => Number.isInteger(n * 2);
@@ -278,7 +283,7 @@ export function checkBin(spec: BinSpec, ctx: CheckContext = {}): Issue[] {
     out.push({ level: "block", code: "footprint-cap", message: `Footprint ${s.footprintX} x ${s.footprintY} is too big: one side must be ${MAX_SHORT_CELLS} cells or less; the largest bin is 8 x 6.` });
   const hmm = heightMm(s.height);
   const min = Math.round(minHeightMm(s) * 1e6) / 1e6; // 23.2, not 23.200000000000003: a typed height at the minimum passes
-  if (hmm < min)
+  if (!fromGenerator && hmm < min)
     out.push({ level: "block", code: "min-height", message: `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.label && s.labelStyle !== "shelf" ? `, ${LABEL_STYLE_NAME[s.labelStyle].toLowerCase()}` : ""}${s.stackingLip ? " and stacking lip" : ""}.` });
   if (ctx.caseKind) {
     const c = CASES[ctx.caseKind];
@@ -291,10 +296,11 @@ export function checkBin(spec: BinSpec, ctx: CheckContext = {}): Issue[] {
     if (!fits)
       out.push({ level: "warn", code: "bed", message: `About ${x} x ${y} mm does not fit the ${ctx.bedX} x ${ctx.bedY} mm print bed.` });
   }
-  return out.concat(checkGenerator(s));
+  return fromGenerator ? out.concat(checkGenerator(s, true), fromGenerator) : out.concat(checkGenerator(s));
 }
 
-function checkGenerator(s: BinSpec): Issue[] {
+/** formOnly: just the generator's asserts (its run stops on them, so there is no PLAN to ask) and the zone text warning. */
+function checkGenerator(s: BinSpec, formOnly = false): Issue[] {
   const out: Issue[] = [];
   const block = (code: string, message: string) => out.push({ level: "block", code, message });
   const g = geometry(s);
@@ -313,14 +319,14 @@ function checkGenerator(s: BinSpec): Issue[] {
   // label_style slot and vslot: WARNING "no label card fits the edge" (the generator falls back to the shelf);
   // slot only: assert on card depth
   if (s.label && s.labelStyle !== "shelf") {
-    if (!g.slot && !g.vslot)
-      block("slot-no-fit", `No label card fits the ${EDGE_LABEL[edgeName]} edge: it leaves ${g.cardMax} mm and the shortest card is ${Math.min(...CARD_LENGTHS)} mm. Put the label on a longer edge or use the shelf style.`);
-    else if (g.slot && !(s.cardDepth + 0.3 + 1 <= s.labelHeight))
+    if (!g.slot && !g.vslot) {
+      if (!formOnly) block("slot-no-fit", `No label card fits the ${EDGE_LABEL[edgeName]} edge: it leaves ${g.cardMax} mm and the shortest card is ${Math.min(...CARD_LENGTHS)} mm. Put the label on a longer edge or use the shelf style.`);
+    } else if (g.slot && !(s.cardDepth + 0.3 + 1 <= s.labelHeight))
       block("card-depth", `A ${s.cardDepth} mm deep card needs a label height of at least ${r1(s.cardDepth + 1.3)} mm (now ${s.labelHeight} mm).`);
   }
 
   // scoops: WARNING "no room for a scoop" when the radius, capped by the height, falls under 3 mm
-  for (const e of EDGES) {
+  for (const e of formOnly ? [] : EDGES) {
     if (!({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]) continue;
     const r = Math.min(s.scoopRadius, g.body - FLOOR - 2 - (e === edgeName ? g.labelRoom : 0));
     if (!(r >= 3))
@@ -328,7 +334,7 @@ function checkGenerator(s: BinSpec): Issue[] {
   }
 
   // divider labels: each entry the generator would skip with a WARNING
-  for (const r of checkDividerLabels(s))
+  for (const r of formOnly ? [] : checkDividerLabels(s))
     if (!r.ok) block("divider-label", `Divider label "${r.entry}" can't be placed: ${r.reason}.`);
 
   // Warnings that exist since v1.3 and still render: they stay warnings here so saved bins stay exportable.
@@ -336,7 +342,7 @@ function checkGenerator(s: BinSpec): Issue[] {
     const { bad } = zoneRatios(text);
     if (bad.length) out.push({ level: "warn", code: "zones", message: `Zones ${axis}: ${bad.map((b) => `"${b}"`).join(", ")} ${bad.length > 1 ? "are" : "is"} not a positive number; the generator uses 1.` });
   }
-  if (s.label) {
+  if (s.label && !formOnly) {
     const alongX = edgeName === "back" || edgeName === "front";
     const side = alongX ? 1 : 0;
     const sgn = edgeName === "back" || edgeName === "right" ? 1 : -1;

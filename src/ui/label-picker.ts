@@ -64,7 +64,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
       <ul class="lp-legend" aria-label="Legend">
         <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect class="lp-face held" x="1" y="1" width="20" height="8"/></svg> Holder with card</li>
         <li><svg viewBox="0 0 22 10" aria-hidden="true"><rect class="lp-face free" x="1" y="1" width="20" height="8"/></svg> Free face (click to add)</li>
-        <li><svg viewBox="0 0 22 10" aria-hidden="true"><defs><pattern id="${id}-lg" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect width="1.8" height="4" fill="#a12d2d"/></pattern></defs><rect class="lp-face nofit" x="1" y="1" width="20" height="8" fill="url(#${id}-lg)"/></svg> No card fits</li>
+        <li><svg viewBox="0 0 22 10" aria-hidden="true"><defs><pattern id="${id}-lg" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect width="1.8" height="4" style="fill:var(--bad)"/></pattern></defs><rect class="lp-face nofit" x="1" y="1" width="20" height="8" fill="url(#${id}-lg)"/></svg> No card fits</li>
       </ul>
     </div>
     <div class="lp-side">
@@ -75,6 +75,7 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
         <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top.</p>
       </section>
       <div class="lp-legacy" hidden>
+        <input name="cardText" form="bin-form" maxlength="30">
       <section class="lp-picked" aria-label="Picked compartment" hidden><h4 class="lp-list-h">Picked compartment · <span class="lp-picked-name"></span></h4><ul class="lp-faces" aria-label="Faces of the picked compartment"></ul></section>
       <p class="lp-status" aria-live="polite"></p>
       <section class="lp-sec lp-edge-sec" aria-label="Bin edge label">
@@ -95,10 +96,9 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
       </div>
       <section class="lp-sec" id="card-form" data-needs="cards" aria-label="Label cards">
         <h4 class="lp-list-h">Label cards</h4>
-        <label>Card text<input name="cardText" form="bin-form" maxlength="30" aria-describedby="card-text-help"></label>
         <label>Card text size<input name="cardTextSize" form="bin-form" type="number" min="2" max="6" step="0.5" value="${spec.cardTextSize}"></label>
         <label class="check cards-toggle"><input name="cardsInExport" type="checkbox" form="bin-form"${spec.cardsInExport ? " checked" : ""}> <span id="cards-n">0 cards</span> <span>· Add to export</span></label>
-        <small id="card-text-help">Card text is used by every holder that has no text of its own. Cards are rendered with the export; the toggle is saved with the bin.</small>
+        <small id="card-text-help">A holder with no text of its own shows "Label". Cards are rendered with the export; the toggle is saved with the bin.</small>
         <p class="muted cards-list" id="cards-list"></p>
       </section>
     </div>
@@ -147,6 +147,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   let facingEdge = "";
 
   const faceText = (s: FaceStatus) => (s.ok ? (s.placed ? `holder added, ${s.cardLength} mm card` : `a ${s.cardLength} mm card fits`) : `no card fits: ${uiWords(s.reason)}`);
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const slotWhy = (s: BinSpec) => checkBin(s).find((x) => x.code === "slot-no-fit")?.message ?? "";
 
   // --- the bin-edge label ---------------------------------------------------------
@@ -243,7 +244,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const rect = (r: { x: number; y: number; w: number; h: number }) => `x="${n1(r.x)}" y="${n1(r.y)}" width="${n1(r.w)}" height="${n1(r.h)}"`;
 
     const out: string[] = [];
-    out.push(`<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${n1(4 * k)}" height="${n1(4 * k)}" patternTransform="rotate(45)"><rect width="${n1(1.8 * k)}" height="${n1(4 * k)}" fill="#a12d2d"/></pattern></defs>`);
+    out.push(`<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${n1(4 * k)}" height="${n1(4 * k)}" patternTransform="rotate(45)"><rect width="${n1(1.8 * k)}" height="${n1(4 * k)}" style="fill:var(--bad)"/></pattern></defs>`);
     out.push(`<rect class="lp-outer" x="${n1(-plan.w / 2 - 2)}" y="${n1(Y(plan.h / 2) - 2)}" width="${n1(plan.w + 4)}" height="${n1(plan.h + 4)}" rx="3" style="fill:${tint.dk};stroke:${tint.bd}"/>`);
     for (const c of plan.cells) {
       const on = sel?.i === c.i && sel.j === c.j;
@@ -303,7 +304,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const rows: string[] = [];
     if (s.label) {
       const name = LABEL_STYLE_NAME[s.labelStyle], bad = slotWhy(s);
-      rows.push(`<li class="${bad ? "bad" : "ok"}" data-row="edge"><span class="lp-where"><strong>${esc(uiWords(EDGE_LABEL[s.labelEdge]))} side · ${esc(name)}</strong><small>${esc(s.labelText || (s.labelStyle === "shelf" ? "no text" : s.cardText || "Label"))}</small>${bad ? `<small class="lp-bad-why">${esc(shortReason(bad))}</small>` : ""}</span>`
+      rows.push(`<li class="${bad ? "bad" : "ok"}" data-row="edge"><span class="lp-where"><strong>${esc(cap(uiWords(EDGE_LABEL[s.labelEdge])))} side · ${esc(name)}</strong><small>${esc(s.labelText || (s.labelStyle === "shelf" ? "no text" : s.cardText || "Label"))}</small>${bad ? `<small class="lp-bad-why">${esc(shortReason(bad))}</small>` : ""}</span>`
         + `<button type="button" class="ghost" data-edit-edge aria-label="Edit the edge label">Edit</button><button type="button" class="x" data-remove-edge aria-label="Remove the edge label" title="Remove label">×</button></li>`);
     }
     results.forEach((r, n) => {
