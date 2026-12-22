@@ -41,7 +41,7 @@ await p.click('button[data-tab="planner"]');
 await p.evaluate(() => localStorage.clear());
 await p.click('[data-add-case="320"]');
 // O-03: sizes place loose bins, so add a 2x3 library type and place it twice (one export row, two copies).
-await p.evaluate(() => { const { store, DEFAULT_BIN } = window.sortimo; store.update((pr) => { pr.library.push({ id: "t", name: "2x3", versions: [{ n: 1, spec: { ...DEFAULT_BIN, footprintX: 2, footprintY: 3 }, createdAt: new Date().toISOString() }] }); }); });
+await p.evaluate(() => { const { store, DEFAULT_BIN } = window.sortimo; store.update((pr) => { pr.library.push({ id: "t", versions: [{ n: 1, bin: { spec: { ...DEFAULT_BIN, footprintX: 2, footprintY: 3 }, name: "2x3" }, createdAt: new Date().toISOString() }] }); }); });
 await p.click("[data-place]");
 await p.click("#lib-btn"); // K-04: placing selects the bin; bring the library back
 await p.click("[data-place]");
