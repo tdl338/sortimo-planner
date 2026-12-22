@@ -7,14 +7,14 @@
 //   types: count, then each { name: str, tint: opt str, versions: count, each { n, day, note: opt str, spec } }
 //   cases: count, then each { kind: str, lidSpots: opt list of (case index + 1, 0 = empty),
 //          placements: count, each { head = rot/90 | loose << 2, x: num, y: num,
-//                                    linked: type index, version · loose: name: opt str, tint: opt str, spec } }
+//                                    linked: type index, version (T192: a ref; the layout is unchanged from FORMAT 3) · loose: name: opt str, tint: opt str, spec } }
 //   spec = mask of the fields that differ from DEFAULT_BIN (bit i = SPEC_KEYS[i]), then each set non-boolean
 //          field as a tagged value (a set boolean is simply the opposite of its default)
 //   num  = zigzag varint of value × 20, low bit 0; or low bit 1 and a float64 for anything finer than 0.05
 //   str  = byte length + UTF-8
 //   day  = days since 1970-01-01 (createdAt is kept to the day, O-02)
 import { DEFAULT_BIN, type BinSpec } from "./bin.ts";
-import { SCHEMA_VERSION, type CaseInstance, type LibraryBin, type Placement, type Project, type Rot } from "./project.ts";
+import { SCHEMA_VERSION, designBin, type CaseInstance, type LibraryBin, type Placement, type Project, type Rot } from "./project.ts";
 import type { CaseKind } from "./cases.ts";
 
 export const FORMAT = 3;
@@ -116,13 +116,14 @@ export function toShareBytes(p: Project): Uint8Array {
   o.str(p.name); o.num(p.settings.bedX); o.num(p.settings.bedY);
   o.uint(p.library.length);
   for (const b of p.library) {
-    o.str(b.name); o.opt(b.tint);
+    const d = designBin(b); // the design's name and tint are written once, from its latest version
+    o.str(d.name); o.opt(d.tint);
     o.uint(b.versions.length);
     for (const v of b.versions) {
       o.uint(v.n);
       const t = Date.parse(v.createdAt.slice(0, 10));
       o.uint(Number.isFinite(t) && t >= 0 ? Math.floor(t / DAY) : 0);
-      o.opt(v.note); writeSpec(o, v.spec);
+      o.opt(v.note); writeSpec(o, v.bin.spec);
     }
   }
   o.uint(p.cases.length);
@@ -132,10 +133,10 @@ export function toShareBytes(p: Project): Uint8Array {
     else { o.uint(1); o.uint(c.lidSpots.length); for (const s of c.lidSpots) o.uint(s === null ? 0 : (cases.get(s) ?? -1) + 1); }
     o.uint(c.placements.length);
     for (const q of c.placements) {
-      o.uint(q.rot / 90 + (q.spec ? 4 : 0));
+      o.uint(q.rot / 90 + (q.bin ? 4 : 0));
       o.num(q.x); o.num(q.y);
-      if (q.spec) { o.opt(q.name); o.opt(q.tint); writeSpec(o, q.spec); }
-      else { const t = types.get(q.binId); if (t === undefined) throw new Error("a placed bin whose type is missing"); o.uint(t); o.uint(q.version); }
+      if (q.bin) { o.opt(q.bin.name || undefined); o.opt(q.bin.tint); writeSpec(o, q.bin.spec); }
+      else { const t = types.get(q.ref.id); if (t === undefined) throw new Error("a placed bin whose type is missing"); o.uint(t); o.uint(q.ref.version); }
     }
   }
   return o.bytes();
@@ -147,12 +148,11 @@ export function fromShareBytes(u8: Uint8Array): Project {
   if (r.byte() !== FORMAT) throw new Error("unknown link format");
   const name = r.str(), bedX = r.num(), bedY = r.num();
   const library: LibraryBin[] = Array.from({ length: r.uint() }, (_, i) => {
-    const b: LibraryBin = { id: String(i), name: r.str(), versions: [] };
-    const tint = r.opt();
-    if (tint !== undefined) b.tint = tint;
+    const b: LibraryBin = { id: String(i), versions: [] };
+    const name = r.str(), tint = r.opt();
     b.versions = Array.from({ length: r.uint() }, () => {
       const n = r.uint(), createdAt = new Date(r.uint() * DAY).toISOString().slice(0, 10), note = r.opt();
-      return { n, ...(note !== undefined ? { note } : {}), spec: readSpec(r), createdAt };
+      return { n, ...(note !== undefined ? { note } : {}), createdAt, bin: { spec: readSpec(r), name, ...(tint !== undefined ? { tint } : {}) } };
     });
     return b;
   });
@@ -166,10 +166,10 @@ export function fromShareBytes(u8: Uint8Array): Project {
       const rot = ((head % 4) * 90) as Rot, x = r.num(), y = r.num();
       if (head >= 4) {
         const nm = r.opt(), tint = r.opt();
-        return { id: "", x, y, rot, spec: readSpec(r), ...(nm !== undefined ? { name: nm } : {}), ...(tint !== undefined ? { tint } : {}) };
+        return { id: "", x, y, rot, bin: { spec: readSpec(r), name: nm ?? "", ...(tint !== undefined ? { tint } : {}) } };
       }
       const t = r.uint();
-      return { id: "", x, y, rot, binId: String(t), version: r.uint() };
+      return { id: "", x, y, rot, ref: { id: String(t), version: r.uint() } };
     });
     return c;
   });

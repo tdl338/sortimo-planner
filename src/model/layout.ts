@@ -6,7 +6,7 @@
 import { checkBin, heightMm, type BinSpec, type Edge } from "./bin.ts";
 import { below, spotCount } from "./stack.ts";
 import { CASES, nodeLines, type CaseKind } from "./cases.ts";
-import type { CaseInstance, LibraryBin, Placement, Project } from "./project.ts";
+import { binOf, binTitle, designBin, type Bin, type CaseInstance, type LibraryBin, type Placement, type Project } from "./project.ts";
 
 export type Rot = Placement["rot"];
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -131,29 +131,28 @@ export function nextTurn(kind: CaseKind, spec: Foot, rot: Rot): Rot {
   return ((rot + (flip ? 180 : 90)) % 360) as Rot;
 }
 
-export function specOf(lib: LibraryBin[], p: Pick<Placement, "binId" | "version" | "spec">): BinSpec | undefined {
-  if (p.spec) return p.spec;
-  return lib.find((b) => b.id === p.binId)?.versions.find((v) => v.n === p.version)?.spec;
+export function specOf(lib: LibraryBin[], p: Pick<Placement, "bin" | "ref">): BinSpec | undefined {
+  return binOf({ library: lib }, p)?.spec;
 }
 
 /** The size as a name: "2 × 3". */
 export const sizeName = (s: Pick<BinSpec, "footprintX" | "footprintY">) => `${s.footprintX} × ${s.footprintY}`;
 
-export interface Placed { spec: BinSpec; name: string; tint?: string; type?: LibraryBin; version?: number }
+/** A placed bin as the screens use it: the Bin, its display name, and (linked) the design and version. */
+export interface Placed extends Bin { title: string; type?: LibraryBin; version?: number }
 /**
- * O-01: the one resolver for a placed bin. Linked: the type's name and tint at its version.
- * Loose: its own name, else the label text, else the size. Undefined for a linked bin whose type
- * or version is missing.
+ * O-01 / T192: a placed bin for display: binOf() plus the display name (binTitle) and, when linked, its design and
+ * version. Undefined for a linked bin whose design or version is missing.
  */
 export function placed(p: Pick<Project, "library">, q: Placement): Placed | undefined {
-  if (q.spec) return { spec: q.spec, name: q.name?.trim() || (q.spec.label && q.spec.labelText.trim()) || sizeName(q.spec), tint: q.tint };
-  const type = p.library.find((b) => b.id === q.binId);
-  const spec = type?.versions.find((v) => v.n === q.version)?.spec;
-  return type && spec ? { spec, name: type.name, tint: type.tint, type, version: q.version } : undefined;
+  const bin = binOf(p, q);
+  if (!bin) return undefined;
+  const type = q.ref ? p.library.find((b) => b.id === q.ref!.id) : undefined;
+  return { ...bin, title: binTitle(bin), ...(type ? { type, version: q.ref!.version } : {}) };
 }
 
-/** A name for a placement even when its type is missing (Checks). */
-const nameOf = (p: Pick<Project, "library">, q: Placement) => placed(p, q)?.name ?? p.library.find((b) => b.id === q.binId)?.name ?? q.binId ?? "a bin";
+/** A name for a placement even when its design is missing (Checks). */
+const nameOf = (p: Pick<Project, "library">, q: Placement) => placed(p, q)?.title ?? (q.ref && p.library.find((b) => b.id === q.ref!.id) ? binTitle(designBin(p.library.find((b) => b.id === q.ref!.id)!)) : q.ref?.id) ?? "a bin";
 
 export function rectOf(lib: LibraryBin[], p: Placement): Rect | undefined {
   const s = specOf(lib, p);

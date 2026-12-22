@@ -3,9 +3,15 @@
 import { DEFAULT_BIN, EDGE_LABEL, heightMm, withDefaults, type BinSpec, LABEL_STYLE_NAME } from "./bin.ts";
 import { CASES, planPlace, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
-import type { LibraryBin, Project } from "./project.ts";
+import { designBin, type Bin, type LibraryBin, type Project } from "./project.ts";
 
 export const latest = (b: LibraryBin) => b.versions[b.versions.length - 1]!;
+/** The design's name and tint are its latest version's. */
+export const nameOfDesign = (b: LibraryBin) => designBin(b).name;
+export const tintOfDesign = (b: LibraryBin) => designBin(b).tint;
+export function renameDesign(b: LibraryBin, name: string) { designBin(b).name = name; }
+/** undefined = picked from the name. */
+export function tintDesign(b: LibraryBin, tint: string | undefined) { const bin = designBin(b); if (tint === undefined) delete bin.tint; else bin.tint = tint; }
 
 const entries = (s: BinSpec) => JSON.stringify(Object.entries(withDefaults(s)).sort());
 /** Equal specs, where a field a spec lacks (an old save) counts as its default. */
@@ -59,15 +65,15 @@ export function copyName(name: string, taken: readonly string[]): string {
   for (let i = 2; ; i++) if (!used.has(`${base} (${i})`)) return `${base} (${i})`;
 }
 
-export function addBin(p: Project, id: string, name: string, spec: BinSpec, note?: string): LibraryBin {
-  const bin: LibraryBin = { id, name: name.trim() || "Bin", versions: [{ n: 1, spec: { ...spec }, createdAt: new Date().toISOString(), ...(note ? { note } : {}) }] };
+export function addBin(p: Project, id: string, name: string, spec: BinSpec, note?: string, tint?: string): LibraryBin {
+  const bin: LibraryBin = { id, versions: [{ n: 1, createdAt: new Date().toISOString(), ...(note ? { note } : {}), bin: { spec: { ...spec }, name: name.trim() || "Bin", ...(tint ? { tint } : {}) } }] };
   p.library.push(bin);
   return bin;
 }
 
 /** A new library bin of a preset size (PL-03 chips, guided step 2 swaps): "2x3", then "2x3 (2)" ... */
 export function addSizeBin(p: Project, id: string, x: number, y: number): LibraryBin {
-  const same = p.library.filter((b) => b.name.startsWith(`${x}x${y}`)).length;
+  const same = p.library.filter((b) => nameOfDesign(b).startsWith(`${x}x${y}`)).length;
   return addBin(p, id, `${x}x${y}${same ? ` (${same + 1})` : ""}`, { ...DEFAULT_BIN, footprintX: x, footprintY: y });
 }
 
@@ -76,20 +82,21 @@ export function addVersion(p: Project, binId: string, spec: BinSpec, note?: stri
   const bin = p.library.find((b) => b.id === binId);
   if (!bin) throw new Error(`No library bin ${binId}`);
   const n = latest(bin).n + 1;
-  bin.versions.push({ n, spec: { ...spec }, createdAt: new Date().toISOString(), ...(note ? { note } : {}) });
+  const now = designBin(bin); // the new version keeps the design's name and tint
+  bin.versions.push({ n, createdAt: new Date().toISOString(), ...(note ? { note } : {}), bin: { spec: { ...spec }, name: now.name, ...(now.tint !== undefined ? { tint: now.tint } : {}) } });
   return n;
 }
 
 /** Placements of binId that are on a version other than n. */
 export function placementsBehind(p: Project, binId: string, n: number): number {
-  return p.cases.reduce((sum, c) => sum + c.placements.filter((q) => q.binId === binId && q.version !== n).length, 0);
+  return p.cases.reduce((sum, c) => sum + c.placements.filter((q) => q.ref?.id === binId && q.ref.version !== n).length, 0);
 }
 
 /** Moves placements of binId to version n. `only` limits it to those copies ("caseId:index"); none given = all. */
 export function updatePlacements(p: Project, binId: string, n: number, only?: ReadonlySet<string>): number {
   let moved = 0;
   for (const c of p.cases) c.placements.forEach((q, i) => {
-    if (q.binId === binId && q.version !== n && (!only || only.has(`${c.id}:${i}`))) { q.version = n; moved++; }
+    if (q.ref?.id === binId && q.ref.version !== n && (!only || only.has(`${c.id}:${i}`))) { q.ref.version = n; moved++; }
   });
   return moved;
 }
@@ -111,14 +118,14 @@ export interface BehindCopy {
 /** Copies of binId still on a version other than n, with their place and whether v(n) fits the case's height limit. */
 export function copiesBehind(p: Project, binId: string, n: number): BehindCopy[] {
   const bin = p.library.find((b) => b.id === binId);
-  const next = bin?.versions.find((v) => v.n === n)?.spec;
+  const next = bin?.versions.find((v) => v.n === n)?.bin.spec;
   const out: BehindCopy[] = [];
   for (const c of p.cases) c.placements.forEach((q, i) => {
-    if (q.binId !== binId || q.version === n) return;
-    const old = bin?.versions.find((v) => v.n === q.version)?.spec ?? next;
+    if (q.ref?.id !== binId || q.ref.version === n) return;
+    const old = bin?.versions.find((v) => v.n === q.ref!.version)?.bin.spec ?? next;
     const maxMm = CASES[c.kind].maxBinHeightMm;
     out.push({
-      key: `${c.id}:${i}`, caseId: c.id, caseKind: c.kind, version: q.version,
+      key: `${c.id}:${i}`, caseId: c.id, caseKind: c.kind, version: q.ref.version,
       place: planPlace(c.kind, { x: q.x, y: q.y, ...footprint(next ?? old!, q.rot) }),
       fits: !next || heightMm(next.height) <= maxMm + 1e-6, maxMm,
     });
@@ -127,7 +134,7 @@ export function copiesBehind(p: Project, binId: string, n: number): BehindCopy[]
 }
 
 export const placementCount = (p: Project, binId: string) =>
-  p.cases.reduce((sum, c) => sum + c.placements.filter((q) => q.binId === binId).length, 0);
+  p.cases.reduce((sum, c) => sum + c.placements.filter((q) => q.ref?.id === binId).length, 0);
 
 /** Removes a library bin only when nothing is placed from it. */
 export function removeBin(p: Project, binId: string): boolean {

@@ -99,7 +99,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     if (z) {
       const touch = e.pointerType === "touch";
       adding = { a: z.a, id: e.pointerId, marked: z.marked, touch };
-      box.setPointerCapture(e.pointerId);
+      try { box.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
       if (!touch) e.preventDefault(); // a finger may still scroll the page on the hinge and handle strips
       preview(z.a, addAt(z.a, e.clientX, e.clientY, z.marked), touch ? fingerAt(e.clientX, e.clientY) : undefined);
       return;

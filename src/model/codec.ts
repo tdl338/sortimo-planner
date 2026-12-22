@@ -28,9 +28,9 @@ function checkShape(p: Project): Project {
   if (!Array.isArray(p.cases)) bad("no cases");
   if (!p.settings || typeof p.settings.bedX !== "number" || typeof p.settings.bedY !== "number") bad("no print bed settings");
   for (const b of p.library) {
-    if (typeof b?.id !== "string" || typeof b.name !== "string" || !Array.isArray(b.versions) || !b.versions.length) bad("a library bin without versions");
+    if (typeof b?.id !== "string" || !Array.isArray(b.versions) || !b.versions.length) bad("a library bin without versions");
     for (const v of b.versions) {
-      if (typeof v?.n !== "number" || !v.spec || typeof v.spec !== "object") bad(`bin "${b.name}" has a bad version`);
+      if (typeof v?.n !== "number" || !v.bin?.spec || typeof v.bin.spec !== "object") bad("a library bin has a bad version");
       // Fields added to BinSpec later were filled with their defaults by migrate().
     }
   }
@@ -39,12 +39,12 @@ function checkShape(p: Project): Project {
     if (c.lidSpots !== undefined && (!Array.isArray(c.lidSpots) || c.lidSpots.length > spotCount(c.kind) || c.lidSpots.some((s) => s !== null && typeof s !== "string"))) bad("bad lid spots");
     for (const q of c.placements) {
       if (!q || typeof q.x !== "number" || typeof q.y !== "number" || ![0, 90, 180, 270].includes(q.rot)) bad("a bad placement");
-      if (q.spec !== undefined) {
-        if (typeof q.spec !== "object" || q.binId !== undefined) bad("a bad loose bin");
+      if (q.bin !== undefined) {
+        if (typeof q.bin !== "object" || !q.bin.spec || typeof q.bin.spec !== "object" || q.ref !== undefined) bad("a bad loose bin");
       } else {
-        if (typeof q.binId !== "string" || typeof q.version !== "number") bad("a bad placement");
-        const b = p.library.find((x) => x.id === q.binId);
-        if (!b || !b.versions.some((v) => v.n === q.version)) bad("a placed bin whose type or version is missing");
+        if (!q.ref || typeof q.ref.id !== "string" || typeof q.ref.version !== "number") bad("a bad placement");
+        const b = p.library.find((x) => x.id === q.ref!.id);
+        if (!b || !b.versions.some((v) => v.n === q.ref!.version)) bad("a placed bin whose type or version is missing");
       }
     }
   }
