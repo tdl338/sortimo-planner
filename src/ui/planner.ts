@@ -281,17 +281,20 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
           const lb = pr.library.find((x) => x.id === pl.binId); if (lb) lb.tint = t.dataset.tint;
         }));
       const pick = el.querySelector<HTMLInputElement>("#tint-custom");
+      // T182: a loose bin keeps its color on the placement (q.tint), a linked one on its type (lb.tint).
       const picked = () => {
-        const lb = store.project.library.find((x) => x.id === pl.binId);
-        if (!pick || !lb || lb.tint === pick.value) return;
+        if (!pick) return;
+        const all = store.project.cases.flatMap((c) => c.placements), q = all.find((x) => x === pl) ?? all.find((x) => x.id === pl.id);
+        const lb = q?.spec ? undefined : store.project.library.find((x) => x.id === pl.binId);
+        if (!(q?.spec || lb) || (q?.spec ? q.tint : lb!.tint) === pick.value) return;
         keepSel = true;
-        try { store.update(() => { lb.tint = pick.value; }); } finally { keepSel = false; }
+        try { store.update(() => { if (q?.spec) q.tint = pick.value; else lb!.tint = pick.value; }); } finally { keepSel = false; }
         for (const s of el.querySelectorAll<HTMLElement>("#sel .tint")) {
           const on = s === pick.parentElement;
           s.classList.toggle("on", on);
           if (s.dataset.tint) s.setAttribute("aria-checked", String(on));
         }
-        const c = tintColors(binTint(lb));
+        const c = tintColors(pick.value as `#${string}`);
         Object.assign(pick.parentElement!.style, { background: c.bg, borderColor: c.bd });
       };
       pick?.addEventListener("input", picked);

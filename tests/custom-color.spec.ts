@@ -145,3 +145,48 @@ test("a tint that is neither a preset nor #rrggbb (a tampered link) is not put i
   await expect(page.locator("#sel [data-tint].on")).toHaveCount(1);
   await expect(page.locator("#sel .tint-custom")).not.toHaveClass(/\bon\b/);
 });
+
+// T182 (A42): the picker itself (Playwright fills the color input as a person's pick does), on a loose bin and on a
+// saved one: the color sets, stays after the picker closes, and survives a reload and a share link.
+test("the picker sets the color of a loose bin and of a saved bin, and it is kept", async ({ page, browser }) => {
+  await page.evaluate(() => {
+    const { store, DEFAULT_BIN } = (window as unknown as W).sortimo;
+    store.update((p) => {
+      const c = (p.cases as { placements: unknown[] }[])[0]!;
+      c.placements[1] = { id: "loose1", spec: { ...DEFAULT_BIN, footprintX: 2, footprintY: 2, label: false }, name: "Loose", x: 0.5, y: 2, rot: 0 };
+    });
+  });
+  await expect(page.locator("#grid g.bin")).toHaveCount(2);
+  const looseTint = () => page.evaluate(() => ((window as unknown as W).sortimo.store.project as unknown as { cases: { placements: { spec?: unknown; tint?: string }[] }[] }).cases[0]!.placements.find((q) => q.spec)?.tint);
+  // Loose bin.
+  await select(page, 1);
+  await page.locator("#tint-custom").fill(MID);
+  await expect.poll(looseTint).toBe(MID);
+  await expect(body(page, 1, MID)).toBeAttached();
+  await expect(page.locator("#sel .tint-custom")).toHaveClass(/\bon\b/);
+  // Saved bin.
+  await select(page, 0);
+  await page.locator("#tint-custom").fill(DARK);
+  await expect.poll(() => tintOf(page, "s")).toBe(DARK);
+  await expect(body(page, 0, DARK)).toBeAttached();
+  // Both stay when the other bin is picked again (the panel is rebuilt).
+  await select(page, 1);
+  await expect(page.locator("#tint-custom")).toHaveValue(MID);
+  await expect(body(page, 0, DARK)).toBeAttached();
+  // Reload.
+  await reloadFresh(page);
+  expect(await looseTint()).toBe(MID);
+  expect(await tintOf(page, "s")).toBe(DARK);
+  await expect(body(page, 0, DARK)).toBeAttached();
+  await expect(body(page, 1, MID)).toBeAttached();
+  // Share link, in a fresh browser.
+  await page.click("#project-share");
+  await expect(page.locator("#project-share")).toHaveAttribute("data-link", /#p=[A-Za-z0-9_-]+$/);
+  const link = (await page.locator("#project-share").getAttribute("data-link"))!;
+  const fresh = await browser.newContext();
+  const other = await fresh.newPage();
+  await other.goto(link);
+  await expect(body(other, 0, DARK)).toBeAttached();
+  await expect(body(other, 1, MID)).toBeAttached();
+  await fresh.close();
+});
