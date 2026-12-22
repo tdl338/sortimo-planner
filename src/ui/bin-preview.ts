@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import type { BinSpec } from "../model/bin.ts";
+import { withDefaults, type BinSpec } from "../model/bin.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 import { binParts, type BinParts } from "./bin-preview-csg.ts";
 import { binDetails, binShape, type Box, type BinDetails, type BinShape, type Scoop } from "./bin-preview-shape.ts";
@@ -106,7 +106,44 @@ function splitUp(geo: THREE.BufferGeometry): [THREE.BufferGeometry, THREE.Buffer
   return [mk(up, upN), mk(rest, restN)];
 }
 
-function buildBin(s: BinShape, d: BinDetails, p: BinParts, mats: Mats): THREE.Group {
+/**
+ * T145 (A37): the label text on the shelf, as the generator embosses it (shelf style only; the slot style's text is
+ * on its card). A flat canvas texture just above the shelf's top, sized text_size * 0.72 mm as in lib/sortimo_bin.scad,
+ * upright for the reader: "auto" reads from the side across from the label edge, the label's own edge turns it 180°.
+ */
+export function labelTextMesh(spec: BinSpec, shelf: THREE.BufferGeometry): THREE.Mesh | null {
+  const t = withDefaults(spec);
+  const text = t.labelText.trim();
+  if (!text || !t.label || t.labelStyle === "slot" || typeof document === "undefined") return null;
+  shelf.computeBoundingBox();
+  const bb = shelf.boundingBox!, along = t.labelEdge === "back" || t.labelEdge === "front";
+  const L = along ? bb.max.x - bb.min.x : bb.max.y - bb.min.y, D = along ? bb.max.y - bb.min.y : bb.max.x - bb.min.x;
+  const sizeMm = t.textSize * 0.72, pxmm = 24;
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(2, Math.ceil(L * pxmm)); cv.height = Math.max(2, Math.ceil(D * pxmm));
+  const c = cv.getContext("2d");
+  if (!c) return null;
+  c.fillStyle = "#18202E"; c.textAlign = "center"; c.textBaseline = "middle";
+  // OpenSCAD's size is about the cap height; a canvas font size is the em, about 1.4 cap heights.
+  c.font = `${Math.round(sizeMm * 1.4 * pxmm)}px "Liberation Sans", Arial, sans-serif`;
+  c.fillText(text, cv.width / 2, cv.height / 2, cv.width * 0.98);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(L, D), mat);
+  // Up on the texture points to the label edge (away from the reader), turned 180° when it faces that edge.
+  const base = { back: 0, front: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[t.labelEdge as "back" | "front" | "left" | "right"];
+  const flip = t.labelTextFacing !== "auto" && t.labelTextFacing === t.labelEdge ? Math.PI : 0;
+  m.rotation.z = base + flip;
+  m.position.set((bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, bb.max.z + 0.05);
+  m.name = "label-text";
+  m.userData.label = text;
+  m.userData.ownMaterial = true;
+  m.renderOrder = 2;
+  return m;
+}
+
+function buildBin(s: BinShape, d: BinDetails, p: BinParts, mats: Mats, spec?: BinSpec): THREE.Group {
   const g = new THREE.Group();
   const outline = (m: THREE.Mesh) => {
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 30), mats.edge);
@@ -131,7 +168,11 @@ function buildBin(s: BinShape, d: BinDetails, p: BinParts, mats: Mats): THREE.Gr
   g.add(new THREE.Mesh(paintWalls(restF, mats, mats.inner.color), mats.wall));
   for (const b of d.dividers) add(box(b, mats.divider));
   // T113: the label shelf as the generator's wedge, and the slot style's card frame with its pocket and window.
-  if (p.shelf) add(new THREE.Mesh(p.shelf, mats.white));
+  if (p.shelf) {
+    add(new THREE.Mesh(p.shelf, mats.white));
+    const lt = spec ? labelTextMesh(spec, p.shelf) : null;
+    if (lt) { lt.updateMatrix(); g.add(lt); }
+  }
   if (p.frame) add(new THREE.Mesh(p.frame, mats.white));
   if (p.card) add(new THREE.Mesh(p.card, mats.card));
   for (const c of d.scoops) add(scoopMesh(c, mats.inner), false);
@@ -265,7 +306,11 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   host.dataset.camera = "ortho";
   host.dataset.source = "sketch";
   // Geometries belong to one drawing; the materials are shared and live as long as the preview.
-  const dispose1 = (g: THREE.Group) => g.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  const dispose1 = (g: THREE.Group) => g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    if (m.userData?.ownMaterial) { const mt = m.material as THREE.MeshBasicMaterial; mt.map?.dispose(); mt.dispose(); }
+  });
 
   return {
     source: () => (rendered ? "render" : "sketch"),
@@ -309,7 +354,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       if (bin) { scene.remove(bin); dispose1(bin); }
       const det = binDetails(spec);
       height = Math.max(s.h, det.total);
-      bin = buildBin(s, det, binParts(spec), mats);
+      bin = buildBin(s, det, binParts(spec), mats, spec);
       bin.visible = !rendered;
       scene.add(bin);
       host.dataset.w = s.w.toFixed(2);
@@ -319,6 +364,9 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       host.dataset.wall = String(s.wall);
       host.dataset.dividers = String(det.dividers.length);
       host.dataset.label = det.card ? "slot" : det.shelf ? "shelf" : "none";
+      // T145: what the sketch writes on the shelf ("" when nothing), for tests and checks.
+      let lt = ""; bin.traverse((o) => { if (o.name === "label-text") lt = String(o.userData.label); });
+      host.dataset.labelText = lt;
       host.dataset.scoops = det.scoops.map((c) => c.edge).join(",");
       host.dataset.lip = det.lip ? String(+(det.total - det.body).toFixed(2)) : "0";
       host.dataset.draws = String(Number(host.dataset.draws ?? 0) + 1);
