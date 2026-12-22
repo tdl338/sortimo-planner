@@ -29,6 +29,13 @@ test("a new bin (not saved, not placed) exports from the Workshop as an STL", as
   expect(f.name).toMatch(/^Loose_test.*\.stl$/i);
   expect(f.bytes.length).toBeGreaterThan(1000); // a real STL, not an empty file
   expect(f.bytes.subarray(0, 5).toString()).toBe("solid");
+  // The other two download buttons take the same row (it has no case and no library id).
+  const [mf] = await Promise.all([page.waitForEvent("download"), page.locator("#export-3mf").click()]);
+  expect(mf.suggestedFilename()).toMatch(/\.3mf$/i);
+  expect(readFileSync((await mf.path())!).length).toBeGreaterThan(500);
+  const [zp] = await Promise.all([page.waitForEvent("download"), page.locator("#export-zip").click()]);
+  expect(zp.suggestedFilename()).toMatch(/\.zip$/i);
+  expect(readFileSync((await zp.path())!).length).toBeGreaterThan(500);
 });
 
 test("the extra row lasts one visit: leave Export and come back, it is gone", async ({ page }) => {
@@ -48,6 +55,7 @@ test("a saved bin that is not placed exports once, with no second row for it", a
   await page.locator("#export-btn").click();
   await expect(page.locator("#export-start")).toHaveText(/Render and export 1 bin\b/);
   await expect(page.locator(".export-table")).toContainText("Saved test");
+  await expect(page.locator(".export-table input[data-pick]")).toHaveCount(1); // one row, not two
   const f = await render(page);
   expect(f.name).toMatch(/^Saved_test.*\.stl$/i);
   expect(f.bytes.subarray(0, 5).toString()).toBe("solid");
