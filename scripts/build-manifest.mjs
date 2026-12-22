@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 const GEN = process.env.SORTIMO_GENERATOR_DIR || "vendor/sortimo";
 const BOSL2 = process.env.BOSL2_DIR || "vendor/BOSL2";
 const OUT = join("public", "scad");
-const ENTRIES = ["sortimo_bin_v1.3.scad"];
+const ENTRIES = ["sortimo_bin_v1.3.scad", "sortimo_rules.scad"]; // T217: the rules entry (no geometry, no BOSL2) answers PLAN
 const BOSL2_SKIP = new Set(["tests", "examples", "tutorials", "images", "scripts", "resources", ".git", ".github"]);
 
 for (const d of [GEN, BOSL2]) {
