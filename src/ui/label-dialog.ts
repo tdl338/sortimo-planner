@@ -28,7 +28,7 @@ let dlg: HTMLDialogElement | null = null;
 /** Open the dialog. `opener` gets the focus back on close. */
 export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Element | null): void {
   const spec = withDefaults(io.spec());
-  const ask = (kind: LabelKind, side?: Edge, at?: Draft["at"]): Draft => ({ kind, side, at, text: "", fields: fieldsOf(spec) });
+  const ask = (kind: LabelKind, side?: Edge, at?: Draft["at"]): Draft => ({ kind, side, at, text: isEdgeKind(kind) ? spec.labelText : "", fields: fieldsOf(spec) }); // the label keeps its text when it moves (A62 s3, s6)
   let editing: Editing = preset.edit ?? null, d: Draft = start();
 
   function start(): Draft {
@@ -72,7 +72,7 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
   function paint() {
     const v = verdict(spec, d, editing), plan = planOf(spec);
     el.querySelector("#ld-title")!.textContent = editing ? "Edit label" : "Add label";
-    go.textContent = editing ? "Save" : "Add label"; rm.hidden = !editing;
+    go.textContent = editing ? "Save" : isEdgeKind(d.kind) && spec.label ? "Change label" : "Add label"; rm.hidden = !editing;
     part("tiles").innerHTML = KINDS.map(({ kind, name, pic }) => {
       const t = tileOk(kind), locked = false; // Q78: Edit may change the type
       const off = !t.ok && d.kind !== kind;

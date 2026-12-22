@@ -62,7 +62,7 @@ test("A62: the corner rule shows before Add: a front holder stops a left one fit
 
 test("A62: place names read as words and never show [col, row]", () => {
   const s = bin({ footprintX: 3, zonesX: "1,1,1", zonesY: "1,1" });
-  assert.equal(placeName(s, { i: 0, j: 1, f: "right" }), "Left column, back row · right divider");
+  assert.equal(placeName(s, { i: 0, j: 1, f: "right" }), "Left column, hinge row · right divider");
   assert.equal(placeName(bin(), { i: 0, j: 0, f: "back" }), "Hinge wall");
   assert.equal(shortReason("compartment [0, 1] left side has 8.5 mm clear; the shortest card (20 mm) needs 23 mm"), "Too narrow: 8.5 mm clear, needs 23");
   assert.equal(shortReason("compartment [0, 0] left side has 22.7 mm clear (22.7 mm left for the front holder in the same corner); the shortest card (20 mm) needs 23 mm").startsWith("The handle holder takes this corner"), true);
