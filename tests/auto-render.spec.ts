@@ -2,7 +2,7 @@
 import { expect, test } from "./base";
 import { goHash } from "./reload";
 
-test("the real render comes without Render STL; Undo shows the cached one at once; Export's queue is not used", async ({ page }, info) => {
+test("the real render comes by itself; Undo shows the cached one at once; Export's queue is not used", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "desktop");
   test.setTimeout(120_000);
   await goHash(page, "#workshop");

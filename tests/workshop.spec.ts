@@ -25,10 +25,9 @@ test.describe("I-13 layout", () => {
     const h = await page.evaluate(() => ({ page: document.querySelector(".workshop")!.getBoundingClientRect().bottom, win: window.innerHeight, rail: document.querySelector(".ws-side")!.scrollHeight, railBox: document.querySelector(".ws-side")!.clientHeight }));
     expect(h.page).toBeLessThanOrEqual(h.win + 2);
     expect(h.rail).toBeGreaterThan(h.railBox);
-    // Nothing runs sideways, and the render button stays in view.
+    // Nothing runs sideways, and the Export button (the way to the STL) stays in view.
     expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth)).toBe(true);
-    await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
-    const r = await box("#render");
+    const r = await box("#export-btn");
     expect(r.y + r.height).toBeLessThanOrEqual(900);
 
     // The chips (L-07): size and height, the version, and saved or not saved.

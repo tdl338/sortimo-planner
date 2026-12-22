@@ -26,7 +26,7 @@ test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async (
   await form.locator('input[name="footprintX"]').fill("7");
   await form.locator('input[name="footprintY"]').fill("7");
   await expect(page.locator("#issues")).toContainText("one side must be 6 cells or less");
-  await expect(page.locator("#render")).toBeDisabled();
+  await expect(page.locator("#bin-form")).toHaveAttribute("data-blocked", "true");
   await form.locator('input[name="footprintX"]').fill("8");
   await form.locator('input[name="footprintY"]').fill("6");
   await expect(page.locator("#issues")).not.toContainText("one side must be");

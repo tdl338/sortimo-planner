@@ -33,17 +33,15 @@ test("vertical slot: fields, minimum height, render and save", async ({ page }) 
   await pick(form.locator('input[name="heightSel"][value="custom"]'));
   await f("customHeight").fill("20");
   await expect(page.locator("#issues li.block")).toContainText("below the minimum 20.9 mm");
-  await expect(page.locator("#render")).toBeDisabled();
+  await expect(page.locator("#bin-form")).toHaveAttribute("data-blocked", "true");
   await f("customHeight").fill("25");
   await expect(page.locator("#issues li.block")).toHaveCount(0);
 
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
-  await page.locator("#ws-adv > summary").click();
-  await page.click("#render");
-  await expect(page.locator("#status")).toContainText("Done in", { timeout: 60_000 });
-  await expect(page.locator("#log")).toContainText("Label card (back edge): 30 x 8 x 0.5 mm");
-  await expect(page.locator("#log")).not.toContainText("WARNING");
+  await page.locator("#ws-view label", { hasText: "3D" }).click(); // T180: the real render comes by itself in the 3D view
+  await expect(page.locator("#bin-preview")).toHaveAttribute("data-dim", "0", { timeout: 60_000 });
   await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
+  await expect(page.locator("#bin-preview-cap")).toHaveText("real render (OpenSCAD)");
   await page.screenshot({ path: test.info().outputPath("vslot-render.png") });
 
   await page.locator("#bin-name").fill("Upright");
@@ -51,6 +49,14 @@ test("vertical slot: fields, minimum height, render and save", async ({ page }) 
   await page.click("#sv-go");
   const saved = () => page.evaluate(() => (window as any).sortimo.store.project.library.find((b: any) => b.versions.at(-1).bin.name === "Upright").versions[0].bin.spec.labelStyle);
   expect(await saved()).toBe("vslot");
+  // The generator's own lines for the saved bin: the card it makes, and no warning.
+  const logs: string[] = await page.evaluate(async () => {
+    const { client, toDefines, store } = (window as any).sortimo;
+    const spec = store.project.library.find((b: any) => b.versions.at(-1).bin.name === "Upright").versions[0].bin.spec;
+    return (await client.render("sortimo_bin_v1.3.scad", toDefines(spec)).result).logs;
+  });
+  expect(logs.join("\n")).toContain("Label card (back edge): 30 x 8 x 0.5 mm");
+  expect(logs.filter((l) => /WARNING/.test(l))).toEqual([]);
   await expect(style("vslot")).toBeChecked();
   await reloadFresh(page);
   await expect.poll(saved).toBe("vslot");

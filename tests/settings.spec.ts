@@ -242,7 +242,8 @@ test("a horizontal slot: card depth at most 8.5; a new 0.5 x 1 starts as shelf w
   await page.click('#size-palette [data-size="2x1"]');
   expect((await placedSpecs(page)).map((s) => [s.footprintX, s.labelStyle])).toEqual([[0.5, "shelf"], [2, "slot"]]);
   await page.click("#edit-loose");
-  await expect(page.locator("#render")).toBeEnabled();
+  await expect(page.locator("#issues")).toHaveAttribute("data-checking", ""); // the generator has answered
+  await expect(page.locator("#bin-form")).toHaveAttribute("data-blocked", "false");
 });
 
 test("Done returns to the view and mode Settings was opened from; no tab is marked meanwhile", async ({ page }) => {

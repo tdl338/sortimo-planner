@@ -1,6 +1,6 @@
 // T29 (G-09..G-15): the workshop's controls for scoops, stacking lip, label slot,
 // divider labels and the printed label card reach the spec, refused options block
-// with a reason, and the label card renders to its own download.
+// with a reason, and the label card reaches the generator.
 import { expect, test, type Locator, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
 import { goHash } from "./reload";
 
@@ -58,42 +58,40 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await page.locator("#label-picker li.bad button[data-remove]").click();
   await expect(page.locator("#issues li.block")).toHaveCount(0);
 
-  // A slot label on a half-cell edge: no card fits, so Render is blocked with the reason.
+  // A slot label on a half-cell edge: no card fits, so the bin is blocked with the reason.
   await form.locator('input[name="footprintX"]').fill("0.5");
   await form.locator('input[name="footprintX"]').dispatchEvent("input");
   await expect(page.locator("#issues li.block")).toContainText("No label card fits");
-  await expect(page.locator("#render")).toBeDisabled();
+  await expect(page.locator("#bin-form")).toHaveAttribute("data-blocked", "true");
   await setEdgeLabel(page, { style: "shelf" });
   await expect(page.locator("#issues li.block")).toHaveCount(0);
-  await expect(page.locator("#render")).toBeEnabled();
+  await expect(page.locator("#issues")).toHaveAttribute("data-checking", ""); // the generator has answered
+  await expect(page.locator("#bin-form")).toHaveAttribute("data-blocked", "false");
 });
 
-test("render shows a progress bar and elapsed seconds while it runs", async ({ page }) => {
+test("while the real render runs, the 3D view is dimmed and says it is updating (T180)", async ({ page }) => {
   test.setTimeout(120_000);
   await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
-  // T168: a render can finish in under a second, too fast to poll, so a watcher set before the click records
-  // whether the progress bar and the elapsed-seconds status were shown.
+  const host = page.locator("#bin-preview"), cap = page.locator("#bin-preview-cap");
+  await expect(host).toHaveAttribute("data-dim", "0", { timeout: 60_000 }); // the first render is in
+  // T168: a render can finish in under a second, too fast to poll, so a watcher set before the edits records it.
+  await page.evaluate(() => {
+    const seen: string[] = ((window as any).__seen = []);
+    new MutationObserver(() => {
+      const h = document.getElementById("bin-preview")!;
+      if (h.dataset.auto === "rendering") seen.push(`${h.dataset.dim} ${document.getElementById("bin-preview-cap")!.textContent}`);
+    }).observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("6");
   await form.locator('input[name="footprintY"]').fill("4");
   await setZones(page, "1,1,1,1");
   await pick(form.locator('input[name="scoopFront"]'));
-  await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
-  await page.evaluate(() => {
-    const p = document.getElementById("progress")!, st = document.getElementById("status")!;
-    const seen = ((window as any).__seen = { progress: false, status: "" });
-    new MutationObserver(() => {
-      if (!p.hidden) seen.progress = true;
-      if (!p.hidden && /Queued|Rendering/.test(st.textContent ?? "")) seen.status = st.textContent ?? "";
-    }).observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true });
-  });
-  await page.click("#render");
-  await expect(page.locator("#download")).toBeVisible({ timeout: 90_000 });
-  await expect(page.locator("#progress")).toBeHidden();
-  const seen = await page.evaluate(() => (window as any).__seen);
-  expect(seen.progress).toBe(true);
-  expect(seen.status).toMatch(/^(Queued…|Rendering… (page may pause )?[0-9]+ s)$/);
+  await expect(host).toHaveAttribute("data-dim", "0", { timeout: 90_000 });
+  await expect(cap).toHaveText("real render (OpenSCAD)");
+  const seen: string[] = await page.evaluate(() => (window as any).__seen);
+  expect(seen).toContain("1 last real render · updating…");
 });
 
 test("3D view follows the form: the outer-size box or the last render, dimmed, then the real render (WS-01, T180)", async ({ page }) => {
@@ -114,7 +112,6 @@ test("3D view follows the form: the outer-size box or the last render, dimmed, t
   await expect(host).toHaveAttribute("data-source", "render", { timeout: 60_000 });
   await expect(host).toHaveAttribute("data-dim", "0", { timeout: 60_000 });
   await expect(page.locator("#bin-preview-cap")).toHaveText("real render (OpenSCAD)");
-  await expect(page.locator("#result")).toBeHidden(); // Render STL was not used
 });
 
 test("preview toggles between 3D, Top and Section views in the one view segment (WS-03, K-05)", async ({ page }) => {
