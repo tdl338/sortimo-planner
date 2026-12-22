@@ -50,3 +50,17 @@ test("loose-math resize / fit examples", () => {
   assert.deepEqual(bad, []);
   assert.ok(ok === 26, `ran ${ok}`);
 });
+
+test("O-04b: panel − / + take the next size that fits", async () => {
+  const { stepSize } = await import("../../src/model/resize.ts");
+  const sz = (q: any) => q && `${L.footprint(q.spec, q.rot).w}x${L.footprint(q.spec, q.rot).h}@${q.x},${q.y}`;
+  const q = { x: 2, y: 2, rot: 0 as const, spec: bin(2, 2) };
+  assert.equal(sz(stepSize("320", q, "x", 1, [])), "3x2@2,2", "grows right first");
+  assert.equal(sz(stepSize("320", q, "x", 1, [{ x: 4, y: 0, w: 4, h: 6 }])), "3x2@1,2", "else left");
+  assert.equal(stepSize("320", q, "x", 1, [{ x: 4, y: 0, w: 4, h: 6 }, { x: 0, y: 0, w: 2, h: 6 }]), null, "boxed in");
+  assert.equal(sz(stepSize("320", q, "y", 1, [])), "2x3@2,1", "grows toward the handle first");
+  assert.equal(sz(stepSize("320", q, "x", -1, [])), "1x2@2,2", "shrinks, left edge stays");
+  assert.equal(stepSize("320", { ...q, spec: bin(1, 2) }, "x", -1, []), null, "never under 1 outside the half column");
+  assert.equal(sz(stepSize("320", { ...q, spec: bin(2.5, 2) }, "x", -1, [])), "2x2@2,2", "2.5 goes to 2");
+  assert.equal(sz(stepSize("320", q, "x", 1, [{ x: 4.5, y: 0, w: 3, h: 6 }, { x: 0, y: 0, w: 2, h: 6 }])), "2.5x2@2,2", "a half fills a half gap");
+});

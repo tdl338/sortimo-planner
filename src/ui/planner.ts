@@ -14,7 +14,7 @@ import { newInWorkshop, openInWorkshop } from "./workshop.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
 import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { placed, tooTallFor } from "../model/layout.ts";
-import { resize, stopAt, type SeenEdge, type Shaped } from "../model/resize.ts";
+import { resize, stepSize, stopAt, type SeenEdge, type Shaped } from "../model/resize.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
 
 const MAX_PX_PER_MM = 2.6; // the case never draws bigger than this, so a 120 does not fill a tall screen
@@ -59,6 +59,35 @@ function trimNote(text: string, before: Pick<Project, "library" | "cases">) {
     setNote("Trim undone.");
   };
 }
+// O-05 / O-05a / O-05b: one bar under the plan where work would be lost, with one snapshot of one placement (size, place,
+// turn, link). It stays while only that bin is resized or moved, and goes on any other change, on × and on reload.
+type Bar = { text: string; caseId: string; at: number; snap: Placement | null; id: string; sig: string };
+let bar: Bar | null = null;
+/** The project without the snapped bin's size, place and turn: any difference is "another change". */
+const barSig = (p: Project, id: string) => JSON.stringify({ l: p.library, c: p.cases.map((c) => ({ id: c.id, k: c.kind, l: c.lidSpots, q: c.placements.map((q) =>
+  q.id === id ? { id, n: q.name, t: q.tint, sl: q.spec && { ...q.spec, footprintX: 0, footprintY: 0, labelEdge: 0, labelTextFacing: 0, zonesX: 0, zonesY: 0, dividerLabels: 0, holderTexts: 0, scoopFront: 0, scoopBack: 0, scoopLeft: 0, scoopRight: 0 } } : q) })) });
+/** Before the change: keep (or, for the same bin, extend) the snapshot. Returns the snapshot to pass to setBar after it. */
+function snapFor(p: Project, caseId: string, id: string): { at: number; snap: Placement | null } {
+  if (bar && bar.id === id && bar.caseId === caseId && bar.sig === barSig(p, id)) return { at: bar.at, snap: bar.snap };
+  const c = p.cases.find((x) => x.id === caseId), at = c ? c.placements.findIndex((q) => q.id === id) : -1;
+  return { at, snap: at >= 0 ? structuredClone(c!.placements[at]!) : null };
+}
+function setBar(text: string, caseId: string, id: string, s: { at: number; snap: Placement | null }) {
+  bar = { text, caseId, id, ...s, sig: "" };
+  bar.sig = barSig(store.project, id);
+}
+function undoBar() {
+  const b = bar; bar = null;
+  if (!b?.snap) return;
+  store.update((p) => {
+    const c = p.cases.find((x) => x.id === b.caseId);
+    if (!c) return;
+    const i = c.placements.findIndex((q) => q.id === b.id);
+    if (i >= 0) c.placements[i] = b.snap!; else c.placements.splice(Math.min(b.at, c.placements.length), 0, b.snap!);
+  });
+}
+const LINK_OFF = `<svg class="bar-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/></svg>`;
+
 /** O-01/T128: a loose bin of placement or type `q` trimmed to fx x fy; it keeps the name and color, and no longer follows the type. */
 function trimmedLoose(p: Project, src: Placement | { binId: string }, fx: number, fy: number): Omit<LooseBin, "id" | "x" | "y" | "rot"> | null {
   const r = "x" in src ? placed(p, src) : (() => { const b = p.library.find((x) => x.id === src.binId); return b && { spec: latest(b).spec, name: b.name, tint: binTint(b) as string }; })();
@@ -206,8 +235,21 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const others = (n: number) => p.cases.flatMap((c) => c.placements.filter((q) => q !== pl && q.binId === pl.binId && q.version === n).map(() => caseLabel(p, c)));
       const chips = (n: number) => { const u = others(n); return (n === pl.version ? '<span class="chip use this">this bin</span>' : "") + [...new Set(u)].map((c) => { const k = u.filter((x) => x === c).length; return `<span class="chip use">${k > 1 ? `${k}× ` : ""}in ${esc(c)}</span>`; }).join(""); };
       const hist = b ? [...b.versions].reverse().map((v) => `<li${v.n === pl.version ? ' class="cur"' : ""}><span class="hv"><b>v${v.n}</b> ${v.note ? esc(v.note) : '<span class="muted">No note</span>'}<br><span class="muted">${esc(when(v.createdAt))} · ${heightMm(v.spec.height)} mm${where(v.n) === "not placed" ? " · not placed" : ""}</span></span><span class="uses">${chips(v.n)}</span></li>`).join("") : "";
+      // O-04b: − / + for Across and Front to back, the keyboard way to resize (the edge grips are aria-hidden).
+      const idx: number[] = [], rest = s ? inst.placements.flatMap((o, j) => { const r = j !== selected && rectOf(p.library, o); if (r) idx.push(j); return r ? [r] : []; }) : [];
+      const q0: Shaped | null = s ? { spec: s, x: pl.x, y: pl.y, rot: pl.rot } : null;
+      const steps = q0 ? (["x", "y"] as const).map((a) => ({ a, minus: stepSize(inst.kind, q0, a, -1, rest), plus: stepSize(inst.kind, q0, a, 1, rest) })) : [];
+      const why = (a: "x" | "y") => {
+        const st = [a === "x" ? "right" : "back", a === "x" ? "left" : "front"].map((e) => stopAt(inst.kind, q0!, e as SeenEdge, rest));
+        const n = st.find((v): v is number => typeof v === "number"), nb = n === undefined ? undefined : inst.placements[idx[n]!];
+        const what = a === "x" ? "across" : "front to back";
+        return nb ? `No room ${what}: ${placed(p, nb)?.name ?? "a bin"} is next to it.` : st.every((v) => v === "wall") ? `No room ${what}: it reaches the case wall.` : `No room ${what}: 8 × 6 is the largest bin.`;
+      };
+      const sizeRow = q0 ? `<div class="sel-size" id="sel-size">${steps.map(({ a, minus, plus }) => { const f = footprint(s!, pl.rot), v = a === "x" ? f.w : f.h, name = a === "x" ? "Across" : "Front to back";
+          return `<div class="sz-axis"><span class="lbl" id="sz-name-${a}">${name}</span><div class="step-row"><button type="button" class="ghost" data-sz="${a}" data-d="-1" aria-label="${name}: smaller"${minus ? "" : " disabled"}>−</button><output id="sz-${a}" aria-labelledby="sz-name-${a}">${v}</output><button type="button" class="ghost" data-sz="${a}" data-d="1" aria-label="${name}: bigger"${plus ? "" : " disabled"}>+</button></div></div>`; }).join("")}${steps.filter((t) => !t.plus).map((t) => `<p class="muted sz-why" id="sz-why-${t.a}">${esc(why(t.a))}</p>`).join("")}</div>` : "";
       sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(rp?.name ?? pl.binId ?? "")}</b> ${pl.spec ? '<span class="chip ver loose" id="ver-chip">loose</span>' : `<span class="chip ver${behind ? " old" : ""}" id="ver-chip">v${pl.version}${behind ? ` · v${last!.n} available` : ""}</span>`}${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
         ${s ? `<p class="sel-meta" id="sel-meta">${footprint(s, pl.rot).w} × ${footprint(s, pl.rot).h} · ${typeof s.height === "number" ? `${s.height} mm` : s.height} · <span id="sel-place">${selPlace(planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) }))}</span>${pl.rot ? ` · turned ${pl.rot}°` : ""}</p>` : ""}
+        ${sizeRow}
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         ${look ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(look.name)}" aria-label="Bin name"></label>
           <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(look) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(look) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(look))}</span></div>` : ""}
@@ -252,6 +294,11 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         const q = c.placements[selected!], lb = pr.library.find((x) => x.id === q?.binId);
         if (q && lb) q.version = latest(lb).n;
       }));
+      for (const btn of el.querySelectorAll<HTMLButtonElement>("#sel [data-sz]"))
+        btn.addEventListener("click", () => {
+          const t = steps.find((x) => x.a === btn.dataset.sz), res = btn.dataset.d === "1" ? t?.plus : t?.minus;
+          if (res && selected !== null) { applyShape(selected, res); document.querySelector<HTMLButtonElement>(`#sel [data-sz="${btn.dataset.sz}"][data-d="${btn.dataset.d}"]:not([disabled])`)?.focus(); }
+        });
       $("dup").addEventListener("click", () => duplicate());
       $("del").addEventListener("click", () => remove());
     } else if (!pl) sel.innerHTML = "";
@@ -304,7 +351,9 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       `<span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>`;
     const distinct = [...new Map(inst.placements.map((pl) => [`${pl.binId}@${pl.version}`, pl])).values()];
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
-    $("board-foot").innerHTML = `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones</div>` +
+    if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
+    const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
+    $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones</div>`) +
       `<span class="bf-right" id="board-est">${n} bin${n === 1 ? "" : "s"}${n ? ` · export ${fmtApprox(ms)}` : ""}</span>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
@@ -396,7 +445,12 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     });
   }
   function remove() {
+    const inst0 = current(store.project), q = inst0?.placements[selected!];
+    if (!inst0 || !q) return;
+    // O-05b: a loose bin is in no library, so removing it offers Undo.
+    const sn = q.spec ? snapFor(store.project, inst0.id, q.id) : null, f = q.spec && footprint(q.spec, q.rot);
     withCase((c) => { c.placements.splice(selected!, 1); selected = null; });
+    if (sn && f) { setBar(`Removed ${f.w} × ${f.h}.`, inst0.id, q.id, sn); render(); }
   }
   function duplicate() {
     withCase((c, p) => {
@@ -634,17 +688,25 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!r) return;
     const same = r.res.x === r.q0.x && r.res.y === r.q0.y && r.res.rot === r.q0.rot && JSON.stringify(r.res.spec) === JSON.stringify(r.q0.spec);
     if (!keep || same) { render(); return; }
-    const before = structuredClone({ library: store.project.library, cases: store.project.cases });
+    applyShape(r.i, r.res);
+  };
+  /** O-04 / O-04b: write a new size and place, once. O-05: a linked bin with another size becomes loose: the version's
+   *  settings, name and color go with it, with Undo. */
+  const applyShape = (i: number, res: Shaped) => {
+    const inst0 = current(store.project), id = inst0?.placements[i]?.id;
+    if (!inst0 || !id) return;
+    const sn = snapFor(store.project, inst0.id, id), keep = bar && bar.id === id && bar.sig === barSig(store.project, id) ? bar.text : "";
     let from = "";
     withCase((c, p) => {
-      const q = c.placements[r.i];
+      const q = c.placements[i];
       if (!q) return;
       const look = placed(p, q);
       if (!q.spec) from = `${look?.name ?? ""} v${q.version}`;
-      // O-05: a linked bin with another size becomes loose: the version's settings, name and color go with it.
-      c.placements[r.i] = { id: q.id, spec: r.res.spec, name: look?.name, tint: look?.tint ?? q.tint, x: r.res.x, y: r.res.y, rot: r.res.rot };
+      c.placements[i] = { id: q.id, spec: res.spec, name: look?.name, tint: look?.tint ?? q.tint, x: res.x, y: res.y, rot: res.rot };
+      selected = i;
     });
-    if (from) trimNote(`Unlinked from ${from}. This bin is now loose; the library type did not change.`, before);
+    const text = from ? `Unlinked from ${from}. This bin is now loose; the library type did not change.` : keep;
+    if (text) { setBar(text, inst0.id, id, sn); render(); } else bar = null;
   };
 
   let drag: { i: number; dx: number; dy: number; moved: boolean; from: { x: number; y: number; rot: Rot }; trim?: { x: number; y: number; rot: Rot; size: [number, number] } } | null = null;
@@ -653,6 +715,11 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const k = current(store.project)!.kind, c = CASES[k], { gx, gy } = caseGeom(k);
     return { x: (pt.x - gx) / CELL_MM, y: c.cellsY - (pt.y - gy) / CELL_MM };
   };
+  $("board-foot").addEventListener("click", (ev) => {
+    const t = (ev.target as Element).closest("button");
+    if (t?.id === "bar-undo") undoBar();
+    else if (t?.id === "bar-x") { bar = null; render(); }
+  });
   svg.addEventListener("pointerdown", (ev) => {
     const h = (ev.target as Element).closest<SVGElement>(".rz"), inst0 = current(store.project);
     if (h && inst0 && selected !== null) {

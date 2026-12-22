@@ -72,10 +72,49 @@ test("resizing a linked bin unlinks it (loose copy of its settings, name and col
   await page.mouse.up();
   let q = (await placements(page))[0]!;
   expect([q.binId, q.name, q.spec!.footprintX, q.spec!.footprintY]).toEqual([undefined, "2x2", 2, 3]);
-  await expect(page.locator("#place-note")).toContainText("Unlinked from 2x2 v1. This bin is now loose; the library type did not change.");
+  const barEl = page.locator("#undo-bar");
+  await expect(barEl).toHaveAttribute("role", "status");
+  await expect(barEl).toContainText("Unlinked from 2x2 v1. This bin is now loose; the library type did not change.");
+  await expect(barEl.locator(".bar-icon")).toHaveCount(1);
+  await expect(page.locator("#legend")).toHaveCount(0); // the bar takes the legend's place
   const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].spec.footprintY);
   expect(lib).toBe(2);
-  await page.locator("#trim-undo").click();
+  // O-05a: resizing the same bin again keeps the one snapshot; Undo goes all the way back to the link.
+  await page.locator("#grid g.bin").nth(0).click();
+  await grab(page, "right", 1.1, 0);
+  await page.mouse.up();
+  expect((await placements(page))[0]!.spec!.footprintX).toBe(3);
+  await expect(barEl).toContainText("Unlinked from 2x2 v1.");
+  await page.locator("#bar-undo").click();
   q = (await placements(page))[0]!;
   expect([q.binId, q.version, q.spec]).toEqual(["2x2", 1, undefined]);
+  await expect(barEl).toHaveCount(0);
+  await expect(page.locator("#legend")).toHaveCount(1);
+});
+
+test("O-05a: any other change, or ×, ends the Undo", async ({ page }) => {
+  await addTypes(page, [[2, 2]]);
+  await placeType(page, "2x2");
+  await page.locator("#grid g.bin").nth(0).click();
+  await grab(page, "back", 0, 1.1);
+  await page.mouse.up();
+  await expect(page.locator("#undo-bar")).toHaveCount(1);
+  await page.locator("#bar-x").click();
+  await expect(page.locator("#undo-bar")).toHaveCount(0);
+  await page.locator("#grid g.bin").nth(0).click();
+  await grab(page, "right", 1.1, 0);
+  await page.mouse.up();
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { p.cases[0].placements[0].name = "Other"; }));
+  await expect(page.locator("#undo-bar")).toHaveCount(0);
+});
+
+test("O-05b: removing a loose bin shows the bar with Undo", async ({ page }) => {
+  await page.click('#size-palette [data-size="2x3"]');
+  const before = await placements(page);
+  await page.getByRole("button", { name: "Remove" }).click();
+  expect(await placements(page)).toEqual([]);
+  await expect(page.locator("#undo-bar")).toContainText("Removed 2 × 3.");
+  await expect(page.locator("#undo-bar .bar-icon")).toHaveCount(0);
+  await page.locator("#bar-undo").click();
+  expect(await placements(page)).toEqual(before);
 });

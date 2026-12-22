@@ -94,12 +94,26 @@ export function stopAt(kind: CaseKind, q: Shaped, edge: SeenEdge, others: Rect[]
 
 /** A size typed or stepped (w x h as seen). One corner stays: hinge-left, then hinge-right, handle-left, handle-right;
  *  null = no room next to it. The bin never moves somewhere else. */
-export function fitFor(kind: CaseKind, q: Shaped, w: number, h: number, others: Rect[]): Shaped | null {
+export function fitFor(kind: CaseKind, q: Shaped, w: number, h: number, others: Rect[], halves = true): Shaped | null {
   const r = rect(q), R = r.x + r.w, T = r.y + r.h;
   const at: [number, number][] = [[r.x, T - h], [R - w, T - h], [r.x, r.y], [R - w, r.y]];
   for (const [x, y] of at) {
     if (x < -EPS || y < -EPS) continue;
-    const s = shape(kind, q.spec, q.rot, { x, y, w, h }, others, true);
+    const s = shape(kind, q.spec, q.rot, { x, y, w, h }, others, halves);
+    if (s) return s;
+  }
+  return null;
+}
+
+/** O-04b: the Selected panel's − / + for one axis (as seen): the next size that fits, growing right or toward the handle
+ *  first. Whole cells; a half only where it fills a half gap (+), lies in the 120's half column, or the bin has one. */
+export function stepSize(kind: CaseKind, q: Shaped, axis: "x" | "y", d: 1 | -1, others: Rect[]): Shaped | null {
+  const r = rect(q), v = axis === "x" ? r.w : r.h, whole = Math.abs(v - Math.round(v)) < EPS;
+  const size = (n: number) => (axis === "x" ? [n, r.h] : [r.w, n]) as [number, number];
+  const tries: [number, boolean][] = d > 0 ? [[whole ? v + 1 : Math.ceil(v), false], [v + 0.5, true]] : [[whole ? v - 1 : Math.floor(v), false], [v - 0.5, false]];
+  for (const [n, gap] of tries) {
+    if (n < 0.5 - EPS) continue;
+    const s = fitFor(kind, q, ...size(n), others, gap);
     if (s) return s;
   }
   return null;

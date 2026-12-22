@@ -306,6 +306,10 @@ li.lib-card .lib-name { font-weight:600; }
 .chip.use.this { color:var(--accent); border-color:var(--accent); background:#fff; }
 li.lib-card[hidden] { display:none; }
 #board-foot .legend { font-size:12px; margin-top:2px; display:flex; gap:6px; align-items:center; }
+#board-foot .undo-bar { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); background:#F3F4F6; border:1px solid var(--line); border-radius:8px; padding:4px 6px 4px 10px; margin-top:2px; min-width:0; }
+#board-foot .undo-bar span { flex:1; min-width:0; }
+#board-foot .undo-bar .bar-icon { flex:none; color:var(--muted); }
+#board-foot .undo-bar .x { flex:none; }
 #board-foot .lg-label { display:inline-block; width:18px; height:6px; background:#fff; border:1px solid #6b6f73; border-radius:2px; }
 #board-foot .lg-div { display:inline-block; width:18px; border-top:1.5px dashed #6b6f73; margin-left:8px; }
 /* GU-02 / K-14: guided step 1, Cases: one card per case kind on the left, the project on the right. */
@@ -754,6 +758,11 @@ form.bin label.check > input[type=checkbox]:focus-visible { outline:2px solid va
 #sel .sel-name { margin:10px 0 2px; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
 #sel .sel-name b { font-size:18px; font-weight:700; }
 #sel .sel-meta { margin:0 0 12px; font-size:13px; color:var(--muted); }
+#sel .sel-size { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; margin:0 0 12px; }
+#sel .sel-size .lbl { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+#sel .sel-size .step-row { align-items:center; }
+#sel .sel-size output { min-width:2.4em; text-align:center; font-weight:600; }
+#sel .sel-size .sz-why { grid-column:1 / -1; margin:0; font-size:12px; }
 #sel #ver-tall { background:#FFF1E8; border:1px solid #F2B58C; border-radius:10px; padding:10px 12px; font-size:13px; color:#5A2405; margin:0 0 12px; }
 #sel #ver-hist { margin:12px 0; }
 #sel #ver-hist summary { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); cursor:pointer; }
