@@ -48,7 +48,7 @@ test("summary, too-tall warning, new version vN with a note (VR-01)", async ({ p
   await expect(page.locator('input[name="svMode"][value="new"]')).toBeChecked();
   await page.click("#sv-cancel");
 
-  await page.locator(".seg label", { hasText: "Custom" }).click();
+  await page.getByRole("radiogroup", { name: "Height" }).locator("label", { hasText: "Custom" }).click();
   await page.fill('input[name="customHeight"]', "68");
   await page.click("#save-open");
   await expect(page.locator("#sv-summary li")).toHaveText(["height 63.5 \u2192 68 mm"]);

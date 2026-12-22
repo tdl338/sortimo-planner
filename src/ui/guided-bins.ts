@@ -125,9 +125,9 @@ function renderStep(el: HTMLElement) {
           <label>Front to back <input name="zy" type="number" min="1" max="8" value="${zones(spec.zonesY)}"></label></fieldset>
         <fieldset><legend>Label</legend>
           <label class="check switch"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label shelf</label>
-          <div class="seg gb-edge" role="radiogroup" aria-label="Label edge">${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}${spec.label ? "" : " disabled"}><span>${EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase())}</span></label>`).join("")}</div>
-          ${rotatedNote(p, bin.id, spec) ? `<p class="ep-rotated" role="note"><b>Rotated to fit.</b> ${rotatedNote(p, bin.id, spec)} The label edge is your choice, separate from the rotation.</p>` : ""}
-          <label>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(bin.name)}"${spec.label ? "" : " disabled"}></label></fieldset>
+          <div class="seg gb-edge" role="radiogroup" aria-label="Label edge"${spec.label ? "" : " hidden"}>${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}><span>${EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase())}</span></label>`).join("")}</div>
+          ${spec.label && rotatedNote(p, bin.id, spec) ? `<p class="ep-rotated" role="note"><b>Rotated to fit.</b> ${rotatedNote(p, bin.id, spec)} The label edge is your choice, separate from the rotation.</p>` : ""}
+          <label${spec.label ? "" : " hidden"}>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(bin.name)}"></label></fieldset>
         <fieldset><legend>Height</legend>
           <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${(typeof spec.height === "number" ? "custom" : spec.height) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
           ${typeof spec.height === "number" ? `<label>Custom height (mm) <input name="hmm" type="number" min="15" max="150" step="0.5" value="${spec.height}"></label>` : ""}</fieldset>

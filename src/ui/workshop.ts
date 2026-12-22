@@ -5,7 +5,7 @@ import { libCardsHtml } from "./lib-cards.ts";
 import { bedFieldHtml, wireBedField } from "./bed-field.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
-import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
+import { DEFAULT_BIN, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, freeSpotFor, tooTallFor } from "../model/layout.ts";
@@ -163,35 +163,35 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </fieldset>
       <fieldset class="grp"><legend>Dividers</legend>
         <div class="dv-blocks wide" id="dv-blocks">${dividerBlocksHtml(spec, (dv ??= openDivState(spec)))}</div>
-        <label class="range-line"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
+        <label class="range-line" data-needs="dividers"><span class="range-head">Divider height <output id="divh-out">${spec.dividerHeight}%</output></span><input name="dividerHeight" type="range" min="5" max="100" step="5" value="${spec.dividerHeight}"></label>
         <details class="wide advanced" id="adv-labels"><summary>Advanced</summary>
           <div class="zr-pair"><label>Across (ratios)<input name="zonesX" value="${escH(spec.zonesX)}"></label><label>Front to back (ratios)<input name="zonesY" value="${escH(spec.zonesY)}"></label></div>
-          <label>Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
+          <label data-needs="divcode">Divider labels (code)<input name="dividerLabels" placeholder="e.g. 0,0,right; 1,0,right" value="${escH(spec.dividerLabels)}">
             <small>Card holders on dividers: "column,row,face" separated by ";". Column 0 is the leftmost compartment, row 0 the front (the handle side); face is the divider side (left, right, front, back). The picker fills this in, and typing here updates the picker.</small></label>
         </details>
       </fieldset>
       <fieldset class="grp"><legend>Label</legend>
         <label class="check wide"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
-        <div class="wide"><span class="lbl">Label edge</span>${edgeSegHtml(spec.labelEdge, eb ? rotatedNote(store.project, eb.id, spec) : "")}</div>
-        <label>Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
-        <label>Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
-        <label>Label text<input name="labelText" maxlength="40"></label>
-        <label>Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
-        <div class="wide"><span class="lbl">Label style</span><div class="seg" role="radiogroup" aria-label="Label style">${([["shelf", "Text shelf"], ["slot", "Card slot"]] as const).map(([v, t]) => `<label><input type="radio" name="labelStyle" value="${v}"${spec.labelStyle === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
-        <label data-slot>Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
-        <label data-slot>Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
+        <div class="wide" data-needs="label"><span class="lbl">Label edge</span>${edgeSegHtml(spec.labelEdge, eb ? rotatedNote(store.project, eb.id, spec) : "")}</div>
+        <label data-needs="label shelf">Label text faces<select name="labelTextFacing">${opt(["auto", ...EDGES], spec.labelTextFacing, edgeText)}</select></label>
+        <label data-needs="label">Label height (mm)<input name="labelHeight" type="number" min="7" max="15" value="${spec.labelHeight}"></label>
+        <label data-needs="label">Label text<input name="labelText" maxlength="40"></label>
+        <label data-needs="label shelf">Text size<input name="textSize" type="number" min="3" max="15" step="0.5" value="${spec.textSize}"></label>
+        <div class="wide" data-needs="label"><span class="lbl">Label style</span><div class="seg" role="radiogroup" aria-label="Label style">${([["shelf", "Text shelf"], ["slot", "Card slot"]] as const).map(([v, t]) => `<label><input type="radio" name="labelStyle" value="${v}"${spec.labelStyle === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
+        <label data-needs="label slot">Card depth (mm)<input name="cardDepth" type="number" min="6" max="10" step="0.5" value="${spec.cardDepth}"></label>
+        <label data-needs="label slot">Card thickness (mm)<input name="cardThickness" type="number" min="0.3" max="1" step="0.1" value="${spec.cardThickness}"></label>
       </fieldset>
       <fieldset class="grp"><legend>Scoops <span class="muted size-hint">finger scoops, per wall</span></legend>
         <div class="wide chips" role="group" aria-label="Scoop walls">${(["Front", "Back", "Left", "Right"] as const).map((w) => `<label class="chip-check"><input name="scoop${w}" type="checkbox"${spec[`scoop${w}`] ? " checked" : ""} aria-label="Scoop ${EDGE_LABEL[w.toLowerCase() as Edge]} wall"><span>${cap(EDGE_LABEL[w.toLowerCase() as Edge])}</span></label>`).join("")}</div>
-        <label>Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
+        <label data-needs="scoop">Scoop radius (mm)<input name="scoopRadius" type="number" min="5" max="30" step="1" value="${spec.scoopRadius}"></label>
       </fieldset>
       <fieldset class="grp"><legend>Base</legend>
         <label class="check"><input name="magnets" type="checkbox"${spec.magnets ? " checked" : ""}> Magnet holes</label>
         <label class="check"><input name="stackingLip" type="checkbox"${spec.stackingLip ? " checked" : ""}> Stacking lip</label>
-        <label>Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
+        <label data-needs="lip">Lip height (mm)<input name="lipHeight" type="number" min="1" max="4" step="0.5" value="${spec.lipHeight}">
           <small>Counts inside the chosen height.</small></label>
       </fieldset>
-      <fieldset class="grp" id="card-form"><legend>Label cards</legend>
+      <fieldset class="grp" id="card-form" data-needs="cards"><legend>Label cards</legend>
         <label>Card text<input name="cardText" maxlength="30" aria-describedby="card-text-help"></label>
         <label>Card text size<input name="cardTextSize" type="number" min="2" max="6" step="0.5" value="${spec.cardTextSize}"></label>
         <label class="check wide cards-toggle"><input name="cardsInExport" type="checkbox"${spec.cardsInExport ? " checked" : ""}> <span id="cards-n">0 cards</span> <span>· Add to export</span></label>
@@ -321,10 +321,17 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use the card slot style.";
     form.querySelectorAll<HTMLElement>("[data-custom]").forEach((e) => (e.hidden = hs !== "custom"));
     $("divh-out").textContent = `${spec.dividerHeight}%`;
+    // T146 (A38): show only what applies; hidden fields keep their values, so switching back restores them.
     const slot = spec.labelStyle === "slot";
-    form.querySelectorAll<HTMLElement>("[data-slot]").forEach((e) => (e.hidden = !slot));
-    (form.elements.namedItem("scoopRadius") as HTMLInputElement).disabled = !(spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight);
-    (form.elements.namedItem("lipHeight") as HTMLInputElement).disabled = !spec.stackingLip;
+    const hasDiv = zoneRatios(spec.zonesX).values.length > 1 || zoneRatios(spec.zonesY).values.length > 1;
+    const applies: Record<string, boolean> = {
+      label: spec.label, shelf: !slot, slot,
+      scoop: spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight,
+      lip: spec.stackingLip, dividers: hasDiv,
+      divcode: hasDiv || !!spec.dividerLabels.trim(), // a stale code stays visible so it can be cleared
+      cards: (spec.label && slot) || !!spec.dividerLabels.trim(),
+    };
+    form.querySelectorAll<HTMLElement>("[data-needs]").forEach((e) => (e.hidden = !e.dataset.needs!.split(" ").every((k) => applies[k])));
     const { bedX, bedY } = store.project.settings;
     const issues = checkBin(spec, { caseKind, bedX, bedY });
     const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM;

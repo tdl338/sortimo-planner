@@ -20,18 +20,20 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await expect(form.locator('input[name="cardDepth"]')).toBeVisible();
 
   // Scoop radius and lip height are off until a scoop / the lip is on.
-  await expect(form.locator('input[name="scoopRadius"]')).toBeDisabled();
+  await expect(form.locator('input[name="scoopRadius"]')).toBeHidden();
   await pick(form.locator('input[name="scoopFront"]'));
-  await expect(form.locator('input[name="scoopRadius"]')).toBeEnabled();
-  await expect(form.locator('input[name="lipHeight"]')).toBeDisabled();
+  await expect(form.locator('input[name="scoopRadius"]')).toBeVisible();
+  await expect(form.locator('input[name="lipHeight"]')).toBeHidden();
   await form.locator('input[name="stackingLip"]').check();
-  await expect(form.locator('input[name="lipHeight"]')).toBeEnabled();
+  await expect(form.locator('input[name="lipHeight"]')).toBeVisible();
 
   // Out-of-range values are clamped to the Customizer range, so the render never gets them.
   await form.locator('input[name="scoopRadius"]').fill("99");
   await form.locator('input[name="lipHeight"]').fill("0.2");
   const advanced = () => page.locator("#adv-labels").evaluate((d: HTMLDetailsElement) => (d.open = true)); // the code field sits under "Advanced" (WS-07)
   await advanced();
+  await expect(form.locator('input[name="dividerLabels"]')).toBeHidden(); // T146: no dividers, no code field
+  await form.locator('input[name="zonesX"]').fill("1,1");
   await form.locator('input[name="dividerLabels"]').fill(" 0,0,right ");
   await page.locator("#bin-name").fill("Ctl");
   await page.click("#save-open");
@@ -48,7 +50,8 @@ test("new workshop controls reach the spec; refused options block with a reason"
 
   // A divider label with no divider beside it is refused, with the reason.
   await advanced();
-  await form.locator('input[name="dividerLabels"]').fill("0,0,right");
+  await form.locator('input[name="zonesX"]').fill("1");
+  await form.locator('input[name="dividerLabels"]').fill("0,0,right"); // still shown: a code with no divider can be cleared
   await expect(page.locator("#issues li.block")).toContainText("can't be placed");
   await form.locator('input[name="dividerLabels"]').fill("");
 

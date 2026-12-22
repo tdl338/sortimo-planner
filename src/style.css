@@ -1185,3 +1185,5 @@ dialog .row > button { height:40px; }
 .dv-warn[hidden] { display:none; }
 .dv-warn p { margin:2px 0; }
 .dv-warn::before { content:"!"; position:absolute; left:12px; top:9px; width:14px; height:14px; border-radius:50%; background:var(--warn); color:#fff; font-size:10px; font-weight:700; text-align:center; line-height:14px; }
+[data-needs][hidden] { display:none !important; }
+.gb-form [hidden] { display:none !important; }

@@ -88,10 +88,10 @@ test.describe("I-15 control styles", () => {
 
     const chips = form.locator('[aria-label="Scoop walls"] label.chip-check');
     await expect(chips).toHaveText(["Handle", "Hinge", "Left", "Right"]);
-    await expect(form.locator('input[name="scoopRadius"]')).toBeDisabled();
+    await expect(form.locator('input[name="scoopRadius"]')).toBeHidden();
     await chips.filter({ hasText: "Handle" }).click();
     await expect(form.locator('input[name="scoopFront"]')).toBeChecked();
-    await expect(form.locator('input[name="scoopRadius"]')).toBeEnabled();
+    await expect(form.locator('input[name="scoopRadius"]')).toBeVisible();
     const bg = await chips.filter({ hasText: "Handle" }).locator("span").evaluate((e) => getComputedStyle(e).backgroundColor);
     const off = await chips.filter({ hasText: "Left" }).locator("span").evaluate((e) => getComputedStyle(e).backgroundColor);
     expect(bg).not.toBe(off);
@@ -113,7 +113,6 @@ test.describe("I-15 control styles", () => {
     const toggle = page.locator(".cards-toggle");
     await expect(toggle).toContainText("1 card · Add to export"); // the label slot
     await page.evaluate(() => { (window as any).sortimo.dividerTest = 1; });
-    await page.locator("#adv-labels summary").click();
     await form.locator('input[name="dividerLabels"]').fill("0,0,right; 1,0,right");
     await expect(toggle).toContainText("3 cards · Add to export");
     await expect(page.locator("#cards-list")).toContainText("“Bits” 30 mm (label slot)");

@@ -21,6 +21,7 @@ async function threeByTwo(page: Page) {
   await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = true)); // N-03: the ratios are under Advanced
   await form.locator('input[name="zonesX"]').fill("1,2,1");
   await form.locator('input[name="zonesY"]').fill("1,1");
+  await page.locator("#adv-labels").evaluate((d) => ((d as HTMLDetailsElement).open = false));
   return form;
 }
 const code = (page: Page) => page.locator('#bin-form input[name="dividerLabels"]');
@@ -133,7 +134,6 @@ test("faces where no card fits are hatched red with the reason from the check", 
   await expect(p.locator("li.ok, li.bad")).toHaveCount(0);
 
   // Typed in anyway, it is listed in red with the same reason; the issues list agrees.
-  await page.locator("#adv-labels summary").click();
   await code(page).fill("0,0,back");
   await expect(p.locator("li.bad")).toContainText("22 mm clear");
   await expect(page.locator("#issues li.block")).toContainText("22 mm clear");
