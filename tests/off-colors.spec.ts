@@ -1,14 +1,13 @@
-// T163: the Workshop's real render is OFF with part colors. Until the generator colors its parts (T161), the test
-// patches the served generator with T154's color() calls: red on the dividers, green on the label shelf.
+// T163/T167: the Workshop's real render is OFF with part colors; the generator colors its parts since T161
+// (red dividers and holders, green label shelf / slot frame / vslot holder, blue label text). The fallback test
+// strips color() from the served generator to check the one-tint path.
 import { expect, test, type Page } from "@playwright/test";
 import { goHash } from "./reload";
 
-async function colorGenerator(page: Page) {
-  await page.route("**/scad/lib/sortimo_bin.scad", async (route) => {
+async function uncolorGenerator(page: Page) {
+  await page.route(/\/scad\/lib\/(sortimo_bin|native)\.scad$/, async (route) => {
     const r = await route.fetch();
-    const text = (await r.text())
-      .replace("dividers(footprint, zone_ratios, div_top);", "color([1, 0, 0]) dividers(footprint, zone_ratios, div_top);")
-      .replace("_nlabel(edge_angle,", "color([0, 1, 0]) _nlabel(edge_angle,");
+    const text = (await r.text()).replace(/color\((\[[^\]]*\]|"[^"]*")\)\s*/g, "");
     await route.fulfill({ response: r, body: text });
   });
 }
@@ -22,7 +21,6 @@ async function zones(page: Page) {
 test("colored parts: dividers and shelf come out of the OFF as their own parts", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "desktop");
   test.setTimeout(120_000);
-  await colorGenerator(page);
   await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   await zones(page);
@@ -35,6 +33,7 @@ test("colored parts: dividers and shelf come out of the OFF as their own parts",
 test("no part colors in the generator: one tint; Export still writes STL", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "desktop");
   test.setTimeout(120_000);
+  await uncolorGenerator(page);
   await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
   await zones(page);
