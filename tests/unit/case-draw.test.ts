@@ -69,7 +69,7 @@ test("mid detail: rings and ticks, no ribs, no coordinates", () => {
 test("plain detail: cell lines only, no rings, ticks or text", () => {
   const s = caseLayersSvg("320", 0.5);
   assert.doesNotMatch(s, /cd-rings|cd-ticks|<text/);
-  assert.equal(count(s, /stroke="#DDE2E9"/g), 7 + 5); // interior cell lines: 7 across the 8 columns, 5 across the 6 rows
+  assert.equal(count(s, /stroke:var\(--case-lattice\)/g), 7 + 5); // interior cell lines: 7 across the 8 columns, 5 across the 6 rows
 });
 
 test("120: half strip hatch, dashed edge at x = 26, ribs run to the left wall", () => {

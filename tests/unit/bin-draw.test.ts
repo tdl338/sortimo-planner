@@ -116,6 +116,6 @@ test("ghost: valid draws green rings, blocked is red with a hatch and no rings",
 
 test("selection: grown path, no square corner marks (T206)", () => {
   const svg = selectionSvg({ x: 0, y: 0, w: 52, h: 52 }, 2);
-  assert.ok(svg.includes("#2B59C3"));
+  assert.ok(svg.includes("var(--sel)") && svg.includes("var(--sel-halo)"));
   assert.equal((svg.match(/<rect /g) ?? []).length, 0);
 });

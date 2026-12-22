@@ -2,6 +2,7 @@
 import { DEFAULT_BIN, EDGE_LABEL, LABEL_STYLE_NAME, type Edge, type LabelStyle } from "../model/bin.ts";
 import { DEFAULT_RULES, SLOT_CARD_DEPTH_MAX, currentDefaults, newBinSpec, saveDefaults, type DefaultKey, type Defaults } from "../model/defaults.ts";
 import { refreshDraft } from "./workshop.ts";
+import { setThemeChoice, themeChoice, type ThemeChoice } from "../theme.ts";
 
 export const SETTINGS_HASH = "settings";
 
@@ -19,6 +20,11 @@ const seg = (k: DefaultKey, label: string, options: [value: string, text: string
 export function mountSettings(el: HTMLElement, done: () => void) {
   el.innerHTML = `<section class="panel settings">
     <header class="set-head"><h2>Settings</h2><button type="button" class="primary" id="settings-done">Done</button></header>
+    <div class="set-look">
+      <h3>Appearance</h3>
+      <div class="seg" id="set-theme" role="radiogroup" aria-label="Appearance">${(["System", "Light", "Dark"] as const).map((t) => `<label><input type="radio" name="theme" value="${t.toLowerCase()}"><span>${t}</span></label>`).join("")}</div>
+    </div>
+    <h3>New bins</h3>
     <p class="muted">Used for new bins. Bins you already have don't change.</p>
     <form class="bin grouped" id="settings-form">
       <fieldset class="grp"><legend>Walls</legend>
@@ -53,6 +59,10 @@ export function mountSettings(el: HTMLElement, done: () => void) {
     </form>
   </section>`;
   const form = el.querySelector<HTMLFormElement>("#settings-form")!;
+  // T224: not part of the bin defaults, so it sits outside their form. Applied at once.
+  const look = el.querySelector<HTMLElement>("#set-theme")!;
+  for (const input of look.querySelectorAll("input")) input.checked = input.value === themeChoice();
+  look.addEventListener("change", (ev) => setThemeChoice((ev.target as HTMLInputElement).value as ThemeChoice));
 
   /** Writes the saved (or standard) values into the fields, without rebuilding the form. */
   const fill = () => {
