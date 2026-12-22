@@ -8,7 +8,7 @@ import { icon } from "./icons.ts";
 import { DEFAULT_BIN, EDGE_LABEL, cardsOf, checkBin, checkDividerLabels, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge } from "../model/bin.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
-import { caseLabel, freeSpotFor } from "../model/layout.ts";
+import { caseLabel, freeSpotFor, tooTallFor } from "../model/layout.ts";
 import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChanges, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
@@ -299,7 +299,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const p = store.project;
     const saved = !!eb && !!editing && sameSpec(spec, latest(eb).spec);
     const placed = eb ? p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === eb.id).length, 0) : 0;
-    const target = p.cases.find((c) => freeSpotFor(p.library, c, spec));
+    const target = p.cases.find((c) => !tooTallFor(c.kind, spec) && freeSpotFor(p.library, c, spec)); // T131: never a case it is too tall for
     const f = target && freeSpotFor(p.library, target, spec)!;
     const w = f?.rot === 90 ? spec.footprintY : spec.footprintX, h = f?.rot === 90 ? spec.footprintX : spec.footprintY;
     const parts = [saved ? "Saved to the library" : "Not saved to the library yet", placed ? `Placed ${placed}×` : "Not placed yet"];

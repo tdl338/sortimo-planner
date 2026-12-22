@@ -3,7 +3,8 @@
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
 import { icon } from "./icons.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
-import { DEFAULT_BIN, heightMm } from "../model/bin.ts";
+import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
+type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import type { CaseInstance, Placement, Project } from "../model/project.ts";
@@ -438,7 +439,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   // --- PL-05: drag a size or a library card onto the case ----------------------
   let dropSrc: { size?: [number, number]; bin?: string } | null = null;
-  let dropAt: { x: number; y: number; rot: Rot; valid: boolean; trim?: [number, number] } | null = null;
+  let dropAt: { x: number; y: number; rot: Rot; valid: boolean; trim?: [number, number]; tall?: boolean } | null = null;
   host.addEventListener("dragstart", (ev) => {
     const t = ev.target as HTMLElement;
     const size = t.closest<HTMLElement>("[data-size]"), card = t.closest<HTMLElement>("li.lib-card[data-bin]");
@@ -504,19 +505,21 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!spec || !inst) return;
     ev.preventDefault();
     if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
-    const sp: NonNullable<typeof dropAt> = dropSpot(ev, spec);
+    // T131: a bin too tall for this case gets the red ghost and no spot.
+    const tall = "height" in spec && tooTallFor(inst.kind, spec as { height: BinSpecHeight });
+    const sp: NonNullable<typeof dropAt> = tall ? { ...dropSpot(ev, spec), valid: false, trim: undefined, tall: true } : dropSpot(ev, spec);
     if (dropAt && dropAt.x === sp.x && dropAt.y === sp.y && dropAt.rot === sp.rot && dropAt.valid === sp.valid && String(dropAt.trim) === String(sp.trim)) return;
     dropAt = sp;
     drawGhost(sp.trim ? { footprintX: sp.trim[0], footprintY: sp.trim[1] } : spec, sp);
   });
   /** The drop ghost: green "Fits", green "Trims to 0.5 × 1" (T128) or red "No room here". */
-  function drawGhost(spec: { footprintX: number; footprintY: number }, sp: { x: number; y: number; rot: Rot; valid: boolean; trim?: [number, number] }) {
+  function drawGhost(spec: { footprintX: number; footprintY: number }, sp: { x: number; y: number; rot: Rot; valid: boolean; trim?: [number, number]; tall?: boolean }) {
     const inst = current(store.project);
     if (!inst) return;
     const f = footprint(spec, sp.rot);
     const c = CASES[inst.kind], S = CELL_MM, rect = { x: sp.x * S, y: (c.cellsY - sp.y - f.h) * S, w: f.w * S, h: f.h * S };
     const o = outlineOf(rect), ppm = drawnPpm;
-    const label = !sp.valid ? "No room here" : sp.trim ? `Trims to ${f.w} × ${f.h}` : "Fits · drop here";
+    const label = sp.tall ? "Too tall for this case" : !sp.valid ? "No room here" : sp.trim ? `Trims to ${f.w} × ${f.h}` : "Fits · drop here";
     const tag = `<text x="${o.x + o.w / 2}" y="${o.y + 14 / ppm}" font-size="${12 / ppm}" font-weight="700" fill="${sp.valid ? "#15803D" : "#B91C1C"}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
     svg.querySelector("#drop-ghost")?.remove();
     svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}${sp.trim ? " trim" : ""}" data-size="${f.w}x${f.h}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm)}${tag}</g>`);
@@ -527,6 +530,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const src = dropSrc, at = dropAt;
     dropSrc = null; clearDrop();
     if (!src || !at) return;
+    if (at.tall && src.bin) { const b = store.project.library.find((x) => x.id === src.bin); return setNote(`${b?.name ?? "This bin"} ${tooTallFor(current(store.project)!.kind, latest(b!).spec)}`); }
     if (!at.valid) return setNote("No room there: drop on a green spot.");
     setNote("");
     if (at.trim && src.bin) {

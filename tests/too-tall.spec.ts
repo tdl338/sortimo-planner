@@ -50,3 +50,20 @@ test("guided step 2 leaves a too-tall bin out of the swap list and the library c
   await expect(g.locator('[data-swap-bin="mid"]')).toHaveCount(0);
   await expect(g.locator('[data-swap-bin="huge"]')).toHaveCount(0);
 });
+
+test("dragging a too-tall library card onto the case shows a red 'Too tall' ghost and places nothing", async ({ page, isMobile }) => {
+  test.skip(isMobile, "HTML5 drag and drop is a desktop path");
+  await seed(page);
+  await page.click('[data-case="c320"]');
+  const g = (await page.locator("#grid").boundingBox())!, x = g.x + g.width * 0.7, y = g.y + g.height * 0.5;
+  await page.evaluate(([x, y]) => {
+    const dt = new DataTransfer(), s = document.querySelector('#lib-list li.lib-card[data-bin="huge"]')!, t = document.elementFromPoint(x!, y!)!;
+    s.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    t.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+    Object.assign(window, { __d: { dt, s, t, x, y } });
+  }, [x, y]);
+  await expect(page.locator("#drop-ghost.blocked")).toContainText("Too tall for this case");
+  await page.evaluate(() => { const { dt, s, t, x, y } = (window as any).__d; t.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y })); s.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: dt })); });
+  await expect(page.locator("#place-note")).toContainText("huge is 100 mm tall");
+  expect(await placed(page)).toEqual([1, 0, 0]);
+});
