@@ -2,7 +2,7 @@
 // "Rotated to fit" note, and chips of the sizes (and library bins) that fit the selected spot, e.g. "Fits the 1.5 column".
 // A card saves a new version of the bin with that label edge (every copy moves to it); a chip swaps the bin for one of that size.
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
-import { footprint, hasXStrip, inside, landsOk, overlaps, placedSpec, rectOf, specOf, turnOrder, type Rot } from "../model/layout.ts";
+import { footprint, hasXStrip, inside, landsOk, overlaps, placedSpec, rectOf, specOf, tooTallFor, turnOrder, type Rot } from "../model/layout.ts";
 import { addSizeBin, addVersion, latest, specChanges, updatePlacements } from "../model/library.ts";
 import type { BinSpec, Edge } from "../model/bin.ts";
 import type { Project } from "../model/project.ts";
@@ -44,7 +44,7 @@ export function mountStepEditor(box: HTMLElement) {
     const f = footprint(spec, pl.rot), halfCol = inst.kind === "120" && hasXStrip(spec, pl.rot) && pl.x === 0;
     const sizes = (halfCol ? Array.from({ length: CASES[inst.kind].cellsY }, (_, i) => [f.w, i + 1] as const) : SIZES)
       .filter(([x, y]) => fitAt(p, inst.id, sel!.index, { footprintX: x, footprintY: y }) !== null);
-    const lib = p.library.filter((b) => b.id !== bin.id && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
+    const lib = p.library.filter((b) => b.id !== bin.id && !tooTallFor(inst.kind, latest(b).spec) && fitAt(p, inst.id, sel!.index, latest(b).spec) !== null);
     const title = halfCol ? `Fits the ${f.w} column` : "Fits this spot";
     box.innerHTML = `<h3 id="gl-edit-title">${esc(bin.name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
       <h4>Label edge</h4>

@@ -4,6 +4,7 @@ import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
 import { newProject, type CaseInstance, type Project } from "../../src/model/project.ts";
 import { LANDING_RULE, caseIssues, findFreeSpot, footprint, freeSpotFor, landsOk, lidIssues, moveStep, nearestLandingTurned, nextTurn, type Rot } from "../../src/model/layout.ts";
 import type { CaseKind } from "../../src/model/cases.ts";
+import { tooTallFor } from "../../src/model/layout.ts";
 
 function proj(bins: Record<string, Partial<BinSpec>>, cases: CaseInstance[]): Project {
   const p = newProject();
@@ -37,6 +38,15 @@ test("120 is 3.5 x 5: rotated half bin fits the 1.5 left column (D-04, G-02)", (
   assert.deepEqual(caseIssues(proj({ half: { footprintX: 1, footprintY: 1.5 }, one: {} }, [c]), c), []);
   const wide: CaseInstance = { id: "s", kind: "120", placements: [at("one", 3, 0)] };
   assert.equal(caseIssues(proj({ one: {} }, [wide]), wide)[0]?.level, "block");
+});
+
+test("tooTallFor: the one too-tall rule, the same sentence Checks prints", () => {
+  const h = (height: BinSpec["height"]) => (["320", "330", "120"] as const).map((k) => !!tooTallFor(k, { height }));
+  assert.deepEqual(h("H63"), [false, false, false]);
+  assert.deepEqual(h("H95"), [true, false, true]); // exactly 95.5 is fine on a 330
+  assert.deepEqual(h(96), [true, true, true]);
+  const c: CaseInstance = { id: "a", kind: "320", placements: [at("tall", 0, 0)] };
+  assert.equal(caseIssues(proj({ tall: { height: "H95" } }, [c]), c)[0]!.message, `tall ${tooTallFor("320", { height: "H95" })}`);
 });
 
 test("too tall warns per case kind", () => {
@@ -147,4 +157,20 @@ test("I-02 R on a half bin in the 120 flips 180°; the wrong side is named in Ch
   assert.deepEqual(nearestLandingTurned("120", wide, 0, -0.5, 0), { x: 0, y: 0, rot: 180 });
   const ok: CaseInstance = { id: "c", kind: "120", placements: [at("a", 0, 0, 180)] };
   assert.deepEqual(caseIssues(proj({ a: wide }, [ok]), ok), []);
+});
+
+test("T128: a 1x1 on the 120 half column trims to 0.5 x 1 at x 0; a 1x1 on a 0.5 gap in a 320 trims flush", async () => {
+  const { trimToFit } = await import("../../src/model/layout.ts");
+  const one = { footprintX: 1, footprintY: 1 };
+  const t = trimToFit("120", one, [], { x: 0.25, y: 2.5 })!;
+  assert.deepEqual([t.footprintX, t.footprintY, t.x], [0.5, 1, 0]);
+  assert.equal(trimToFit("120", one, [], { x: 1, y: 2.5 }), null); // a whole spot covers it
+  // 320: a 1.5 x 1 at x 0 leaves x 1.5-2 free; a 1x1 at 2.. covers the rest.
+  const taken = [{ x: 0, y: 0, w: 1.5, h: 1 }, { x: 2, y: 0, w: 1, h: 1 }];
+  const g = trimToFit("320", one, taken, { x: 1.75, y: 0.5 })!;
+  assert.deepEqual([g.footprintX, g.footprintY, g.x, g.y], [0.5, 1, 1.5, 0]);
+  assert.equal(trimToFit("320", one, [], { x: 1.75, y: 0.5 }), null);
+  // A 2 x 1 keeps its depth.
+  const w = trimToFit("120", { footprintX: 2, footprintY: 1 }, [], { x: 0.2, y: 1.4 })!;
+  assert.deepEqual([w.footprintX, w.footprintY, w.x], [0.5, 1, 0]);
 });

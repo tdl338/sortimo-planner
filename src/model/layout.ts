@@ -168,6 +168,15 @@ export function findFreeSpot(lib: LibraryBin[], inst: CaseInstance, spec: Foot, 
   return null;
 }
 
+/**
+ * G-04: why this bin is too tall for this kind of case, or null when it fits under the lid. The one rule (and sentence,
+ * after the bin's name) that Checks, Place, the library chip and guided step 2 share.
+ */
+export function tooTallFor(kind: CaseKind, spec: Pick<BinSpec, "height">): string | null {
+  const mm = heightMm(spec.height), max = CASES[kind].maxBinHeightMm;
+  return mm > max + EPS ? `is ${mm} mm tall; the ${CASES[kind].name} takes ${max} mm.` : null;
+}
+
 /** All problems in one case: missing bins, off-grid, outside, overlaps, too tall. */
 export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] {
   const out: LayoutIssue[] = [];
@@ -192,9 +201,9 @@ export function caseIssues(project: Project, inst: CaseInstance): LayoutIssue[] 
         out.push({ level: "block", message: `${name} overlaps ${other}.`, ...at });
       }
     }
-    const max = CASES[inst.kind].maxBinHeightMm;
-    if (heightMm(s.height) > max + EPS)
-      out.push({ level: "warn", message: `${name} is ${heightMm(s.height)} mm tall; the ${CASES[inst.kind].name} takes ${max} mm.`, ...at });    const bed = checkBin(s, project.settings).find((x) => x.code === "bed");
+    const tall = tooTallFor(inst.kind, s);
+    if (tall) out.push({ level: "warn", message: `${name} ${tall}`, ...at });
+    const bed = checkBin(s, project.settings).find((x) => x.code === "bed");
     if (bed) out.push({ level: "warn", message: `${name}: ${bed.message}`, ...at });
   });
   return out;
@@ -236,4 +245,51 @@ export function caseLabel(project: Project, inst: CaseInstance): string {
 /** Per-bin checks from the workshop (floor guard, footprint) for the case it sits in. */
 export function binIssuesInCase(spec: BinSpec, inst: CaseInstance, bed: { bedX: number; bedY: number }) {
   return checkBin(spec, { caseKind: inst.kind, ...bed });
+}
+
+// --- T128 (A27, GH #1): a bin dropped on a half space trims to fit ------------------------------
+/**
+ * A half space: a free 0.5-wide strip (the 120's half column, or a 0.5 gap beside a half strip) where no whole bin can
+ * land under PL-01's node rule. When the point `at` (cells) lies where no valid landing of the bin as it is covers it,
+ * but a copy trimmed to 0.5 across that strip lands there, this returns the trimmed footprint (unrotated, as saved),
+ * where it goes and how it turns. The other axis keeps its size. Null when the bin fits as it is, or trimming doesn't help.
+ * `taken` = the other bins' rects. `rots` = the turns to try for the bin as it is, best first.
+ */
+export function trimToFit(kind: CaseKind, spec: Foot, taken: Rect[], at: { x: number; y: number }, rots: Rot[] = [0, 180, 90, 270]):
+  { footprintX: number; footprintY: number; x: number; y: number; rot: Rot } | null {
+  const c = CASES[kind];
+  const free = (r: Rect) => inside(r, kind) && !taken.some((t) => overlaps(r, t));
+  const covers = (r: Rect) => at.x >= r.x - EPS && at.x <= r.x + r.w + EPS && at.y >= r.y - EPS && at.y <= r.y + r.h + EPS;
+  if (at.x < 0 || at.y < 0 || at.x > c.cellsX || at.y > c.cellsY) return null;
+  // The bin as it is: any valid landing that covers the point wins.
+  for (const rot of rots) {
+    const { w, h } = footprint(spec, rot);
+    for (let y = Math.max(0, snapHalf(at.y - h)); y <= at.y + EPS; y += 0.5)
+      for (let x = Math.max(0, snapHalf(at.x - w)); x <= at.x + EPS; x += 0.5) {
+        const r = { x, y, w, h };
+        if (covers(r) && free(r) && landsOk(kind, spec, rot, x, y)) return null;
+      }
+  }
+  let best: { footprintX: number; footprintY: number; x: number; y: number; rot: Rot; d: number } | null = null;
+  for (const rot of rots) {
+    const { w, h } = footprint(spec, rot), turned = rot === 90 || rot === 270;
+    // Across x: the strip under the point becomes the bin's width; across y: its depth.
+    for (const axis of ["x", "y"] as const) {
+      if ((axis === "x" ? w : h) < 1 - EPS) continue;
+      const pw = axis === "x" ? 0.5 : w, ph = axis === "y" ? 0.5 : h;
+      // Unrotated footprint of the trimmed copy: the placed axis maps back through the turn.
+      const t = turned ? { footprintX: ph, footprintY: pw } : { footprintX: pw, footprintY: ph };
+      const s0 = axis === "x" ? Math.floor(at.x * 2 + EPS) / 2 : Math.floor(at.y * 2 + EPS) / 2;
+      for (const r2 of [rot, ((rot + 180) % 360) as Rot]) {
+        const other = axis === "x" ? at.y - ph / 2 : at.x - pw / 2;
+        for (let o = Math.max(0, snapHalf(other - 1.5)); o <= other + 1.5 + EPS; o += 0.5) {
+          const x = axis === "x" ? s0 : o, y = axis === "x" ? o : s0, r = { x, y, w: pw, h: ph };
+          if (!covers(r) || !free(r) || !landsOk(kind, t, r2, x, y)) continue;
+          const d = Math.hypot(x + pw / 2 - at.x, y + ph / 2 - at.y) + (r2 === rot ? 0 : 0.01);
+          if (!best || d < best.d - EPS) best = { ...t, x, y, rot: r2, d };
+        }
+      }
+    }
+  }
+  return best && { footprintX: best.footprintX, footprintY: best.footprintY, x: best.x, y: best.y, rot: best.rot };
 }
