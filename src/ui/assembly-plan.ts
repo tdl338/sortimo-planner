@@ -60,7 +60,7 @@ export function planSvg(p: Project, inst: CaseInstance, width: number, picked?: 
 export function planPanelHtml(p: Project, inst: CaseInstance, width = 300, picked?: number): string {
   const c = CASES[inst.kind], n = inst.placements.length, pl = printList(p);
   const pp = picked === undefined ? undefined : inst.placements[picked], ps = pp && specOf(p.library, pp), pr = pp && rectOf(p.library, pp);
-  const pickedLine = pp && ps && pr ? `<p class="hint" id="p3-picked"><b>${esc(placed(p, pp)?.name ?? "Bin")}</b>${pp.version ? ` v${pp.version}` : " · loose"} · ${num(pr.w)} × ${num(pr.h)} · ${heightTag(ps)} · ${planPlace(inst.kind, pr)}</p>`
+  const pickedLine = pp && ps && pr ? `<p class="hint" id="p3-picked"><b>${esc(placed(p, pp)?.name ?? "Bin")}</b>${pp.ref ? ` v${pp.ref.version}` : " · loose"} · ${num(pr.w)} × ${num(pr.h)} · ${heightTag(ps)} · ${planPlace(inst.kind, pr)}</p>`
     : n ? `<p class="muted hint" id="p3-picked">Click a bin in the plan to select it.</p>` : "";
   const rows = pl.rows.map((r) => `<li data-print-row="${esc(r.size)}|${r.height}"><span>${r.size} · ${r.height}</span><b>× ${r.count}</b></li>`).join("");
   return `<h2>${esc(c.name)} · plan</h2>` +

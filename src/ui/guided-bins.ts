@@ -93,7 +93,7 @@ function renderStep(el: HTMLElement) {
   }
   let it = all.find((x) => x.q.id === current);
   if (!it) { it = all.find((x) => !done.has(x.q.id!)) ?? all[0]!; current = it.q.id!; draft = null; }
-  const { c: inst, q, rp } = it, id = q.id!, loose = !!q.spec, bin = rp.type;
+  const { c: inst, q, rp } = it, id = q.id!, loose = !!q.bin, bin = rp.type;
   setStepTail(el, `bin ${all.indexOf(it) + 1} of ${all.length}`);
   const base = rp.spec;
   if (loose) draft = null;
@@ -127,7 +127,7 @@ function renderStep(el: HTMLElement) {
   const plan = `<svg class="mini-plan" viewBox="0 0 ${W} ${H}" role="img" aria-label="Where ${esc(name)} sits in ${esc(caseLabel(p, inst))}"><g class="gb-case-gray">${caseLayersSvg(inst.kind, mini)}</g><g class="bins" transform="translate(${gx} ${gy})">${bins}</g></svg>`;
 
   const changes = loose ? [] : specChanges(base, spec);
-  const usedIn = bin ? p.cases.filter((c) => c.placements.some((o) => o.binId === bin.id)) : [];
+  const usedIn = bin ? p.cases.filter((c) => c.placements.some((o) => o.ref?.id === bin.id)) : [];
   const rotNote = loose ? (inst.kind === "120" && halfStripSides(spec, q.rot).includes("left") ? `The 120's half column is on the left, so this bin is turned ${q.rot}°.` : "") : rotatedNote(p, bin!.id, spec);
   const status = loose ? "Loose bin. Changes apply to this bin at once." : changes.length ? `Changed from v${rp.version}: ${changes.join(", ")}` : `No changes from v${rp.version}.`;
   el.innerHTML = `<section class="step-bins">
@@ -182,7 +182,7 @@ function renderStep(el: HTMLElement) {
   // A linked bin's edits go to the draft; a loose bin changes at once (O-12).
   function commit(next: BinSpec) {
     if (!loose) { draft = next; mountBinsStep(el); return; }
-    store.update((pr) => { const o = pr.cases.find((c) => c.id === inst.id)?.placements.find((x) => x.id === id); if (o?.spec) o.spec = next; });
+    store.update((pr) => { const o = pr.cases.find((c) => c.id === inst.id)?.placements.find((x) => x.id === id); if (o?.bin) o.bin.spec = next; });
     mountBinsStep(el);
   }
   // N-09: the Lane N control, as in the Workshop. Each change re-renders the step.
@@ -216,11 +216,11 @@ function renderStep(el: HTMLElement) {
     if (!b || b.dataset.pl === current) return;
     const to = all.find((x) => x.q.id === b.dataset.pl);
     // Another copy of the same linked type and version keeps the edits.
-    if (!to || loose || to.q.spec || to.q.binId !== q.binId || to.q.version !== q.version) draft = null;
+    if (!to || loose || to.q.bin || to.q.ref?.id !== q.ref?.id || to.q.ref?.version !== q.ref?.version) draft = null;
     current = b.dataset.pl!; mountBinsStep(el);
   });
   $("#gb-more").onclick = () => {
-    if (loose) openLooseInWorkshop(inst.id, id); else openInWorkshop(q.binId!, q.version, { caseId: inst.id, id });
+    if (loose) openLooseInWorkshop(inst.id, id); else openInWorkshop(q.ref!.id, q.ref!.version, { caseId: inst.id, id });
     location.hash = "#workshop";
   };
   if (loose) $("#gb-save-type").onclick = () => { openLooseInWorkshop(inst.id, id, { save: true }); location.hash = "#workshop"; };

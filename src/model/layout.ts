@@ -139,7 +139,7 @@ export function specOf(lib: LibraryBin[], p: Pick<Placement, "bin" | "ref">): Bi
 export const sizeName = (s: Pick<BinSpec, "footprintX" | "footprintY">) => `${s.footprintX} × ${s.footprintY}`;
 
 /** A placed bin as the screens use it: the Bin, its display name, and (linked) the design and version. */
-export interface Placed extends Bin { title: string; type?: LibraryBin; version?: number }
+export interface Placed { spec: BinSpec; /** The display name (binTitle). */ name: string; tint?: string; bin: Bin; type?: LibraryBin; version?: number }
 /**
  * O-01 / T192: a placed bin for display: binOf() plus the display name (binTitle) and, when linked, its design and
  * version. Undefined for a linked bin whose design or version is missing.
@@ -148,11 +148,11 @@ export function placed(p: Pick<Project, "library">, q: Placement): Placed | unde
   const bin = binOf(p, q);
   if (!bin) return undefined;
   const type = q.ref ? p.library.find((b) => b.id === q.ref!.id) : undefined;
-  return { ...bin, title: binTitle(bin), ...(type ? { type, version: q.ref!.version } : {}) };
+  return { spec: bin.spec, name: binTitle(bin), ...(bin.tint !== undefined ? { tint: bin.tint } : {}), bin, ...(type ? { type, version: q.ref!.version } : {}) };
 }
 
 /** A name for a placement even when its design is missing (Checks). */
-const nameOf = (p: Pick<Project, "library">, q: Placement) => placed(p, q)?.title ?? (q.ref && p.library.find((b) => b.id === q.ref!.id) ? binTitle(designBin(p.library.find((b) => b.id === q.ref!.id)!)) : q.ref?.id) ?? "a bin";
+const nameOf = (p: Pick<Project, "library">, q: Placement) => placed(p, q)?.name ?? (q.ref && p.library.find((b) => b.id === q.ref!.id) ? binTitle(designBin(p.library.find((b) => b.id === q.ref!.id)!)) : q.ref?.id) ?? "a bin";
 
 export function rectOf(lib: LibraryBin[], p: Placement): Rect | undefined {
   const s = specOf(lib, p);

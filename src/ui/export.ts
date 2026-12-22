@@ -7,7 +7,7 @@ import type { JobStatus, RenderClient } from "../render/client.ts";
 import { toDefines } from "../model/bin.ts";
 import { saveFile } from "./save-file.ts";
 import { store } from "../state.ts";
-import type { CaseInstance, Project } from "../model/project.ts";
+import { designBin, type CaseInstance, type Project } from "../model/project.ts";
 import { wireBedField } from "./bed-field.ts";
 import { bedLineHtml, downloadPacked, filesRowsHtml, magnetsLine, orderSegHtml, pauseButtonHtml } from "./export-files.ts";
 import { binTint, tintColors } from "./bin-draw.ts";
@@ -237,8 +237,8 @@ const swatch = (key: string) => {
   // O-13: a loose bin's key is loose|<generator arguments>; its tint is the first such bin's own (or from its name).
   const id = key.split("@")[0]!, pr = store.project;
   let lp: ReturnType<typeof placed> | undefined;
-  if (key.startsWith("loose|")) for (const c of pr.cases) { const q = c.placements.find((x) => x.spec && placementKey(c.kind, x.spec, x) === key); if (q) { lp = placed(pr, q); break; } }
-  const b = lp ? { name: lp.name, tint: lp.tint } : pr.library.find((x) => x.id === id);
+  if (key.startsWith("loose|")) for (const c of pr.cases) { const q = c.placements.find((x) => x.bin && placementKey(c.kind, x.bin.spec, x) === key); if (q) { lp = placed(pr, q); break; } }
+  const d = pr.library.find((x) => x.id === id), b = lp ? { name: lp.name, tint: lp.tint } : d && designBin(d);
   const t = b && tintColors(binTint(b));
   return t ? `<span class="swatch" style="background:${t.bg};border-color:${t.bd}"></span>` : "";
 };

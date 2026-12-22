@@ -91,7 +91,7 @@ export function exportItems(p: Project): ExportItem[] {
     if (seen.has(k)) continue; // the same arguments: one row, counted once
     seen.add(k);
     const turned = k.includes("@turn");
-    add(r.title, k, 0, turned ? placedSpec("120", q.bin.spec, q.rot) : q.bin.spec, placed.get(k)!, turned);
+    add(r.name, k, 0, turned ? placedSpec("120", q.bin.spec, q.rot) : q.bin.spec, placed.get(k)!, turned);
   }
   for (const b of p.library) {
     const v = b.versions[b.versions.length - 1];

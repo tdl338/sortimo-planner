@@ -4,29 +4,29 @@ import { heightMm } from "../model/bin.ts";
 import { CELL_MM } from "../model/cases.ts";
 import { caseLabel, freeSpotFor, tooTallFor } from "../model/layout.ts";
 import { latest } from "../model/library.ts";
-import type { CaseInstance, LibraryBin, Project } from "../model/project.ts";
+import { designBin, type CaseInstance, type LibraryBin, type Project } from "../model/project.ts";
 import { binSvg, binTint } from "./bin-draw.ts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A top-view thumbnail of the bin's latest version, about 72 px on its long side. */
 export function binThumb(b: LibraryBin, px = 72): string {
-  const s = latest(b).spec;
+  const s = latest(b).bin.spec;
   const w = s.footprintX * CELL_MM, h = s.footprintY * CELL_MM, ppm = px / Math.max(w, h);
   // Lines only (dividers and label bar; L-05: no height chip or text), then scaled down by the viewBox.
   return `<svg class="thumb" viewBox="-2 -2 ${w + 4} ${h + 4}" width="${Math.round((w + 4) * ppm)}" height="${Math.round((h + 4) * ppm)}" aria-hidden="true">` +
-    binSvg(s, { x: 0, y: 0, w, h }, 0, { name: "", pxPerMm: 0.85, lines: true, id: `th-${b.id}`, tint: binTint(b) }) + `</svg>`;
+    binSvg(s, { x: 0, y: 0, w, h }, 0, { name: "", pxPerMm: 0.85, lines: true, id: `th-${b.id}`, tint: binTint(designBin(b)) }) + `</svg>`;
 }
 
 /** Where a bin is used: "in 320 #1, 120 #1", or "not placed". */
 export function usedIn(p: Project, binId: string): string {
-  const where = p.cases.filter((c) => c.placements.some((q) => q.binId === binId)).map((c) => caseLabel(p, c));
+  const where = p.cases.filter((c) => c.placements.some((q) => q.ref?.id === binId)).map((c) => caseLabel(p, c));
   return where.length ? `in ${where.join(", ")}` : "not placed";
 }
 
 /** O-06: "3 linked", or "not placed". */
 export function linkedText(p: Project, binId: string): string {
-  const n = p.cases.reduce((t, c) => t + c.placements.filter((q) => q.binId === binId).length, 0);
+  const n = p.cases.reduce((t, c) => t + c.placements.filter((q) => q.ref?.id === binId).length, 0);
   return n ? `${n} linked` : "not placed";
 }
 
@@ -45,19 +45,19 @@ export function libCardsHtml(p: Project, o: CardOpts): string {
   // O-06: the library holds saved types only; bins on the plan don't need one.
   if (p.library.length === 0) return `<li class="lib-empty muted"><b>No saved types yet.</b><br>Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save as type.</li>`;
   return p.library.map((b) => {
-    const v = latest(b), s = v.spec;
+    const v = latest(b), s = v.bin.spec, nm = designBin(b).name;
     // A too-tall bin is not placeable here, free spot or not.
     const tall = o.inst ? tooTallFor(o.inst.kind, s) : null;
     const fit = o.inst && !tall ? freeSpotFor(p.library, o.inst, s) : null;
-    const chip = !o.inst ? "" : tall ? `<span class="chip bad tall" title="${esc(`${b.name} ${tall}`)}">too tall</span>`
+    const chip = !o.inst ? "" : tall ? `<span class="chip bad tall" title="${esc(`${nm} ${tall}`)}">too tall</span>`
       : fit ? `<span class="chip fit">fits here</span>` : `<span class="chip nospot">no spot</span>`;
     const acts = !o.actions ? "" : `<span class="row">
         <button class="ghost" data-place="${b.id}"${o.inst ? "" : " disabled"}>Place</button>
         <button class="ghost" data-edit="${b.id}">Edit</button>${o.removable?.(b) ? `<button class="x" title="Remove from library" data-del-bin="${b.id}">×</button>` : ""}</span>`;
-    return `<li class="lib-card${b.id === o.activeId ? " on" : ""}${o.inst && !fit ? " nofit" : ""}"${o.actions ? ' draggable="true"' : ""} data-bin="${b.id}" data-name="${esc(b.name.toLowerCase())}">
+    return `<li class="lib-card${b.id === o.activeId ? " on" : ""}${o.inst && !fit ? " nofit" : ""}"${o.actions ? ' draggable="true"' : ""} data-bin="${b.id}" data-name="${esc(nm.toLowerCase())}">
       ${binThumb(b)}
       <div class="lib-body">
-        <div class="lib-name">${esc(b.name)} <span class="chip ver">v${v.n}</span> ${chip}</div>
+        <div class="lib-name">${esc(nm)} <span class="chip ver">v${v.n}</span> ${chip}</div>
         <div class="muted lib-sub">${s.footprintX} × ${s.footprintY} · H${Math.floor(heightMm(s.height))} · ${linkedText(p, b.id)}</div>
         ${acts}
       </div></li>`;

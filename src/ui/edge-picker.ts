@@ -27,7 +27,7 @@ export function edgePickerHtml(name: string, current: Edge, o: { disabled?: bool
 export function rotatedNote(p: Project, binId: string, foot: { footprintX: number; footprintY: number }): string {
   for (const c of p.cases) {
     if (c.kind !== "120") continue;
-    const q = c.placements.find((q) => q.binId === binId && halfStripSides(foot, q.rot).includes("left"));
+    const q = c.placements.find((q) => q.ref?.id === binId && halfStripSides(foot, q.rot).includes("left"));
     if (q) return `The 120's half column is on the left, so this bin is turned ${q.rot}°.`;
   }
   return "";
