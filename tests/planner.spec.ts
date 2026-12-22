@@ -17,8 +17,7 @@ test("place, drag, rotate, overlap check, lid spots", async ({ page }) => {
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "3");
   await page.click("#quick-add button");
-  await showLibrary(page);
-  await page.click('[data-place]');
+  await page.click("#quick-add button"); // O-03: each one places a loose 2 x 3
   let p = await project(page);
   expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [2, 0]]);
   await expect(page.locator("#layout-issues")).toContainText("No problems");
@@ -90,7 +89,7 @@ test("320 is landscape 8 x 6 with the handle on the bottom long edge (A15, Q35)"
   await page.fill('#quick-add input[name="x"]', "4");
   await page.fill('#quick-add input[name="y"]', "3");
   await page.click("#quick-add button");
-  for (let i = 0; i < 3; i++) { await showLibrary(page); await page.click("[data-place]"); }
+  for (let i = 0; i < 3; i++) await page.click("#quick-add button"); // O-03: each places a loose 4 x 3
   const p = await project(page);
   expect(p.cases[0]!.placements.map((q) => [q.x, q.y])).toEqual([[0, 0], [4, 0], [0, 3], [4, 3]]);
   await expect(page.locator("#layout-issues")).toContainText("No problems");
@@ -225,7 +224,9 @@ test("PL-03 size palette: a preset makes and places a bin, big sizes are flagged
   expect(fw).toBeGreaterThan(pw * 0.9);
   await page.click('#size-palette [data-size="2x2"]');
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
-  await expect(page.locator("#lib-list")).toContainText("2x2");
+  // O-03: a size places a loose bin; the library stays empty.
+  expect((await page.evaluate(() => (window as any).sortimo.store.project)).library).toEqual([]);
+  await expect(page.locator("#ver-chip.loose")).toBeVisible();
   // Fill the case, then one more 4 x 3 has no room: an inline note, not an alert.
   for (let i = 0; i < 4; i++) await page.click('#size-palette [data-size="4x3"]');
   await expect(page.locator("#place-note")).toContainText("does not fit in the free space of this case");
@@ -244,7 +245,10 @@ test("PL-05 drag a size or a library card onto the case places it where dropped"
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
   const pl = await page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0]);
   expect(pl.x).toBeGreaterThan(1);
-  // Drag that library card in too: a second copy lands on a free spot.
+  // Drag a library card in too: it lands on a free spot.
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
+    p.library.push({ id: "t", name: "Two", versions: [{ n: 1, spec: { ...(window as any).sortimo.DEFAULT_BIN, footprintX: 2, footprintY: 2 }, createdAt: "2026-01-01T00:00:00Z" }] });
+  }));
   await showLibrary(page);
   await page.locator("#lib-list li.lib-card").first().dragTo(grid, { targetPosition: { x: box.width * 0.2, y: box.height * 0.5 } });
   await expect(page.locator("#grid g.bin")).toHaveCount(2);
@@ -262,7 +266,7 @@ test("PL-01 landing rule: a 1 x 1 in the 120 never lands in the half column's x 
   expect(p.cases[0]!.placements[0]!.x).toBe(0.5);
   // An old layout: a 1 x 1 at (0.5, 0) in a 320.
   await page.evaluate(() => (window as any).sortimo.store.update((pr: any) => {
-    pr.cases.push({ id: "old", kind: "320", placements: [{ binId: pr.library[0].id, version: 1, x: 0.5, y: 0, rot: 0 }] });
+    pr.cases.push({ id: "old", kind: "320", placements: [{ ...pr.cases[0].placements[0], id: "old1", x: 0.5, y: 0, rot: 0 }] });
   }));
   await page.click('.case-item >> nth=1');
   await expect(page.locator("#layout-issues")).toContainText("off the floor nodes");
@@ -280,7 +284,7 @@ test("PL-02 a 1.5 bin dropped in the 120's half column turns its half strip to t
   await expect(page.locator("#sel-rotated")).toHaveText("rotated to fit");
   await expect(page.locator("#layout-issues")).toContainText("No problems");
   // The label edge in the library is what the user set.
-  expect(p.library[0]!.versions[0]!.spec.labelEdge).toBe("back");
+  expect((p.cases[0]!.placements[0] as unknown as { spec: { labelEdge: string } }).spec.labelEdge).toBe("back");
 });
 
 test("I-01 releasing a drag on a blocked spot puts the bin back; a drag never leaves an overlap", async ({ page }) => {
@@ -322,9 +326,9 @@ test("I-02 a 1.5 bin lands in the 120's half column (x 0, 180°, 'rotated') by P
   half(p.cases[0]!.placements[0]!);
   await expect(page.locator("#grid .rotated-tag")).toHaveCount(1);
   await expect(page.locator("#layout-issues")).toContainText("No problems");
-  // Place on a library card: remove it from the case, then Place it again.
+  // Remove it from the case, then place it again (O-03: a size places a loose bin).
   await page.locator("#del").click();
-  await page.locator("#lib-list [data-place]").first().click();
+  await page.click('#size-palette [data-size="1.5x3"]');
   p = await project(page);
   expect(p.cases[0]!.placements).toHaveLength(1);
   half(p.cases[0]!.placements[0]!);

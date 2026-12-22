@@ -25,3 +25,20 @@ export async function showLibrary(page: Page) {
   await page.click("#lib-btn");
   await page.locator("#lib-drawer").waitFor({ state: "visible" });
 }
+
+/** O-03: a size chip or the X / Y form places a loose bin, so a test that needs library types adds them here
+ *  (id and name "XxY", one version) and places them with placeType. */
+export async function addTypes(page: Page, sizes: [number, number][]) {
+  await page.evaluate((sz) => {
+    const { store, DEFAULT_BIN } = (window as unknown as { sortimo: { DEFAULT_BIN: object; store: { update: (f: (p: { library: object[] }) => void) => void } } }).sortimo;
+    store.update((p) => {
+      for (const [x, y] of sz) p.library.push({ id: `${x}x${y}`, name: `${x}x${y}`, versions: [{ n: 1, spec: { ...DEFAULT_BIN, footprintX: x, footprintY: y }, createdAt: "2026-01-01T00:00:00Z" }] });
+    });
+  }, sizes);
+}
+
+/** Place a library type by its card's Place button (the rail shows the library first). */
+export async function placeType(page: Page, id: string) {
+  if (!(await page.locator("#lib-drawer").isVisible())) await showLibrary(page);
+  await page.locator(`#lib-list li.lib-card[data-bin="${id}"] [data-place]`).click();
+}

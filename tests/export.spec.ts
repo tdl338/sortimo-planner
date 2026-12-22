@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { reloadFresh, goHash, showLibrary } from "./reload";
+import { reloadFresh, goHash, showLibrary, addTypes, placeType } from "./reload";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readFileSync } from "node:fs";
 
@@ -30,10 +30,10 @@ test("export: queue renders placed bins, STL zip and 3MF, cache on reload, cance
 
   await goHash(page, "./#planner");
   await page.click('[data-add-case="320"]');
-  await quickAdd(page, 1, 1);       // placed once
-  await showLibrary(page); // K-04
-  await page.locator("[data-place]").first().click(); // 1x1 twice
-  await quickAdd(page, 1, 2);       // placed once
+  await addTypes(page, [[1, 1], [1, 2]]); // O-03: library types, so the rows have versions
+  await placeType(page, "1x1");
+  await placeType(page, "1x1"); // 1x1 twice
+  await placeType(page, "1x2"); // placed once
   await expect(page.locator("#grid g.bin")).toHaveCount(3);
 
   await page.click('button[data-tab="export"]');

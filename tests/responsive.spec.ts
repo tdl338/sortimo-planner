@@ -25,8 +25,7 @@ async function setup(page: Page) {
   await page.fill('#quick-add input[name="x"]', "2");
   await page.fill('#quick-add input[name="y"]', "3");
   await page.click("#quick-add button");
-  await showLibrary(page);
-  await page.click("[data-place]");
+  await page.click("#quick-add button"); // O-03: a second loose bin
 }
 
 const noSideScroll = (page: Page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.querySelector("main")!.scrollWidth) <= window.innerWidth);
