@@ -50,3 +50,19 @@ test("vertical slot: fields, minimum height, render and save", async ({ page }) 
   await reloadFresh(page);
   await expect.poll(saved).toBe("vslot");
 });
+
+test("vertical slot: the heaviest bin renders in the worker", async ({ page }) => {
+  test.setTimeout(180_000);
+  await goHash(page, "#workshop");
+  await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
+  const r = await page.evaluate(async () => {
+    const { client, toDefines, DEFAULT_BIN } = (window as any).sortimo;
+    const spec = { ...DEFAULT_BIN, footprintX: 8, footprintY: 6, height: "H95", zonesX: "1,1,1,1,1,1,1,1", zonesY: "1,1,1,1,1,1",
+      labelText: "Huge", labelStyle: "vslot", scoopFront: true, scoopBack: true, scoopLeft: true, scoopRight: true, stackingLip: true };
+    const res = await client.render("sortimo_bin_v1.3.scad", toDefines(spec)).result;
+    return { ok: res.ok, code: res.exitCode, bytes: res.stl?.byteLength ?? 0, onPage: client.onPage };
+  });
+  expect(r.ok, `exit ${r.code}`).toBe(true);
+  expect(r.bytes).toBeGreaterThan(1000);
+  expect(r.onPage).toBe(false);
+});
