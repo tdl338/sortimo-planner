@@ -147,6 +147,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
   let facingEdge = "";
 
   const faceText = (s: FaceStatus) => (s.ok ? (s.placed ? `holder added, ${s.cardLength} mm card` : `a ${s.cardLength} mm card fits`) : `no card fits: ${uiWords(s.reason)}`);
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   const slotWhy = (s: BinSpec) => checkBin(s).find((x) => x.code === "slot-no-fit")?.message ?? "";
 
   // --- the bin-edge label ---------------------------------------------------------
@@ -303,7 +304,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const rows: string[] = [];
     if (s.label) {
       const name = LABEL_STYLE_NAME[s.labelStyle], bad = slotWhy(s);
-      rows.push(`<li class="${bad ? "bad" : "ok"}" data-row="edge"><span class="lp-where"><strong>${esc(uiWords(EDGE_LABEL[s.labelEdge]))} side · ${esc(name)}</strong><small>${esc(s.labelText || (s.labelStyle === "shelf" ? "no text" : s.cardText || "Label"))}</small>${bad ? `<small class="lp-bad-why">${esc(shortReason(bad))}</small>` : ""}</span>`
+      rows.push(`<li class="${bad ? "bad" : "ok"}" data-row="edge"><span class="lp-where"><strong>${esc(cap(uiWords(EDGE_LABEL[s.labelEdge])))} side · ${esc(name)}</strong><small>${esc(s.labelText || (s.labelStyle === "shelf" ? "no text" : s.cardText || "Label"))}</small>${bad ? `<small class="lp-bad-why">${esc(shortReason(bad))}</small>` : ""}</span>`
         + `<button type="button" class="ghost" data-edit-edge aria-label="Edit the edge label">Edit</button><button type="button" class="x" data-remove-edge aria-label="Remove the edge label" title="Remove label">×</button></li>`);
     }
     results.forEach((r, n) => {
