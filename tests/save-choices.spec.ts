@@ -73,3 +73,33 @@ test("Update is off when a bin on v1 has no room for the new size", async ({ pag
   await expect(page.locator("#sv-upd-sub")).toHaveText("No room for 3 × 2 in 320 #1.");
   await expect(page.locator("#sv-upd-card input")).toBeDisabled();
 });
+
+test("O-10: in the update dialog a bin with no room for the new size is unticked and off", async ({ page }) => {
+  // Fillers: rows 3-5 full, x 6-7 rows 0-1, and the cell above q2. Only q2 cannot grow to 2 × 3.
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
+    const D = (window as any).sortimo.DEFAULT_BIN;
+    p.cases[0].placements.push(
+      { id: "f1", spec: { ...D, footprintX: 8, footprintY: 3 }, x: 0, y: 3, rot: 0 },
+      { id: "f2", spec: { ...D, footprintX: 2, footprintY: 2 }, x: 6, y: 0, rot: 0 },
+      { id: "f3", spec: { ...D, footprintX: 1, footprintY: 1 }, x: 4, y: 2, rot: 0 });
+  }));
+  await page.locator("#grid g.bin").nth(1).click();
+  await page.locator("#edit").click();
+  await expect(page).toHaveURL(/#workshop$/);
+  const yPlus = page.getByRole("button", { name: "Footprint Y (cells) plus" });
+  await yPlus.click();
+  await yPlus.click();
+  await page.locator("#save-open").click();
+  await page.locator("#sv-go").click(); // New version: this bin moves to v2 and grows in place
+  const dlg = page.locator("#upd-dialog");
+  await expect(dlg).toBeVisible();
+  const boxes = dlg.locator("#upd-list input[type=checkbox]");
+  await expect(boxes).toHaveCount(2);
+  await expect(boxes.nth(0)).toBeChecked();
+  await expect(boxes.nth(1)).not.toBeChecked();
+  await expect(boxes.nth(1)).toBeDisabled();
+  await expect(dlg.locator(".chip.room:visible")).toHaveText(["no room for 2 × 3"]);
+  await page.locator("#upd-yes").click();
+  await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements.slice(0, 3).map((q: any) => [q.id, q.version, q.x, q.y])))
+    .toEqual([["q0", 2, 0, 0], ["q1", 2, 2, 0], ["q2", 1, 4, 0]]);
+});

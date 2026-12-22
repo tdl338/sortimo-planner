@@ -616,8 +616,32 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
             `</fieldset>`;
         }).join("");
         const yes = $<HTMLButtonElement>("upd-yes");
-        const sync = () => { const k = boxes().filter((b) => b.checked).length; yes.textContent = `Update selected (${k})`; yes.disabled = k === 0; };
-        const setAll = (v: boolean) => { boxes().forEach((b) => (b.checked = v)); sync(); };
+        // O-10: a copy that has no room for the new size here is unticked and off ("no room for 3 × 3"), checked
+        // against the ticked copies, which move first (fitLinked); rechecked whenever the ticks change.
+        const plan = (keys: string[]) => {
+          const p = store.project, at = new Map<string, { x: number; y: number; rot: Rot } | null>();
+          for (const c of p.cases) {
+            const list = keys.filter((k) => k.startsWith(`${c.id}:`)).map((k) => ({ i: Number(k.slice(c.id.length + 1)), spec }));
+            if (list.length) for (const [i, r] of fitLinked(c.kind, c.placements.map((q) => shaped(p, q)), list)) at.set(`${c.id}:${i}`, r);
+          }
+          return at;
+        };
+        const roomText = `no room for ${spec.footprintX} × ${spec.footprintY}`;
+        const recheck = () => {
+          let on = boxes().filter((b) => b.checked && !b.disabled).map((b) => b.dataset.key!), at = plan(on);
+          for (const k of on) if (!at.get(k)) { const b = boxes().find((x) => x.dataset.key === k)!; b.checked = false; }
+          on = on.filter((k) => at.get(k)); at = plan(on);
+          for (const b of boxes()) {
+            const k = b.dataset.key!, chip = b.closest("label")!.querySelector<HTMLElement>(".chip.room");
+            const ok = on.includes(k) || !!plan([...on, k]).get(k);
+            b.disabled = !ok;
+            if (!ok) b.checked = false;
+            if (chip) chip.hidden = ok;
+          }
+        };
+        for (const b of boxes()) b.closest("label")!.insertAdjacentHTML("beforeend", `<span class="chip warn room" hidden>${roomText}</span>`);
+        const sync = () => { recheck(); const k = boxes().filter((b) => b.checked).length; yes.textContent = `Update selected (${k})`; yes.disabled = k === 0; };
+        const setAll = (v: boolean) => { boxes().forEach((b) => { b.disabled = false; b.checked = v; }); sync(); }; // recheck turns off the ones with no room
         list.onchange = sync;
         $("upd-all").onclick = () => setAll(true);
         $("upd-none").onclick = () => setAll(false);
@@ -625,10 +649,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         dlg.returnValue = "keep";
         dlg.showModal();
         await new Promise((res) => dlg.addEventListener("close", res, { once: true }));
-        if (dlg.returnValue === "all") store.update((p) => updatePlacements(p, eb.id, n));
-        else if (dlg.returnValue === "selected") {
-          const keys = new Set(boxes().filter((b) => b.checked).map((b) => b.dataset.key!));
-          store.update((p) => updatePlacements(p, eb.id, n, keys));
+        if (dlg.returnValue === "all") setAll(true);
+        if (dlg.returnValue === "all" || dlg.returnValue === "selected") {
+          const keys = boxes().filter((b) => b.checked).map((b) => b.dataset.key!), at = plan(keys);
+          store.update((p) => {
+            for (const k of keys) { const [cid, i] = [k.slice(0, k.lastIndexOf(":")), Number(k.slice(k.lastIndexOf(":") + 1))], r = at.get(k); const q = p.cases.find((c) => c.id === cid)?.placements[i]; if (q && r) Object.assign(q, r); }
+            updatePlacements(p, eb.id, n, new Set(keys));
+          });
         }
       }
     }
