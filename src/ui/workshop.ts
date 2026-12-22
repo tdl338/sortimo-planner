@@ -4,6 +4,7 @@
 import { designBin, newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
 import { libCardsHtml } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
+import { exportThisBin } from "./export.ts";
 import { icon } from "./icons.ts";
 import { DEFAULT_BIN, DIVIDER_RANGE, WALL_RANGE, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
 import { newBinSpec } from "../model/defaults.ts";
@@ -540,6 +541,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     btn.title = !eb || saved ? "" : "Save the changes first";
     if (target) { btn.textContent = `Place in ${caseLabel(p, target)}`; btn.dataset.case = target.id; }
   }
+  // T234: the bin on screen goes to Export as it is, saved or not, placed or not (same render path as every export).
+  $("export-btn").addEventListener("click", () => exportThisBin($<HTMLInputElement>("bin-name").value.trim() || "Workshop bin", spec));
   $<HTMLButtonElement>("place-btn").onclick = () => {
     const caseId = $("place-btn").dataset.case;
     if (!eb) {

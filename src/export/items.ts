@@ -38,7 +38,8 @@ export interface ExportItem {
 }
 
 /** `answer`: the generator's answer for a spec when it is known (plan-client planNow); blocks and cards come from it (T217). */
-export function exportItems(p: Project, answer: (s: BinSpec) => PlanAnswer | undefined = () => undefined): ExportItem[] {
+/** T234: `extra` is a bin that is not in the project (the Workshop's own "Export this bin"): it gets a row of its own when no row has its spec yet. */
+export function exportItems(p: Project, answer: (s: BinSpec) => PlanAnswer | undefined = () => undefined, extra?: { name: string; spec: BinSpec }): ExportItem[] {
   const placed = new Map<string, number>();
   const inCases = new Map<string, string[]>();
   const firstAt = new Map<string, string>();
@@ -102,6 +103,7 @@ export function exportItems(p: Project, answer: (s: BinSpec) => PlanAnswer | und
     const v = b.versions[b.versions.length - 1];
     if (v && !placed.has(`${b.id}@${v.n}`) && ![...placed.keys()].some((k) => k.startsWith(b.id + "@"))) add(designBin(b).name, `${b.id}@${v.n}`, v.n, v.bin.spec, 0);
   }
+  if (extra && !rows.some((r) => r.kind !== "card" && sameBin(r.spec, extra.spec))) add(extra.name, "this|workshop", 0, extra.spec, 0);
   // O-13: a file name already used in this export gets _2, _3.
   const used = new Map<string, number>();
   for (const r of rows) {

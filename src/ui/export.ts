@@ -4,7 +4,7 @@ import { icon } from "./icons.ts";
 // packs them as STL files in a zip or as one 3MF per case. The run lives at module
 // level so it keeps going when the person switches tabs.
 import type { JobStatus, RenderClient } from "../render/client.ts";
-import { toDefines } from "../model/bin.ts";
+import { toDefines, type BinSpec } from "../model/bin.ts";
 import { saveFile } from "./save-file.ts";
 import { store } from "../state.ts";
 import { designBin, type CaseInstance, type Project } from "../model/project.ts";
@@ -84,13 +84,22 @@ function progress() {
 /** "≈ 8 s left" during a run, "≈ 8 s to render" before one, "" when nothing is left to render. */
 const etaText = () => { const p = progress(); return p.etaMs > 0 || p.running ? `${fmtApprox(p.etaMs)} ${p.running ? "left" : "to render"}` : ""; };
 
+/**
+ * T234: the Workshop's "Export this bin" hands over the bin it shows (saved or not, placed or not). The Export page
+ * lists it (one row, only when no row has that spec yet) and picks just that row; it renders through the same path as
+ * every other row. `adhoc` lives for one visit of the page.
+ */
+let handedOver: { name: string; spec: BinSpec } | null = null;
+let adhoc: { name: string; spec: BinSpec } | null = null;
+export function exportThisBin(name: string, spec: BinSpec) { handedOver = { name, spec: { ...spec } }; }
+
 /** Rebuilds rows from the project, keeping picks and finished STLs of unchanged bins. */
 function syncRows() {
   if (state.running) return;
   const old = state.rows;
   // T217: blocks and cards come from the generator's answer; a spec still being checked is asked for here, and the
   // rows are rebuilt when its answer lands (onPlan in the mount).
-  const items = exportItems(store.project, planNow);
+  const items = exportItems(store.project, planNow, adhoc ?? undefined);
   for (const it of items) if (it.checking) void planFor(it.spec);
   state.rows = items.map((item) => {
     const prev = old.find((r) => r.item.key === item.key && sameBin(r.item.spec, item.spec));
@@ -377,7 +386,12 @@ function statusText(r: Row): string {
 
 export function mountExport(el: HTMLElement, client: RenderClient) {
   onPage = () => client.onPage;
+  adhoc = handedOver; handedOver = null;
   syncRows();
+  if (adhoc) { // T234: only the bin that was handed over is picked
+    const mine = state.rows.find((r) => r.item.kind !== "card" && sameBin(r.item.spec, adhoc!.spec));
+    for (const r of state.rows) r.picked = r === mine && !r.item.blocked;
+  }
   const root = el.appendChild(document.createElement("section"));
   root.className = "export";
 
