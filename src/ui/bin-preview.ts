@@ -9,7 +9,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { readOff, Part } from "../render/off.ts";
 import { geometry, toDefines, TOP, withDefaults, type BinSpec } from "../model/bin.ts";
-import { tintColors, type Tint } from "./bin-draw.ts";
+import { tintColors, type Tint, contrast } from "./bin-draw.ts";
+import { color, onChange } from "../theme.ts";
 
 export type PreviewView = "3d" | "top" | "section";
 
@@ -34,7 +35,8 @@ const LIT_UP = 0.743;
 const EDGE_COLOR = 0x18202e;
 /** Opacity of the view while it waits for the render of the form's bin. */
 export const DIM_OPACITY = 0.45;
-export const PREVIEW_BACKGROUND = "radial-gradient(circle at 50% 45%, #FFFFFF, #E9ECF1)";
+/** T224: grid paper. var() in the inline style follows a theme switch by itself. */
+export const PREVIEW_BACKGROUND = "linear-gradient(var(--grid-view) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, var(--grid-view) 1px, transparent 1px) 0 0 / 24px 24px, var(--view-bg)";
 
 /** The bin as the generator gets it: card texts and names do not change it, so they never dim the view. */
 const keyOf = (spec: BinSpec) => toDefines(spec).join("\n");
@@ -68,11 +70,18 @@ export function createBinPreview(host: HTMLElement): BinPreview {
     [Part.Text]: lit(EDGE_COLOR),
   };
   const edgeMat = new THREE.LineBasicMaterial({ color: EDGE_COLOR });
+  // T224: a very dark custom tint in dark mode gets light outlines, so the bin doesn't vanish into the background.
+  const lines = () => {
+    const low = document.documentElement.dataset.theme === "dark" && contrast(tintColors(lastTint).fr, color("--view-bg")) < 3;
+    edgeMat.color.set(low ? color("--case-text") : color("--v3d-bin-edge"));
+    host.dataset.edge = `#${edgeMat.color.getHexString()}`;
+  };
   const setTint = (t: Tint) => {
     const fr = tintColors(t).fr;
     shellMat.color.set(fr);
     shellMat.emissive.set(fr).multiplyScalar(1 - LIT_UP);
     host.dataset.tint = t;
+    lines();
   };
 
   /** What is on screen: the box (before the first render) or the last render, and the bin it is of. */
@@ -186,6 +195,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
   host.dataset.camera = "ortho";
   host.dataset.source = "box";
   host.dataset.dim = "1";
+  const unTheme = onChange(() => { lines(); draw(); });
 
   return {
     source: () => (shown?.kind === "render" ? "render" : "box"),
@@ -236,6 +246,7 @@ export function createBinPreview(host: HTMLElement): BinPreview {
       shellMat.dispose();
       for (const m of Object.values(partMats)) m.dispose();
       edgeMat.dispose();
+      unTheme();
       renderer.dispose();
       renderer.forceContextLoss(); // T190: give the WebGL context back now, not when it is collected
       renderer.domElement.remove();

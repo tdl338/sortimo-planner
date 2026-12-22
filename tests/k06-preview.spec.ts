@@ -12,12 +12,12 @@ test("workshop 3D preview: bin tint, gradient background, orthographic framing (
   const tint = await host.getAttribute("data-tint");
   expect(["blue", "orange", "green", "purple", "yellow", "gray"]).toContain(tint);
   expect(Math.abs(Number(await host.getAttribute("data-fill")) - 0.65)).toBeLessThan(0.02);
-  expect(await host.evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("radial-gradient");
+  expect(await host.evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("linear-gradient");
   // A new bin takes the tint of the name it will be saved under; the preview follows the name field.
   const before = await host.getAttribute("data-draws");
   await page.locator("#bin-name").fill("K06 tint check");
   await expect(host).not.toHaveAttribute("data-draws", before!);
-  // The canvas is transparent: its corner shows the gradient's edge (#E9ECF1-ish), not the old #F4F5F3 clear color.
+  // The canvas is transparent: its corner shows the grid paper (--view-bg or a --grid-view line), not a white card.
   const shot = await host.screenshot();
   const cssW = (await host.boundingBox())!.width;
   // Sample 16 CSS px in from the corner: closer in, the rounded corner shows the page behind it at 2x/3x density.
@@ -32,7 +32,7 @@ test("workshop 3D preview: bin tint, gradient background, orthographic framing (
     const d = Math.round(16 * img.width / (cssW as number));
     return Array.from(g.getImageData(img.width - d, img.height - d, 1, 1).data);
   }, [shot.toString("base64"), cssW] as const);
-  expect(px[0]).toBeLessThan(242);
+  expect(px[0]).toBeLessThan(246);
   expect(px[2]).toBeGreaterThan(px[0]); // cool, not the old warm gray
 });
 

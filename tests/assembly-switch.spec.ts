@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#grid g.bin")).toHaveCount(1);
 });
 
-/** True when the Assembly canvas shows more than its clear color (#f4f5f7): the case and bin are drawn. */
+/** True when the Assembly canvas shows more than its clear color (--view-bg, #f4f9f9): the case and bin are drawn. */
 const drawn = async (page: Page) => {
   const canvas = page.locator("#p3-view canvas");
   await expect(canvas).toBeVisible();
@@ -39,7 +39,7 @@ const drawn = async (page: Page) => {
     cx.drawImage(bmp, 0, 0);
     const d = cx.getImageData(0, 0, bmp.width, bmp.height).data;
     let other = 0;
-    for (let i = 0; i < d.length; i += 4 * 7) if (Math.abs(d[i] - 0xf4) + Math.abs(d[i + 1] - 0xf5) + Math.abs(d[i + 2] - 0xf7) > 30) other++;
+    for (let i = 0; i < d.length; i += 4 * 7) if (Math.abs(d[i] - 0xf4) + Math.abs(d[i + 1] - 0xf9) + Math.abs(d[i + 2] - 0xf9) > 30) other++;
     return other / (d.length / 28);
   }, png);
 };

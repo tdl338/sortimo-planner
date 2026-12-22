@@ -14,13 +14,13 @@ import { binTint, tintColors, type Tint } from "./bin-draw.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
 import { below, onTop, spotCount, spotsOf, stack } from "../model/stack.ts";
 import type { CaseKind } from "../model/cases.ts";
+import { color, onChange } from "../theme.ts";
 
 const WALL = 6;        // mm, drawn case wall (not measured)
 const FLOOR = 6;       // mm, drawn case floor
 const LID = 8;         // mm, drawn lid thickness
 const GAP = 2;         // mm between neighboring bins, so edges read
-const ACCENT = 0x2b59c3; // --accent
-/** The frame's case edges: a box's outline in #AEB6C2, as a child of the box. */
+/** The frame's case edges: a box's outline in --v3d-shell-edge, as a child of the box. */
 const edgesOf = (mesh: THREE.Mesh, m: THREE.LineBasicMaterial) => {
   const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), m);
   e.name = "edges";
@@ -173,18 +173,18 @@ function buildCase(p: Project, inst: CaseInstance, mats: Mats): THREE.Group {
   return g;
 }
 
-interface Mats { free: THREE.LineDashedMaterial; freeFill: THREE.Material; handle: THREE.Material; edge: THREE.LineBasicMaterial; shellEdge: THREE.LineBasicMaterial; shell: THREE.Material; lid: THREE.Material; bin(t: Tint): TintMats; dispose(): void }
+interface Mats { paint(): void; free: THREE.LineDashedMaterial; freeFill: THREE.MeshBasicMaterial; handle: THREE.Material; edge: THREE.LineBasicMaterial; shellEdge: THREE.LineBasicMaterial; shell: THREE.MeshBasicMaterial; lid: THREE.MeshBasicMaterial; bin(t: Tint): TintMats; dispose(): void }
 interface TintMats { name: Tint; body: THREE.Material[]; divider: THREE.Material; shelf: THREE.Material }
 function makeMats(): Mats {
   // M-02: the case and lid are unlit and see-through, so the bins' tint reads as it is (were lit at .25 and .35).
   // The frame's #AEB6C2 edges on both; the case edges are #6b7686 (was near-black, which read as black bars).
-  const shell = new THREE.MeshBasicMaterial({ color: 0xd3d9e1, transparent: true, opacity: 0.16, depthWrite: false });
-  const lid = new THREE.MeshBasicMaterial({ color: 0xd6dce5, transparent: true, opacity: 0.3, depthWrite: false });
-  const shellEdge = new THREE.LineBasicMaterial({ color: 0xaeb6c2 });
-  const handle = new THREE.MeshStandardMaterial({ color: 0x4a4f54, roughness: 0.7 });
-  const edge = new THREE.LineBasicMaterial({ color: 0x6b7686 });
-  const free = new THREE.LineDashedMaterial({ color: ACCENT, dashSize: 8, gapSize: 6 });
-  const freeFill = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.04, depthWrite: false, side: THREE.DoubleSide });
+  const shell = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+  const lid = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+  const shellEdge = new THREE.LineBasicMaterial();
+  const handle = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  const edge = new THREE.LineBasicMaterial();
+  const free = new THREE.LineDashedMaterial({ dashSize: 8, gapSize: 6 });
+  const freeFill = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.04, depthWrite: false, side: THREE.DoubleSide });
   // The plan's colors, unlit so they show as they are. Body: one material per box side, in BoxGeometry's order
   // (+x, -x, +y, -y, +z, -z): walls facing ±x halfway between bg and dk, walls facing ±y dk, floor and rim (+z, -z) bg.
   // Dividers = dk (L-12: bd, the outline color, was the darkest thing in view), label shelf = fr.
@@ -200,7 +200,16 @@ function makeMats(): Mats {
     }
     return m;
   };
-  return { free, freeFill, edge, shellEdge, shell, lid, handle, bin, dispose() { [free, freeFill, edge, shellEdge, shell, lid, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.forEach((m) => m.dispose()); b.divider.dispose(); b.shelf.dispose(); } } };
+  // T224: the case colors come from the tokens; the bins' tints are the same in both modes.
+  const paint = () => {
+    const dark = document.documentElement.dataset.theme === "dark";
+    for (const [m, name] of [[shell, "shell"], [lid, "lid"], [shellEdge, "shell-edge"], [edge, "edge"], [handle, "handle"]] as const) m.color.set(color(`--v3d-${name}`));
+    for (const m of [free, freeFill]) m.color.set(color("--accent"));
+    shell.opacity = dark ? 0.22 : 0.16;
+    lid.opacity = dark ? 0.26 : 0.3;
+  };
+  paint();
+  return { paint, free, freeFill, edge, shellEdge, shell, lid, handle, bin, dispose() { [free, freeFill, edge, shellEdge, shell, lid, handle].forEach((m) => m.dispose()); for (const b of bins.values()) { b.body.forEach((m) => m.dispose()); b.divider.dispose(); b.shelf.dispose(); } } };
 }
 
 /** AS-02 view modes: lid and 120s lifted off ("exploded"), lid flush ("closed"), or every part on the floor in one row. */
@@ -388,7 +397,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setClearColor(0xf4f5f7); // --bg, the canvas under the rails
+  renderer.setClearColor(color("--view-bg"));
   host.append(renderer.domElement);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
@@ -502,10 +511,10 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     scene.add(current);
     const mine = stacks.find((s) => s.ids.includes(selectedCase!))!;
     const inst = p.cases.find((c) => c.id === selectedCase)!;
-    // The selected case (or the 120 on a lid) gets a blue outline, and its label says so.
+    // The selected case (or the 120 on a lid) gets an accent outline, and its label says so.
     const selObj = mine.group.children.find((o) => o.userData.caseId === selectedCase);
     if (selObj) {
-      const helper = new THREE.Box3Helper(new THREE.Box3().setFromObject(selObj).expandByScalar(3), ACCENT);
+      const helper = new THREE.Box3Helper(new THREE.Box3().setFromObject(selObj).expandByScalar(3), new THREE.Color(color("--accent")));
       helper.userData.ownMaterial = true;
       helper.name = "selection";
       current.add(helper);
@@ -670,6 +679,9 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   ro.observe(host);
   resize();
   build(true);
+  const themed = () => { renderer.setClearColor(color("--view-bg")); mats.paint(); ((current?.getObjectByName("selection") as THREE.Box3Helper | undefined)?.material as THREE.LineBasicMaterial | undefined)?.color.set(color("--accent")); host.dataset.clear = color("--view-bg"); draw(); };
+  host.dataset.clear = color("--view-bg");
+  const unTheme = onChange(themed);
 
   // T190: a context the browser takes back and returns (GPU reset, too many contexts) is drawn again.
   renderer.domElement.addEventListener("webglcontextrestored", () => { resize(); });
@@ -678,7 +690,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   // document instead, and give the context back at once.
   const mo = new MutationObserver(() => {
     if (root.isConnected) return;
-    mo.disconnect(); ro.disconnect(); controls.dispose();
+    mo.disconnect(); ro.disconnect(); controls.dispose(); unTheme();
     if (current) disposeGroup(current);
     mats.dispose(); renderer.dispose(); renderer.forceContextLoss();
   });
