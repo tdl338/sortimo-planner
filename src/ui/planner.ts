@@ -16,6 +16,7 @@ import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
 import { placed, tooTallFor } from "../model/layout.ts";
 import { resize, stepSize, stopAt, type SeenEdge, type Shaped } from "../model/resize.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
+import { canStack, removeCase, spotCount, spotsOf, stack } from "../model/stack.ts";
 
 const MAX_PX_PER_MM = 2.6; // the case never draws bigger than this, so a 120 does not fill a tall screen
 const DEFAULT_PX_PER_MM = 1.9; // used while the grid has no width yet (hidden tab)
@@ -200,16 +201,18 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
     // Lid spots (P-02): two per 320/330, each holds a 120 from this project.
     const lid = $("lid");
-    if (inst && CASES[inst.kind].lidSpots) {
-      const smalls = p.cases.filter((c) => c.kind === "120");
-      const spots = inst.lidSpots ?? [null, null];
-      const lidNames = spots.map((id) => { const c = id && smalls.find((x) => x.id === id); return c ? caseLabel(p, c) : null; });
+    if (inst && spotCount(inst.kind)) {
+      // T144: a 120 has one spot on top for another 120 (not itself, nothing that stands on it).
+      const one = inst.kind === "120", { W, H } = caseGeom(inst.kind);
+      const smalls = p.cases.filter((c) => c.kind === "120" && canStack(p, c.id, inst.id));
+      const spots = spotsOf(inst);
+      const lidNames = spots.map((id) => { const c = id && p.cases.find((x) => x.id === id); return c ? caseLabel(p, c) : null; });
       if (lidPick !== null && spots[lidPick]) lidPick = null;
-      const side = lidPick === 0 ? "left" : "right";
-      lid.innerHTML = `<h3>Lid spots</h3><svg class="lidmap pick" viewBox="0 0 444 358" role="img" aria-label="Lid with two 120 spots: click a spot to pick or clear its 120">${lidSpotsSvg(lidNames, 0.5)}</svg>` +
+      const side = one ? "top" : lidPick === 0 ? "left" : "right";
+      lid.innerHTML = `<h3>${one ? "On top" : "Lid spots"}</h3><svg class="lidmap pick" viewBox="0 0 ${W} ${H}" role="img" aria-label="${one ? "Top of this 120: click the spot to pick or clear the 120 on it" : "Lid with two 120 spots: click a spot to pick or clear its 120"}">${lidSpotsSvg(lidNames, 0.5, inst.kind)}</svg>` +
         (lidPick === null ? `<p class="muted small">Click a spot to hook a 120 on it, click a filled spot to clear it.</p>`
           : smalls.length ? `<div class="lid-pick" role="menu" aria-label="120 for the ${side} spot"><span>Hook on the ${side} spot:</span>${smalls.map((s) => `<button type="button" role="menuitem" data-lid-set="${s.id}">${esc(caseLabel(p, s))}</button>`).join("")}<button type="button" class="ghost" data-lid-cancel>Cancel</button></div>`
-          : `<p class="muted">Add a 120 to hook it onto this lid.</p>`);
+          : `<p class="muted">Add ${one ? "another" : "a"} 120 to hook it ${one ? "on top" : "onto this lid"}.</p>`);
     } else lid.innerHTML = "";
 
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
@@ -502,14 +505,11 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const lt = (ev.target as Element).closest<HTMLElement>("[data-lid-set],[data-lid-cancel]");
     if (spot || lt) {
       const i = spot ? Number(spot.dataset.spot) : lidPick;
-      if (spot && spot.classList.contains("filled")) { lidPick = null; withCase((c) => { const sp = c.lidSpots ?? [null, null]; sp[i!] = null; c.lidSpots = sp; }); }
+      if (spot && spot.classList.contains("filled")) { lidPick = null; withCase((c) => { const sp = spotsOf(c); sp[i!] = null; c.lidSpots = sp; }); }
       else if (spot) { lidPick = lidPick === i ? null : i; render(); }
       else if (lt!.dataset.lidSet && i !== null) {
         const id = lt!.dataset.lidSet; lidPick = null;
-        withCase((c, p) => {
-          for (const x of p.cases) if (x.lidSpots) x.lidSpots = x.lidSpots.map((s) => (s === id ? null : s)) as [string | null, string | null];
-          const sp = c.lidSpots ?? [null, null]; sp[i] = id; c.lidSpots = sp;
-        });
+        withCase((c, p) => { stack(p, id, c.id, i); });
       } else { lidPick = null; render(); }
       return;
     }
@@ -525,8 +525,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const p = store.project, c = p.cases.find((x) => x.id === d.delCase);
       if (c && (!c.placements.length || confirm(`Remove ${caseLabel(p, c)} and its ${c.placements.length} bins?`)))
         store.update((pr) => {
-          pr.cases = pr.cases.filter((x) => x.id !== d.delCase);
-          for (const x of pr.cases) if (x.lidSpots) x.lidSpots = x.lidSpots.map((s) => (s === d.delCase ? null : s)) as [string | null, string | null];
+          removeCase(pr, d.delCase!);
         });
     } else if (d.place) place(d.place);
     else if (d.edit) { openInWorkshop(d.edit); location.hash = "#workshop"; }

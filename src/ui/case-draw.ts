@@ -183,15 +183,16 @@ export function caseLayersSvg(kind: CaseKind, pxPerMm: number): string {
  * on spot i (0 left, 1 right) or null for an empty spot. Elements in mm for <svg viewBox="0 0 W H">
  * of the 320/330 outline. The spot labels are drawn at every detail level, the map is small by design.
  */
-export function lidSpotsSvg(names: readonly (string | null | undefined)[], pxPerMm: number): string {
-  const { W, H } = caseGeom("320"), px = (n: number) => f(n / pxPerMm);
+export function lidSpotsSvg(names: readonly (string | null | undefined)[], pxPerMm: number, kind: CaseKind = "320"): string {
+  const { W, H } = caseGeom(kind), px = (n: number) => f(n / pxPerMm);
   const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
   let s = `<g class="cd-lid">${rect(0, 0, W, H, `fill="${COL.shell}" stroke="${COL.shellEdge}" stroke-width="${px(1.25)}"`, SHELL_RADIUS)}`;
-  lidSpotCenters("320").forEach((sp, i) => {
+  const one = kind === "120";
+  lidSpotCenters(kind).forEach((sp, i) => {
     const x = W / 2 + sp.cx - sp.sx / 2, y = H / 2 + sp.cy - sp.sy / 2, name = names[i];
     s += `<g class="cd-spot${name ? " filled" : ""}" data-spot="${i}">` +
       rect(x, y, sp.sx, sp.sy, name ? `fill="#FFFFFF" stroke="${COL.shellEdge}" stroke-width="${px(1.5)}"` : `fill="none" stroke="${COL.lidSpot}" stroke-width="${px(1.5)}" stroke-dasharray="${px(6)} ${px(4)}"`, LID_SPOT_RADIUS) +
-      `<text x="${f(x + sp.sx / 2)}" y="${f(y + sp.sy / 2)}" font-family="system-ui, sans-serif" font-size="${px(12)}" font-weight="600" fill="${name ? COL.shadow : COL.lidSpot}" text-anchor="middle" dominant-baseline="central">${name ? esc(name) : i ? "Right spot" : "Left spot"}</text></g>`;
+      `<text x="${f(x + sp.sx / 2)}" y="${f(y + sp.sy / 2)}" font-family="system-ui, sans-serif" font-size="${px(12)}" font-weight="600" fill="${name ? COL.shadow : COL.lidSpot}" text-anchor="middle" dominant-baseline="central">${name ? esc(name) : one ? "Top spot" : i ? "Right spot" : "Left spot"}</text></g>`;
   });
   return s + "</g>";
 }

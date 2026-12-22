@@ -59,6 +59,7 @@ export const OUTER_MM: Record<CaseKind, { x: number; y: number }> = {
  */
 export function lidSpotCenters(kind: CaseKind = "320"): { cx: number; cy: number; sx: number; sy: number }[] {
   const lid = OUTER_MM[kind], small = OUTER_MM["120"];
+  if (kind === "120") return [{ cx: 0, cy: 0, sx: small.x, sy: small.y }]; // T144: one 120 on top of a 120
   return [-1, 1].map((s) => ({ cx: (s * lid.x) / 4, cy: 0, sx: small.x, sy: small.y }));
 }
 

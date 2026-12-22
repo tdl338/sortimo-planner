@@ -12,6 +12,7 @@ import { footprint, specOf, caseLabel, placedSpec, placed } from "../model/layou
 import { planPanelHtml } from "./assembly-plan.ts";
 import { binTint, tintColors, type Tint } from "./bin-draw.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
+import { below, onTop, spotCount, spotsOf, stack } from "../model/stack.ts";
 import type { CaseKind } from "../model/cases.ts";
 
 const WALL = 6;        // mm, drawn case wall (not measured)
@@ -227,6 +228,22 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats, mode: Vie
   const anchors: Anchor[] = [];
   const base = buildCase(p, inst, mats);
   root.add(base);
+  // T144: the 120s stacked on a 120, each on the one under it (same footprint, so the same x and y), at its real height.
+  const tall120 = CASES["120"].maxBinHeightMm + 4 + FLOOR + (mode === "exploded" ? LIFT_120 : 0);
+  const stackOn = (g: THREE.Group, host: CaseInstance, seen: Set<string>) => {
+    const top = onTop(p, host);
+    if (!top || seen.has(top.id)) return;
+    seen.add(top.id);
+    const t = buildCase(p, top, mats);
+    t.position.set(0, 0, tall120);
+    t.name = `on-${host.id}`;
+    g.add(t);
+    root.updateMatrixWorld(true);
+    const k = CASES["120"], pos = t.localToWorld(new THREE.Vector3((k.cellsX * CELL_MM) / 2, (k.cellsY * CELL_MM) / 2, k.maxBinHeightMm + 4));
+    anchors.push({ text: `${caseLabel(p, top)} · on ${caseLabel(p, host)}`, kind: "spot", caseId: top.id, pos });
+    stackOn(t, top, seen);
+  };
+  if (inst.kind === "120") stackOn(base, inst, new Set([inst.id]));
   const c = CASES[inst.kind];
   const W = c.cellsX * CELL_MM, D = c.cellsY * CELL_MM, top = c.maxBinHeightMm + 4;
   const mx = W / 2, my = D / 2;
@@ -279,6 +296,7 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats, mode: Vie
       g.position.set(mx + dx + cx + w120 / 2, my + cy + d120 / 2, z0 + FLOOR);
       g.name = `lid-${i}`;
       root.add(g);
+      stackOn(g, small, new Set([inst.id, small.id]));
       anchors.push({ text: `${caseLabel(p, small)} · ${side.toLowerCase()} spot`, kind: "spot", caseId: small.id, pos: new THREE.Vector3(mx + dx + cx, my + cy + d120 / 2, z0 + FLOOR + k.maxBinHeightMm + 4) });
       if (mode === "exploded" && !hooked) {
         hooked = true;
@@ -293,8 +311,9 @@ interface Laid { group: THREE.Group; anchors: Anchor[]; issues: string[]; ids: s
 
 /** Every case of the project in one scene: one stack per 320/330 (with its lid 120s) or free-standing 120, in a row. */
 function layoutProject(p: Project, mats: Mats, mode: ViewMode) {
+  // T144: a 120 on a lid or on another 120 is drawn with its stack, not on its own (a loop is drawn loose).
   const onLid = new Set<string>();
-  for (const c of p.cases) if (CASES[c.kind].lidSpots > 0) for (const id of c.lidSpots ?? []) if (id && !onLid.has(id) && p.cases.some((x) => x.id === id && x.kind === "120")) onLid.add(id);
+  for (const c of p.cases) for (const id of spotsOf(c)) if (id && id !== c.id && !onLid.has(id) && p.cases.some((x) => x.id === id && x.kind === "120") && !below(p, c.id).some((x) => x.id === id)) onLid.add(id);
   const root = new THREE.Group();
   const stacks: Laid[] = [];
   const seen = new Set<string>();
@@ -312,7 +331,8 @@ function layoutProject(p: Project, mats: Mats, mode: ViewMode) {
     inRow++;
     root.add(group);
     const ids = [inst.id];
-    for (const id of inst.lidSpots ?? []) if (id && !seen.has(id) && onLid.has(id)) { seen.add(id); ids.push(id); }
+    const up = (c: CaseInstance) => { for (const id of spotsOf(c)) if (id && !seen.has(id) && onLid.has(id)) { seen.add(id); ids.push(id); const n = p.cases.find((x) => x.id === id); if (n) up(n); } };
+    up(inst);
     stacks.push({ group, anchors, issues, ids, owner: inst.id });
   }
   root.updateMatrixWorld(true);
@@ -516,10 +536,19 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     // selected stack's own frame, so tests can check the 120s sit inside the lid.
     const bounds: Record<string, number[]> = {};
     const off = mine.group.position;
-    for (const name of ["lid", "lid-0", "lid-1", "handle", "shell"]) {
+    // T144: a case's own meshes only, not the 120s stacked on it ("on-<host id>", listed too).
+    const own = (o: THREE.Object3D, b = new THREE.Box3()): THREE.Box3 => {
+      if ((o as THREE.Mesh).isMesh) b.expandByObject(o, false);
+      for (const c of o.children) if (!c.name.startsWith("on-")) own(c, b);
+      return b;
+    };
+    const stacked: string[] = [];
+    mine.group.traverse((o) => { if (o.name.startsWith("on-")) stacked.push(o.name); });
+    mine.group.updateMatrixWorld(true);
+    for (const name of ["lid", "lid-0", "lid-1", "handle", "shell", ...stacked]) {
       const o = mine.group.getObjectByName(name);
       if (!o) continue;
-      const b = new THREE.Box3().setFromObject(o);
+      const b = own(o);
       bounds[name] = [b.min.x - off.x, b.min.y - off.y, b.min.z - off.z, b.max.x - off.x, b.max.y - off.y, b.max.z - off.z].map((v) => Math.round(v * 100) / 100);
     }
     root.dataset.bounds = JSON.stringify(bounds);
@@ -539,6 +568,23 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   const card = (i: CaseInstance, name: string, extra = "", nested = false) =>
     `<button type="button" class="p3-card${nested ? " nested" : ""}${i.id === selectedCase ? " is-selected" : ""}" data-p3-card="${i.id}" aria-pressed="${i.id === selectedCase}">` +
     `<b>${name}</b><span>${sub(i)}${extra}</span></button>`;
+  // The spots on a case: two on a 320/330 lid, one on top of a 120 (T144); each hooked 120 lists its own top spot.
+  const spotsHtml = (host: CaseInstance, seen: Set<string>): string => {
+    const one = host.kind === "120", n = spotCount(host.kind);
+    if (!n) return "";
+    let h = `<div class="p3-lidhead">${one ? `On top of ${caseLabel(p, host)}` : "On its lid · 2 spots"}</div>`;
+    spotsOf(host).forEach((id, i) => {
+      const side = one ? "top" : i === 0 ? "left" : "right";
+      const small = id && !seen.has(id) ? p.cases.find((c) => c.id === id && c.kind === "120") : undefined;
+      // The unhook button sits beside the card, not in it (a button in a button is invalid HTML).
+      if (small) {
+        seen.add(small.id);
+        h += `<div class="p3-hooked">` + card(small, `T-BOXX ${caseLabel(p, small)} · ${side} spot`, " · hooked on", true) +
+          `<button type="button" class="p3-unhook" data-p3-unhook="${host.id}:${i}" title="Unhook" aria-label="Unhook ${caseLabel(p, small)} from the ${side} spot">×</button></div>` + spotsHtml(small, seen);
+      } else h += `<button type="button" class="p3-spot" data-p3-spot="${host.id}:${i}">${side[0]!.toUpperCase() + side.slice(1)} spot · add a 120</button>`;
+    });
+    return h;
+  };
   const renderStacks = () => {
     const focus = (document.activeElement as HTMLElement | null)?.closest?.("#p3-stacks") ? (document.activeElement as HTMLElement).dataset : null;
     // L-12: no "Stacks" heading; each stack has its own "Stack n" label.
@@ -546,17 +592,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     stacks.forEach((st, n) => {
       const owner = p.cases.find((c) => c.id === st.owner)!;
       h += `<h3>Stack ${n + 1}</h3>` + card(owner, `T-BOXX ${caseLabel(p, owner)}`);
-      if (CASES[owner.kind].lidSpots > 0) {
-        h += `<div class="p3-lidhead">On its lid · 2 spots</div>`;
-        [0, 1].forEach((i) => {
-          const side = i === 0 ? "Left" : "Right";
-          const small = p.cases.find((c) => c.id === owner.lidSpots?.[i] && c.kind === "120");
-          // The unhook button sits beside the card, not in it (a button in a button is invalid HTML).
-          h += small ? `<div class="p3-hooked">` + card(small, `T-BOXX ${caseLabel(p, small)} · ${side.toLowerCase()} spot`, " · hooked on", true) +
-            `<button type="button" class="p3-unhook" data-p3-unhook="${owner.id}:${i}" title="Unhook" aria-label="Unhook ${caseLabel(p, small)} from the ${side.toLowerCase()} spot">×</button></div>`
-            : `<button type="button" class="p3-spot" data-p3-spot="${owner.id}:${i}">${side} spot · add a 120</button>`;
-        });
-      }
+      h += spotsHtml(owner, new Set([owner.id]));
     });
     h += `<button type="button" class="p3-addcase" id="p3-addcase" aria-expanded="${adding}">Add case</button>`;
     if (adding) h += `<div class="p3-kinds" role="group" aria-label="Case to add">${(["320", "330", "120"] as CaseKind[]).map((k) => `<button type="button" data-p3-add="${k}">${CASES[k].name}</button>`).join("")}</div>`;
@@ -569,7 +605,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     store.update((pr) => {
       pr.cases.push({ id, kind, placements: [] });
       const o = spot && pr.cases.find((c) => c.id === spot.owner);
-      if (o) { const sp = o.lidSpots ?? [null, null]; sp[spot!.i] = id; o.lidSpots = sp; }
+      if (o) stack(pr, id, o.id, spot!.i);
     });
     adding = false;
     selectedCase = id;
@@ -577,7 +613,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
   };
   // The same update as the Planner's lid map (PL-09): the spot is cleared, the 120 stays in the project as a case of its own.
   const unhook = (owner: string, i: number) => {
-    store.update((pr) => { const c = pr.cases.find((x) => x.id === owner); if (c) { const sp = c.lidSpots ?? [null, null]; sp[i] = null; c.lidSpots = sp; } });
+    store.update((pr) => { const c = pr.cases.find((x) => x.id === owner); if (c) { const sp = spotsOf(c); sp[i] = null; c.lidSpots = sp; } });
     build(true);
     stackBox.querySelector<HTMLElement>(`[data-p3-spot="${owner}:${i}"]`)?.focus(); // the button that was pressed is gone
   };
