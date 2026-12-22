@@ -17,7 +17,7 @@ test("versions auto-number with optional note (W-02)", () => {
 test("placed bins stay on their version until updated (W-01)", () => {
   const p = newProject();
   addBin(p, "b1", "Screws", DEFAULT_BIN);
-  p.cases.push({ id: "c", kind: "320", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }, { binId: "b1", version: 1, x: 1, y: 0, rot: 0 }] });
+  p.cases.push({ id: "c", kind: "320", placements: [{ ref: { id: "b1", version: 1 }, x: 0, y: 0, rot: 0 }, { ref: { id: "b1", version: 1 }, x: 1, y: 0, rot: 0 }] });
   const n = addVersion(p, "b1", { ...DEFAULT_BIN, magnets: false });
   assert.equal(placementsBehind(p, "b1", n), 2);
   assert.equal(p.cases[0]!.placements[0]!.version, 1);
@@ -31,7 +31,7 @@ test("sameSpec ignores key order; removeBin refuses placed bins", () => {
   assert.ok(!sameSpec(DEFAULT_BIN, { ...DEFAULT_BIN, textSize: 9 }));
   const p = newProject();
   addBin(p, "b1", "A", DEFAULT_BIN);
-  p.cases.push({ id: "c", kind: "120", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }] });
+  p.cases.push({ id: "c", kind: "120", placements: [{ ref: { id: "b1", version: 1 }, x: 0, y: 0, rot: 0 }] });
   assert.equal(removeBin(p, "b1"), false);
   p.cases[0]!.placements = [];
   assert.equal(removeBin(p, "b1"), true);
@@ -48,8 +48,8 @@ test("copiesBehind lists place and fit per copy; updatePlacements only moves cho
   const p = newProject();
   addBin(p, "b1", "Screws", DEFAULT_BIN);
   p.cases.push(
-    { id: "a", kind: "320", placements: [{ binId: "b1", version: 1, x: 2, y: 3, rot: 0 }, { binId: "b1", version: 1, x: 0.5, y: 0, rot: 90 }] },
-    { id: "b", kind: "330", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }] },
+    { id: "a", kind: "320", placements: [{ ref: { id: "b1", version: 1 }, x: 2, y: 3, rot: 0 }, { ref: { id: "b1", version: 1 }, x: 0.5, y: 0, rot: 90 }] },
+    { id: "b", kind: "330", placements: [{ ref: { id: "b1", version: 1 }, x: 0, y: 0, rot: 0 }] },
   );
   const n = addVersion(p, "b1", { ...DEFAULT_BIN, footprintX: 2, height: "H95" });
   const c = copiesBehind(p, "b1", n);

@@ -8,11 +8,11 @@ import { tooTallFor } from "../../src/model/layout.ts";
 
 function proj(bins: Record<string, Partial<BinSpec>>, cases: CaseInstance[]): Project {
   const p = newProject();
-  p.library = Object.entries(bins).map(([id, s]) => ({ id, name: id, versions: [{ n: 1, spec: { ...DEFAULT_BIN, ...s }, createdAt: "" }] }));
+  p.library = Object.entries(bins).map(([id, s]) => ({ id, versions: [{ n: 1, bin: { spec: { ...DEFAULT_BIN, ...s }, name: id }, createdAt: "" }] }));
   p.cases = cases;
   return p;
 }
-const at = (binId: string, x: number, y: number, rot: 0 | 90 | 180 | 270 = 0) => ({ binId, version: 1, x, y, rot });
+const at = (binId: string, x: number, y: number, rot: 0 | 90 | 180 | 270 = 0) => ({ ref: { id: binId, version: 1 }, x, y, rot });
 
 test("footprint swaps on 90/270", () => {
   assert.deepEqual(footprint({ footprintX: 1.5, footprintY: 2 }, 90), { w: 2, h: 1.5 });
@@ -58,7 +58,7 @@ test("too tall warns per case kind", () => {
 });
 
 test("missing library version is blocked", () => {
-  const c: CaseInstance = { id: "c", kind: "320", placements: [{ ...at("a", 0, 0), version: 2 }] };
+  const c: CaseInstance = { id: "c", kind: "320", placements: [{ ...at("a", 0, 0), ref: { id: "a", version: 2 } }] };
   assert.match(caseIssues(proj({ a: {} }, [c]), c)[0]!.message, /v2 is not in the library/);
 });
 
@@ -183,11 +183,11 @@ test("T128: a 1x1 on the 120 half column trims to 0.5 x 1 at x 0; a 1x1 on a 0.5
 test("O-01 placed(): linked takes the type's name; loose its name, else label text, else the size", async () => {
   const { placed } = await import("../../src/model/layout.ts");
   const { DEFAULT_BIN: D } = await import("../../src/model/bin.ts");
-  const lib = [{ id: "b1", name: "Screws", tint: "red", versions: [{ n: 1, createdAt: "", spec: { ...D } }] }];
+  const lib = [{ id: "b1", versions: [{ n: 1, createdAt: "", bin: { spec: { ...D }, name: "Screws", tint: "red" } }] }];
   const at = { id: "q", x: 0, y: 0, rot: 0 as const };
-  assert.equal(placed({ library: lib }, { ...at, binId: "b1", version: 1 })?.name, "Screws");
-  assert.equal(placed({ library: lib }, { ...at, binId: "b1", version: 2 }), undefined);
-  assert.equal(placed({ library: lib }, { ...at, spec: { ...D, footprintX: 2, footprintY: 3, labelText: "" } })?.name, "2 × 3");
-  assert.equal(placed({ library: lib }, { ...at, spec: { ...D, labelText: "Bits" } })?.name, "Bits");
-  assert.equal(placed({ library: lib }, { ...at, spec: { ...D, labelText: "Bits" }, name: "Ferrules" })?.name, "Ferrules");
+  assert.equal(placed({ library: lib }, { ...at, ref: { id: "b1", version: 1 } })?.name, "Screws");
+  assert.equal(placed({ library: lib }, { ...at, ref: { id: "b1", version: 2 } }), undefined);
+  assert.equal(placed({ library: lib }, { ...at, bin: { spec: { ...D, footprintX: 2, footprintY: 3, labelText: "" }, name: "" } })?.name, "2 × 3");
+  assert.equal(placed({ library: lib }, { ...at, bin: { spec: { ...D, labelText: "Bits" }, name: "" } })?.name, "Bits");
+  assert.equal(placed({ library: lib }, { ...at, bin: { spec: { ...D, labelText: "Bits" }, name: "Ferrules" } })?.name, "Ferrules");
 });
