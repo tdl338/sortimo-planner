@@ -1,7 +1,7 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
-import { newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
+import { designBin, newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
 import { libCardsHtml } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
@@ -12,7 +12,7 @@ import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, specOf, to
 import { fitFor, fitLinked, flipInside, type Shaped } from "../model/resize.ts";
 import { offerUndo } from "./planner.ts";
 import { planPlace } from "../model/cases.ts";
-import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChanges, updatePlacements } from "../model/library.ts";
+import { addBin, addVersion, latest, copiesBehind, copyName, renameDesign, sameSpec, specChanges, tintDesign, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
@@ -40,7 +40,7 @@ function wsCaseKind(): CaseKind {
   if (loc) return loc.kind;
   const short = (list: typeof cs) => list.map((c) => c.kind).sort((a, b) => CASES[a].maxBinHeightMm - CASES[b].maxBinHeightMm)[0];
   const id = editing?.binId;
-  return (id && short(cs.filter((c) => c.placements.some((q) => q.binId === id)))) || short(cs) || "320";
+  return (id && short(cs.filter((c) => c.placements.some((q) => q.ref?.id === id)))) || short(cs) || "320";
 }
 /** The library bin + version loaded in the form, or null for a new, unsaved bin. */
 let editing: { binId: string; version: number } | null = null;
@@ -63,7 +63,7 @@ export function openInWorkshop(binId: string, version?: number, placement?: { ca
   const v = b.versions.find((x) => x.n === version) ?? latest(b);
   editing = { binId, version: v.n };
   loose = null;
-  spec = withDefaults(v.spec);
+  spec = withDefaults(v.bin.spec);
   wsView = spec.dividerLabels.trim() ? "holders" : "3d";
   dv = null;
 }
@@ -84,11 +84,11 @@ let saveOnMount = false;
 export function openLooseInWorkshop(caseId: string, id: string, opts?: { save?: boolean }) {
   saveOnMount = !!opts?.save;
   const c = store.project.cases.find((x) => x.id === caseId), q = c?.placements.find((x) => x.id === id);
-  if (!c || !q?.spec) return;
+  if (!c || !q?.bin) return;
   editing = null;
   from = null;
-  spec = withDefaults(q.spec);
-  loose = { caseId, id, start: { spec: structuredClone(spec), x: q.x, y: q.y, rot: q.rot, name: q.name } };
+  spec = withDefaults(q.bin?.spec);
+  loose = { caseId, id, start: { spec: structuredClone(spec), x: q.x, y: q.y, rot: q.rot, name: q.bin?.name } };
   wsView = spec.dividerLabels.trim() ? "holders" : "3d";
   dv = null;
 }
@@ -96,7 +96,7 @@ export function openLooseInWorkshop(caseId: string, id: string, opts?: { save?: 
 const looseNow = () => {
   if (!loose) return null;
   const c = store.project.cases.find((x) => x.id === loose!.caseId), q = c?.placements.find((x) => x.id === loose!.id);
-  return c && q?.spec ? { c, q } : null;
+  return c && q?.bin ? { c, q } : null;
 };
 /** O-07a: the bin at its own size fx x fy, one corner kept (fitFor), or what is in the way. */
 function looseFit(fx: number, fy: number) {
@@ -104,9 +104,9 @@ function looseFit(fx: number, fy: number) {
   if (!L) return null;
   const { c, q } = L, p = store.project, turned = q.rot % 180 !== 0, w = turned ? fy : fx, h = turned ? fx : fy;
   const idx: number[] = [], others = c.placements.flatMap((o, j) => { const r = o.id !== q.id && rectOf(p.library, o); if (r) idx.push(j); return r ? [r] : []; });
-  const res = fitFor(c.kind, { spec: { ...spec, footprintX: q.spec!.footprintX, footprintY: q.spec!.footprintY }, x: q.x, y: q.y, rot: q.rot }, w, h, others);
+  const res = fitFor(c.kind, { spec: { ...spec, footprintX: q.bin?.spec!.footprintX, footprintY: q.bin?.spec!.footprintY }, x: q.x, y: q.y, rot: q.rot }, w, h, others);
   if (res) return { res, why: "" };
-  const R = q.x + footprint(q.spec!, q.rot).w, T = q.y + footprint(q.spec!, q.rot).h;
+  const R = q.x + footprint(q.bin?.spec!, q.rot).w, T = q.y + footprint(q.bin?.spec!, q.rot).h;
   const hit = others.findIndex((o) => overlaps({ x: q.x, y: T - h, w, h }, o) || overlaps({ x: R - w, y: q.y, w, h }, o));
   const nb = hit >= 0 ? c.placements[idx[hit]!] : undefined;
   return { res: null, why: `No room for ${fx} × ${fy}: ${nb ? `${placed(p, nb)?.name ?? "a bin"} is next to it` : "it would reach past the case wall"}.` };
@@ -182,7 +182,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     </aside><div class="ws-main">
       <div class="ws-head">
         <h2 class="sr-h2">Workshop</h2>
-        <input id="bin-name" class="ws-title" aria-label="Bin name" value="${escH(eb?.name ?? looseName())}" placeholder="Name this bin">
+        <input id="bin-name" class="ws-title" aria-label="Bin name" value="${escH((eb && designBin(eb).name) ?? looseName())}" placeholder="Name this bin">
         <span class="ws-chip" id="ws-chip" data-testid="ws-chip"></span><button type="button" class="ghost" id="ws-undo" hidden>Undo changes</button>
         <div class="ws-tabs">
         <div class="seg" role="radiogroup" aria-label="Centre view" id="ws-view">${([["3d", "3D"], ["top", "Top"], ["section", "Section"], ["holders", "Card holders"]] as const).map(([v, t]) => `<label><input type="radio" name="wsView" value="${v}"${v === wsView ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
@@ -310,7 +310,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     setText: (t) => { labelsIn.value = t; read(); },
     getCardText: () => cardTextIn.value,
     // K-20: the picker is filled with the bin's tint (the same one the preview uses).
-    getTint: () => { const L = looseNow(); return eb ? binTint(eb) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.tint }) : tintFor($<HTMLInputElement>("bin-name").value.trim() || `${spec.footprintX}x${spec.footprintY}`); },
+    getTint: () => { const L = looseNow(); return eb ? binTint(designBin(eb)) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.bin?.tint }) : tintFor($<HTMLInputElement>("bin-name").value.trim() || `${spec.footprintX}x${spec.footprintY}`); },
     setHolderText: (k, t) => { spec = { ...spec, holderTexts: withHolderText(spec.holderTexts, k, t) }; read(); },
   });
 
@@ -460,10 +460,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     if (!L) { if (loose) loose = null; return; }
     const { q } = L;
     let at = { x: q.x, y: q.y, rot: q.rot }, next = spec;
-    if (spec.footprintX !== q.spec!.footprintX || spec.footprintY !== q.spec!.footprintY) {
+    if (spec.footprintX !== q.bin?.spec!.footprintX || spec.footprintY !== q.bin?.spec!.footprintY) {
       const f = looseFit(spec.footprintX, spec.footprintY);
       if (!f?.res) { // O-07a: no room: the size goes back (the button is off; a typed size is refused)
-        spec = { ...spec, footprintX: q.spec!.footprintX, footprintY: q.spec!.footprintY };
+        spec = { ...spec, footprintX: q.bin?.spec!.footprintX, footprintY: q.bin?.spec!.footprintY };
         (form.elements.namedItem("footprintX") as HTMLInputElement).value = String(spec.footprintX);
         (form.elements.namedItem("footprintY") as HTMLInputElement).value = String(spec.footprintY);
         next = spec;
@@ -473,7 +473,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         if (f.res.rot !== q.rot) { writeLoose(next, at); remount(); return; } // turned 180° for the half column: dividers turned too
       }
     }
-    if (!sameSpec(next, q.spec!) || at.x !== q.x || at.y !== q.y || at.rot !== q.rot) writeLoose(next, at);
+    if (!sameSpec(next, q.bin?.spec!) || at.x !== q.x || at.y !== q.y || at.rot !== q.rot) writeLoose(next, at);
     // O-07a: − / + are off where the bin would not fit, with the reason under the size.
     const why: string[] = [];
     for (const b of form.querySelectorAll<HTMLButtonElement>("button[data-step]")) {
@@ -490,7 +490,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const id = loose!.id, caseId = loose!.caseId;
     store.update((p) => {
       const q = p.cases.find((c) => c.id === caseId)?.placements.find((x) => x.id === id);
-      if (q?.spec) Object.assign(q, { spec: structuredClone(next), ...at });
+      if (q?.bin) { q.bin.spec = structuredClone(next); Object.assign(q, at); }
     });
   }
 
@@ -513,16 +513,16 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     }
     // O-7: opened from a placed linked bin: say where it is and whether it is saved.
     const fc = from && eb ? p.cases.find((x) => x.id === from!.caseId) : undefined, fq = fc?.placements.find((x) => x.id === from!.id);
-    if (fc && fq && eb && fq.binId === eb.id) {
-      const same = sameSpec(spec, eb.versions.find((v) => v.n === fq.version)?.spec ?? latest(eb).spec);
+    if (fc && fq && eb && fq.ref?.id === eb.id) {
+      const same = sameSpec(spec, eb.versions.find((v) => v.n === fq.ref?.version)?.bin.spec ?? latest(eb).bin.spec);
       $("place-head").textContent = `Linked bin in ${caseLabel(p, fc)}`;
-      $("place-sub").textContent = [rowsCols(fc, fq), same ? `v${fq.version}` : "not saved yet"].filter(Boolean).join(" · ");
+      $("place-sub").textContent = [rowsCols(fc, fq), same ? `v${fq.ref?.version}` : "not saved yet"].filter(Boolean).join(" · ");
       $("export-btn").textContent = `Export this bin · ${fmtApprox(estimateMs(spec))}`;
       $<HTMLButtonElement>("place-btn").hidden = true;
       return;
     }
-    const saved = !!eb && !!editing && sameSpec(spec, latest(eb).spec);
-    const placed = eb ? p.cases.reduce((n, c) => n + c.placements.filter((q) => q.binId === eb.id).length, 0) : 0;
+    const saved = !!eb && !!editing && sameSpec(spec, latest(eb).bin.spec);
+    const placed = eb ? p.cases.reduce((n, c) => n + c.placements.filter((q) => q.ref?.id === eb.id).length, 0) : 0;
     const target = p.cases.find((c) => !tooTallFor(c.kind, spec) && freeSpotFor(p.library, c, spec)); // T131: never a case it is too tall for
     const f = target && freeSpotFor(p.library, target, spec)!;
     const w = f?.rot === 90 ? spec.footprintY : spec.footprintX, h = f?.rot === 90 ? spec.footprintX : spec.footprintY;
@@ -545,7 +545,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       const s = structuredClone(spec), name = nameIn.value.trim() || undefined;
       store.update((p) => {
         const c = p.cases.find((x) => x.id === caseId), spot = c && freeSpotFor(p.library, c, s);
-        if (c && spot) c.placements.push({ id: newPlacementId(), spec: s, name, tint: tintFor(name ?? `${s.footprintX}x${s.footprintY}`), ...spot });
+        if (c && spot) c.placements.push({ id: newPlacementId(), bin: { spec: s, name: name ?? "", tint: tintFor(name ?? `${s.footprintX}x${s.footprintY}`) }, ...spot });
       });
       location.hash = "#planner";
       return;
@@ -553,8 +553,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const v = latest(eb);
     store.update((p) => {
       const c = p.cases.find((x) => x.id === caseId);
-      const spot = c && freeSpotFor(p.library, c, v.spec);
-      if (c && spot) c.placements.push({ id: newPlacementId(), binId: eb.id, version: v.n, ...spot });
+      const spot = c && freeSpotFor(p.library, c, v.bin.spec);
+      if (c && spot) c.placements.push({ id: newPlacementId(), ref: { id: eb.id, version: v.n }, ...spot });
     });
     location.hash = "#planner";
   };
@@ -566,17 +566,17 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const L = looseNow(), undo = $<HTMLButtonElement>("ws-undo");
     undo.hidden = true;
     if (L && loose) {
-      const f = footprint(L.q.spec!, L.q.rot), st = loose.start;
+      const f = footprint(L.q.bin?.spec!, L.q.rot), st = loose.start;
       $("ws-chip").innerHTML = `<span class="chip">${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}</span> <span class="chip ver loose">loose</span> <span class="chip" id="ws-place">${escH(caseLabel(store.project, L.c))} · ${planPlace(L.c.kind, { x: L.q.x, y: L.q.y, ...f })}</span>`;
       $("ws-chip").classList.remove("unsaved");
-      undo.hidden = sameSpec(spec, st.spec) && L.q.x === st.x && L.q.y === st.y && L.q.rot === st.rot && (L.q.name ?? "") === (st.name ?? "");
+      undo.hidden = sameSpec(spec, st.spec) && L.q.x === st.x && L.q.y === st.y && L.q.rot === st.rot && (L.q.bin?.name ?? "") === (st.name ?? "");
       saveOpen.disabled = false;
       libStateEl.textContent = "Not a saved type. Changes apply to this bin at once.";
       return;
     }
     // I-13 header chips: the size and height, and the version this would save as.
     const top = eb ? latest(eb) : null, opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
-    const changed = !!opened && !sameSpec(spec, opened.spec);
+    const changed = !!opened && !sameSpec(spec, opened.bin.spec);
     const ver = !eb || !top ? "not saved" : changed ? `v${top.n + 1} not saved` : opened && opened.n !== top.n ? `v${opened.n} of ${top.n}` : `v${top.n} saved`;
     // L-07: three chips, size and height (neutral), the version (blue) and saved (green) or not saved (orange).
     const m = /^(v\d+(?: of \d+)?)?\s*(saved|not saved)?$/.exec(ver)!;
@@ -590,18 +590,18 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   nameIn.oninput = libState;
   const defaultName = () => nameIn.value.trim() || `${spec.footprintX}x${spec.footprintY}${spec.labelText ? " " + spec.labelText : ""}`;
   // K-06: the preview shows the tint the bin has in the library, or a new bin's tint from the name it will be saved under.
-  const wsTint = () => { const L = looseNow(); return eb ? binTint(eb) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.tint }) : tintFor(defaultName()); };
+  const wsTint = () => { const L = looseNow(); return eb ? binTint(designBin(eb)) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.bin?.tint }) : tintFor(defaultName()); };
   // O-07: a loose bin's name changes at once.
   nameIn.addEventListener("change", () => {
     const L = looseNow(), v = nameIn.value.trim();
     if (!L || !v) return;
-    store.update((p) => { const q = p.cases.find((c) => c.id === L.c.id)?.placements.find((x) => x.id === L.q.id); if (q?.spec) { q.tint = binTint({ name: placed(p, q)?.name ?? "", tint: q.tint }); q.name = v; } });
+    store.update((p) => { const q = p.cases.find((c) => c.id === L.c.id)?.placements.find((x) => x.id === L.q.id); if (q?.bin) { q.bin.tint = binTint({ name: placed(p, q)?.name ?? "", tint: q.bin.tint }); q.bin.name = v; } });
     libState();
   });
   $("ws-undo").onclick = () => {
     const L = looseNow(), st = loose?.start;
     if (!L || !st) return;
-    store.update((p) => { const q = p.cases.find((c) => c.id === L.c.id)?.placements.find((x) => x.id === L.q.id); if (q?.spec) Object.assign(q, { spec: structuredClone(st.spec), x: st.x, y: st.y, rot: st.rot, name: st.name }); });
+    store.update((p) => { const q = p.cases.find((c) => c.id === L.c.id)?.placements.find((x) => x.id === L.q.id); if (q?.bin) Object.assign(q, { bin: { ...q.bin, spec: structuredClone(st.spec), name: st.name ?? "" }, x: st.x, y: st.y, rot: st.rot }); });
     spec = withDefaults(st.spec);
     dv = null;
     remount();
@@ -622,13 +622,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     read();
     const id = newId("bin"), L = looseNow();
     store.update((p) => {
-      const b = addBin(p, id, L && p.library.some((x) => x.name === name) ? copyName(name, p.library.map((x) => x.name)) : name, spec, note || undefined);
+      const b = addBin(p, id, L && p.library.some((x) => designBin(x).name === name) ? copyName(name, p.library.map((x) => designBin(x).name)) : name, spec, note || undefined);
       // O-08 (first cut): Save as type links this bin at v1; the type takes the bin's color.
       const q = L && p.cases.find((c) => c.id === L.c.id)?.placements.find((x) => x.id === L.q.id);
       if (L && q) {
-        b.tint = binTint({ name: placed(p, q)?.name ?? name, tint: q.tint });
+        tintDesign(b, binTint({ name: placed(p, q)?.name ?? name, tint: q.bin?.tint }));
         const i = p.cases.find((c) => c.id === L.c.id)!.placements.indexOf(q);
-        p.cases.find((c) => c.id === L.c.id)!.placements[i] = { id: q.id, binId: id, version: 1, x: q.x, y: q.y, rot: q.rot };
+        p.cases.find((c) => c.id === L.c.id)!.placements[i] = { id: q.id, ref: { id, version: 1 }, x: q.x, y: q.y, rot: q.rot };
       }
     });
     loose = null;
@@ -645,8 +645,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const fp = fromNow(), at = fp && refit(fp.c.id, fp.q.id, spec);
     store.update((p) => {
       const b = p.library.find((x) => x.id === eb.id)!;
-      b.name = defaultName();
-      if (!sameSpec(spec, latest(b).spec)) n = addVersion(p, b.id, spec, note || undefined);
+      renameDesign(b, defaultName());
+      if (!sameSpec(spec, latest(b).bin.spec)) n = addVersion(p, b.id, spec, note || undefined);
       const q = n && fp && at ? p.cases.find((c) => c.id === fp.c.id)?.placements.find((x) => x.id === fp.q.id) : undefined;
       if (q && at) Object.assign(q, { version: n, x: at.x, y: at.y, rot: at.rot });
     });
@@ -657,15 +657,15 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         const dlg = $<HTMLDialogElement>("upd-dialog"), list = $("upd-list");
         const boxes = () => [...list.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
         // L-10: a green ✓ and "Ferrules v4 saved" as the title; rows with the bin's swatch, name, place and v2 → v4.
-        $("upd-title").innerHTML = `<span class="upd-ok" aria-hidden="true">${icon("check")}</span>${escH(eb.name)} v${n} saved`;
-        const sw = tintColors(binTint(eb));
-        $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${eb.name}. Choose which to update to v${n}.`;
+        $("upd-title").innerHTML = `<span class="upd-ok" aria-hidden="true">${icon("check")}</span>${escH(designBin(eb).name)} v${n} saved`;
+        const sw = tintColors(binTint(designBin(eb)));
+        $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${designBin(eb).name}. Choose which to update to v${n}.`;
         list.innerHTML = [...new Set(copies.map((c) => c.caseId))].map((id) => {
           const c = store.project.cases.find((x) => x.id === id)!;
           return `<fieldset class="upd-case"><legend>${escH(caseLabel(store.project, c))} · ${CASES[c.kind].name}</legend>` +
             copies.filter((x) => x.caseId === id).map((x) =>
               // L-10: a copy that is too tall here starts unticked.
-              `<label class="upd-copy"><input type="checkbox" data-key="${escH(x.key)}"${x.fits ? " checked" : ""}> <span class="swatch" style="background:${sw.bg};border-color:${sw.bd}"></span><span class="upd-name">${escH(eb.name)}</span> <span class="upd-place">${x.place}</span> <span class="muted upd-ver">v${x.version} → v${n}</span>` +
+              `<label class="upd-copy"><input type="checkbox" data-key="${escH(x.key)}"${x.fits ? " checked" : ""}> <span class="swatch" style="background:${sw.bg};border-color:${sw.bd}"></span><span class="upd-name">${escH(designBin(eb).name)}</span> <span class="upd-place">${x.place}</span> <span class="muted upd-ver">v${x.version} → v${n}</span>` +
               `<span class="chip ${x.fits ? "ok" : "warn"}">${x.fits ? `fits · max ${x.maxMm}` : "too tall here"}</span></label>`).join("") +
             `</fieldset>`;
         }).join("");
@@ -724,14 +724,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       // First the bins with no room: loose copies of what they are now (name, color and spec), in place.
       for (const l of plan.loose) {
         const c = p.cases.find((x) => x.id === l.caseId)!, q = c.placements[l.i]!, r = placed(p, q)!;
-        c.placements[l.i] = { id: q.id, spec: structuredClone(r.spec), name: r.name, tint: r.tint, x: q.x, y: q.y, rot: q.rot };
+        c.placements[l.i] = { id: q.id, bin: { spec: structuredClone(r.spec), name: r.name, ...(r.tint !== undefined ? { tint: r.tint } : {}) }, x: q.x, y: q.y, rot: q.rot };
       }
       const b = p.library.find((x) => x.id === eb.id)!, v = b.versions.find((x) => x.n === n)!;
-      v.spec = structuredClone(spec);
-      b.name = defaultName();
+      v.bin.spec = structuredClone(spec);
+      renameDesign(b, defaultName());
       for (const m of plan.moves) Object.assign(p.cases.find((c) => c.id === m.caseId)!.placements[m.i]!, m.at);
     });
-    if (plan.loose.length) offerUndo(`Updated ${eb.name} v${n}. ${plan.loose.length} bin${plan.loose.length === 1 ? "" : "s"} became loose.`, plan.loose[0]!.caseId, "", { at: -1, snap: null }, before);
+    if (plan.loose.length) offerUndo(`Updated ${designBin(eb).name} v${n}. ${plan.loose.length} bin${plan.loose.length === 1 ? "" : "s"} became loose.`, plan.loose[0]!.caseId, "", { at: -1, snap: null }, before);
     remount();
   };
   // O-10 "Only this bin": it becomes loose with the changes; the type and its other bins stay.
@@ -741,10 +741,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     read();
     const res = refit(fp.c.id, fp.q.id, spec);
     if (!res) return;
-    const name = defaultName(), tint = binTint(eb);
+    const name = defaultName(), tint = binTint(designBin(eb));
     store.update((p) => {
       const c = p.cases.find((x) => x.id === fp.c.id)!, i = c.placements.findIndex((x) => x.id === fp.q.id);
-      c.placements[i] = { id: fp.q.id, spec: structuredClone(res.spec), name, tint, x: res.x, y: res.y, rot: res.rot };
+      c.placements[i] = { id: fp.q.id, bin: { spec: structuredClone(res.spec), name, tint }, x: res.x, y: res.y, rot: res.rot };
     });
     openLooseInWorkshop(fp.c.id, fp.q.id);
     remount();
@@ -757,7 +757,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const fromNow = () => {
     if (!from || !eb) return null;
     const c = store.project.cases.find((x) => x.id === from!.caseId), q = c?.placements.find((x) => x.id === from!.id);
-    return c && q && q.binId === eb.id ? { c, q } : null;
+    return c && q && q.ref?.id === eb.id ? { c, q } : null;
   };
   const shaped = (p: typeof store.project, q: (typeof store.project.cases)[number]["placements"][number]): Shaped => ({ spec: specOf(p.library, q)!, x: q.x, y: q.y, rot: q.rot });
   /** O-10: where a placed bin goes with the new settings (one corner kept), or null when there is no room. */
@@ -772,7 +772,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const p = store.project, moves: { caseId: string; i: number; at: { x: number; y: number; rot: Rot } }[] = [];
     const loose: { caseId: string; i: number; where: string }[] = [];
     for (const c of p.cases) {
-      const list = c.placements.map((q, i) => ({ q, i })).filter(({ q }) => q.binId === eb!.id && q.version === n);
+      const list = c.placements.map((q, i) => ({ q, i })).filter(({ q }) => q.ref?.id === eb!.id && q.ref?.version === n);
       if (!list.length) continue;
       list.sort((a, b) => (a.q.id === from?.id ? -1 : b.q.id === from?.id ? 1 : a.i - b.i));
       const res = fitLinked(c.kind, c.placements.map((q) => shaped(p, q)), list.map(({ i }) => ({ i, spec })));
@@ -786,10 +786,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const n2 = loose.length, blocked = n2 ? `${n2} bin${n2 === 1 ? " has" : "s have"} no room for ${spec.footprintX} × ${spec.footprintY} and become${n2 === 1 ? "s" : ""} loose: ${loose.map((l) => l.where).join("; ")}.` : "";
     return { moves, blocked, loose };
   };
-  const libNames = () => store.project.library.map((b) => b.name);
+  const libNames = () => store.project.library.map((b) => designBin(b).name);
   // O-7: from a placed bin, the new version moves only it; the other linked bins are asked next.
   const verSub = (b: NonNullable<typeof eb>, opened: { n: number } | null | undefined, next: number) => {
-    const k = opened ? store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.binId === b.id && q.version === opened.n).length, 0) : 0;
+    const k = opened ? store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.ref?.id === b.id && q.ref?.version === opened.n).length, 0) : 0;
     const others = fromNow() ? k - 1 : 0;
     return `${others > 0 ? `This bin moves to v${next}. You choose for the other ${others} linked bin${others === 1 ? "" : "s"} next. ` : ""}v${latest(b).n} stays in the history.`;
   };
@@ -798,12 +798,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
     const mode = eb ? svMode() : "new";
     const next = eb ? latest(eb).n + 1 : 1;
-    const renamed = !!eb && defaultName() !== eb.name;
-    const changes = opened ? specChanges(opened.spec, spec) : [];
+    const renamed = !!eb && defaultName() !== designBin(eb).name;
+    const changes = opened ? specChanges(opened.bin.spec, spec) : [];
     const sum = $("sv-summary");
     if (!eb) sum.innerHTML = `<p>New bin <strong>${escH(defaultName())}</strong>, ${spec.footprintX} × ${spec.footprintY} cells, ${heightMm(spec.height)} mm tall.</p>`;
     else if (changes.length || renamed)
-      sum.innerHTML = `<p>Changed since v${opened!.n}${opened!.n === latest(eb).n ? "" : ` (the latest is v${latest(eb).n})`}: ${[...changes, ...(renamed ? [`name "${eb.name}" → "${defaultName()}"`] : [])].map((c) => `<span class="sv-ch">${escH(c)}</span>`).join(", ")}</p>`; // O-7: one line
+      sum.innerHTML = `<p>Changed since v${opened!.n}${opened!.n === latest(eb).n ? "" : ` (the latest is v${latest(eb).n})`}: ${[...changes, ...(renamed ? [`name "${designBin(eb).name}" → "${defaultName()}"`] : [])].map((c) => `<span class="sv-ch">${escH(c)}</span>`).join(", ")}</p>`; // O-7: one line
     else sum.innerHTML = `<p>No changes from v${opened!.n}.</p>`;
     $("sv-modes").hidden = !eb;
     // O-09 / O-10: with changes, three choices: a new version, update vN in place, and only this bin (opened from the
@@ -814,7 +814,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     $("sv-new-card").hidden = !!eb && real && !!fp;
     const updRadio = svDlg.querySelector<HTMLInputElement>('input[value="update"]')!, thisRadio = svDlg.querySelector<HTMLInputElement>('input[value="this"]')!;
     if (eb && opened && real) {
-      const k = store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.binId === eb.id && q.version === opened.n).length, 0);
+      const k = store.project.cases.reduce((t, c) => t + c.placements.filter((q) => q.ref?.id === eb.id && q.ref?.version === opened.n).length, 0);
       const plan = planUpdate(opened.n);
       $("sv-upd-text").textContent = `Update v${opened.n} for all ${k} bin${k === 1 ? "" : "s"}`;
       $("sv-upd-sub").textContent = plan.blocked || `Same number. The old v${opened.n} is not kept.`;
@@ -822,24 +822,24 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       $("sv-upd-sub").classList.toggle("warn-text", !!plan.blocked);
       const room = fp ? refit(fp.c.id, fp.q.id, spec) : null;
       thisRadio.disabled = !!fp && !room;
-      $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : `Becomes a loose bin. ${eb.name}${k > 1 ? ` and the other ${k - 1} bin${k === 2 ? "" : "s"}` : ""} stay${k > 1 ? "" : "s"} as ${k > 1 ? "they are" : "it is"}.`;
+      $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : `Becomes a loose bin. ${designBin(eb).name}${k > 1 ? ` and the other ${k - 1} bin${k === 2 ? "" : "s"}` : ""} stay${k > 1 ? "" : "s"} as ${k > 1 ? "they are" : "it is"}.`;
     }
     for (const r of [updRadio, thisRadio]) if (r.checked && (r.disabled || r.closest<HTMLElement>(".sv-card")!.hidden)) svDlg.querySelector<HTMLInputElement>('input[value="version"]')!.checked = true;
     const verRadio = svDlg.querySelector<HTMLInputElement>('input[value="version"]')!;
     verRadio.disabled = !changes.length && !renamed;
     if (verRadio.disabled && svMode() === "version") svDlg.querySelector<HTMLInputElement>('input[value="new"]')!.checked = true;
     if (eb) {
-      $("sv-ver-text").textContent = changes.length || !renamed ? `New version, v${next}` : `Rename ${eb.name} (no new version)`;
+      $("sv-ver-text").textContent = changes.length || !renamed ? `New version, v${next}` : `Rename ${designBin(eb).name} (no new version)`;
       $("sv-new-text").textContent = `A separate bin, "${copyName(defaultName(), libNames())}"`;
       $("sv-ver-sub").textContent = changes.length || !renamed ? verSub(eb, opened, next) : "The name changes; the shape stays the same."; // L-10
     }
     svGo.textContent = !eb ? "Save bin" : svMode() === "new" ? "Save new bin" : svMode() === "update" ? `Update v${opened!.n}` : svMode() === "this" ? "Save this bin" : changes.length ? `Save v${next}` : "Save name";
-    $("sv-title").textContent = eb ? (changes.length ? `Save changes to ${eb.name}` : `Save ${eb.name}`) : "Save to the library";
+    $("sv-title").textContent = eb ? (changes.length ? `Save changes to ${designBin(eb).name}` : `Save ${designBin(eb).name}`) : "Save to the library";
     const warn: string[] = checkBin(spec, { caseKind: wsCaseKind() }).filter((i) => i.code === "too-tall").map((i) => i.message);
     if (eb && mode === "version") {
-      const over = store.project.cases.filter((c) => heightMm(spec.height) > CASES[c.kind].maxBinHeightMm + 1e-6 && c.placements.some((q) => q.binId === eb.id));
+      const over = store.project.cases.filter((c) => heightMm(spec.height) > CASES[c.kind].maxBinHeightMm + 1e-6 && c.placements.some((q) => q.ref?.id === eb.id));
       for (const c of over) {
-        const k = c.placements.filter((q) => q.binId === eb.id).length;
+        const k = c.placements.filter((q) => q.ref?.id === eb.id).length;
         warn.push(`Too tall for ${k} placed ${k === 1 ? "copy" : "copies"} in ${caseLabel(store.project, c)} (${CASES[c.kind].name} fits ${CASES[c.kind].maxBinHeightMm} mm).`);
       }
     }
@@ -855,13 +855,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const L = looseNow(), p = store.project;
     if (!L) return [];
     return p.cases.flatMap((c) => c.placements.flatMap((q) => {
-      if (!q.spec || q.id === L.q.id) return [];
-      const same = sameSpec(withDefaults(q.spec), spec), flip = !same && sameSpec(flipInside(withDefaults(q.spec)), spec);
+      if (!q.bin?.spec || q.id === L.q.id) return [];
+      const same = sameSpec(withDefaults(q.bin?.spec), spec), flip = !same && sameSpec(flipInside(withDefaults(q.bin?.spec)), spec);
       if (!same && !flip) return [];
-      return [{ caseId: c.id, id: q.id, flip, where: `${caseLabel(p, c)}, ${planPlace(c.kind, { x: q.x, y: q.y, ...footprint(q.spec, q.rot) })}` }];
+      return [{ caseId: c.id, id: q.id, flip, where: `${caseLabel(p, c)}, ${planPlace(c.kind, { x: q.x, y: q.y, ...footprint(q.bin?.spec, q.rot) })}` }];
     }));
   };
-  const typeName = () => { const n = $<HTMLInputElement>("sv-name").value.trim() || defaultName(), taken = store.project.library.map((b) => b.name); return taken.includes(n) ? copyName(n, taken) : n; };
+  const typeName = () => { const n = $<HTMLInputElement>("sv-name").value.trim() || defaultName(), taken = store.project.library.map((b) => designBin(b).name); return taken.includes(n) ? copyName(n, taken) : n; };
   const typeSync = () => {
     const n = $<HTMLInputElement>("sv-name").value.trim() || defaultName(), t = typeName(), note = $("sv-name-note");
     note.textContent = t !== n ? `${n} is taken; this type will be ${t}.` : "";
@@ -896,11 +896,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     store.update((p) => {
       const b = addBin(p, id, name, spec);
       const c0 = p.cases.find((c) => c.id === L.c.id)!, q0 = c0.placements.find((x) => x.id === L.q.id)!;
-      b.tint = binTint({ name: placed(p, q0)?.name ?? name, tint: q0.tint });
+      tintDesign(b, binTint({ name: placed(p, q0)?.name ?? name, tint: q0.bin?.tint }));
       const linkAt = (caseId: string, qid: string, flip: boolean) => {
         const c = p.cases.find((x) => x.id === caseId)!, i = c.placements.findIndex((x) => x.id === qid), q = c.placements[i]!;
         // A match that is the same bin turned 180° (its inside flipped) links at the other turn.
-        c.placements[i] = { id: q.id, binId: id, version: 1, x: q.x, y: q.y, rot: (flip ? (q.rot + 180) % 360 : q.rot) as Rot };
+        c.placements[i] = { id: q.id, ref: { id, version: 1 }, x: q.x, y: q.y, rot: (flip ? (q.rot + 180) % 360 : q.rot) as Rot };
       };
       linkAt(L.c.id, L.q.id, false);
       for (const m of link) linkAt(m.caseId, m.id, m.flip);
