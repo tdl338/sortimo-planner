@@ -112,7 +112,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     const scale = io.draw(spec, { sel: { a, k } });
     const at = toMm(a, e.clientX, e.clientY, C);
     g = { a, k, id: e.pointerId, x0: e.clientX, y0: e.clientY, w0, C, grab: at - faceAt(w0, k, thickOf(spec)), scale, live: false, w: w0, tag: "", removing: false, spec0: spec, touch: e.pointerType === "touch" };
-    box.setPointerCapture(e.pointerId);
+    try { box.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
     e.preventDefault();
   });
   box.addEventListener("pointermove", (e) => {
