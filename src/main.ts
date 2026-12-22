@@ -2,6 +2,7 @@ import "./fonts.css";
 import { canStack } from "./model/stack.ts";
 import { cacheSize } from "./ui/auto-render.ts";
 import "./style.css";
+import { initTheme } from "./theme.ts";
 import { RenderClient } from "./render/client.ts";
 import { mountWorkshop } from "./ui/workshop.ts";
 import { mountPlanner, openLibDrawer } from "./ui/planner.ts";
@@ -24,6 +25,7 @@ import { SHARE_PREFIX } from "./model/codec.ts";
 import { DEFAULT_BIN, cardDefines, toDefines } from "./model/bin.ts";
 import { addIcon, type IconName } from "./ui/icons.ts";
 
+initTheme();
 const client = new RenderClient();
 
 // J-03: the frames' tabs (Plan / Workshop / Assembly / Export). About and How it works are footer links, not tabs.
