@@ -234,11 +234,11 @@ async function packFile(format: "zip" | "3mf"): Promise<{ blob: Blob; name: stri
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** PL-06: the bin's tint as a small swatch before its name. key = binId@version, or binId@version@turn<rot> (M-05). */
 const swatch = (key: string) => {
-  // O-01: a loose bin's key is ~<placement id>; its tint is its own (or from its name).
-  const id = key.split("@")[0];
-  const q = id.startsWith("~") ? store.project.cases.flatMap((c) => c.placements).find((x) => x.id === id.slice(1)) : undefined;
-  const lp = q && placed(store.project, q);
-  const b = lp ? { name: lp.name, tint: lp.tint } : store.project.library.find((x) => x.id === id);
+  // O-13: a loose bin's key is loose|<generator arguments>; its tint is the first such bin's own (or from its name).
+  const id = key.split("@")[0]!, pr = store.project;
+  let lp: ReturnType<typeof placed> | undefined;
+  if (key.startsWith("loose|")) for (const c of pr.cases) { const q = c.placements.find((x) => x.spec && placementKey(c.kind, x.spec, x) === key); if (q) { lp = placed(pr, q); break; } }
+  const b = lp ? { name: lp.name, tint: lp.tint } : pr.library.find((x) => x.id === id);
   const t = b && tintColors(binTint(b));
   return t ? `<span class="swatch" style="background:${t.bg};border-color:${t.bd}"></span>` : "";
 };
@@ -288,7 +288,8 @@ const nameCell = (r: Row, copies: number, note: string) => `<td class="nm" title
 
 function rowHtml(r: Row): string {
   const others = r.item.cases.slice(1);
-  const note = !r.item.placed ? "not placed" : others.length ? `also in ${others.map(caseTitle).join(", ")}` : "";
+  // O-13: line 2 is where the first copy sits, then the other cases.
+  const note = !r.item.placed ? "not placed" : [r.item.place, others.length ? `also in ${others.map(caseTitle).join(", ")}` : ""].filter(Boolean).join(" · ");
   return `
         <tr data-row="${esc(r.item.key)}" data-status="${r.item.blocked ? "blocked" : r.status}">
           <td class="pick"><input type="checkbox" data-pick="${esc(r.item.key)}" ${r.picked ? "checked" : ""} ${r.item.blocked || state.running ? "disabled" : ""} aria-label="Export ${esc(r.item.name)}"></td>
