@@ -1,7 +1,7 @@
 // GU-05 / O-12: guided step 3, Bins. One chip per placed bin, loose or linked, grouped by case (done = green check,
 // the bin being edited = blue; a name that repeats in a case adds its place, `1 × 1 · A3`), a top view of the bin and a
 // mini plan of where it sits, the common controls (dividers, label edge and text, height) and "More in the Workshop".
-// A loose bin changes at once ("Next bin"; "Save as type…" opens O-08). A linked bin is a draft: "Save and next bin"
+// A loose bin changes at once ("Next bin"; "Save to library…" opens O-08). A linked bin is a draft: "Save and next bin"
 // opens the three choices (three-choices.ts) when something changed.
 import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
 import { DIVIDER_RANGE, WALL_RANGE, heightMm, thicknessIn, withDefaults, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
@@ -129,7 +129,7 @@ function renderStep(el: HTMLElement) {
   const changes = loose ? [] : specChanges(base, spec);
   const usedIn = bin ? p.cases.filter((c) => c.placements.some((o) => o.ref?.id === bin.id)) : [];
   const rotNote = loose ? (inst.kind === "120" && halfStripSides(spec, q.rot).includes("left") ? `The 120's half column is on the left, so this bin is turned ${q.rot}°.` : "") : rotatedNote(p, bin!.id, spec);
-  const status = loose ? "Loose bin. Changes apply to this bin at once." : changes.length ? `Changed from v${rp.version}: ${changes.join(", ")}` : `No changes from v${rp.version}.`;
+  const status = loose ? "Not linked. Changes apply to this bin at once." : changes.length ? `Changed from v${rp.version}: ${changes.join(", ")}` : `No changes from v${rp.version}.`;
   el.innerHTML = `<section class="step-bins">
     <div class="gb-left">
       <h2>Shape your bins</h2>
@@ -137,7 +137,7 @@ function renderStep(el: HTMLElement) {
     </div>
     <div class="bin-edit${custom ? " dv-custom" : ""}">
       <div class="gb-view">
-        <figure class="gb-bin"><figcaption><b>${esc(name)}</b> ${loose ? '<span class="chip ver loose">loose</span>' : `<span class="chip ver">v${rp.version}</span>`} <span class="chip">${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}</span>${loose ? ' <button type="button" class="ghost link-btn" id="gb-save-type">Save as type…</button>' : ""}</figcaption><div class="gb-card">${top}</div></figure>
+        <figure class="gb-bin"><figcaption><b>${esc(name)}</b> ${loose ? '<span class="chip ver loose">not linked</span>' : `<span class="chip ver">v${rp.version}</span>`} <span class="chip">${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}</span>${loose ? ' <button type="button" class="ghost link-btn" id="gb-save-type">Save to library…</button>' : ""}</figcaption><div class="gb-card">${top}</div></figure>
         <figure class="gb-where"><figcaption>Where it sits · ${esc(caseLabel(p, inst))}</figcaption>${plan}</figure>
       </div>
       <div class="gb-side">

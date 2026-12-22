@@ -27,7 +27,7 @@ test("O-4: a linked bin's size steppers say a new size makes it loose; a loose b
     p.cases[0].placements = [{ id: "a", binId: "t1", version: 1, x: 0, y: 0, rot: 0 }, { id: "b", spec: { ...s.DEFAULT_BIN }, x: 4, y: 4, rot: 0 }];
   }); });
   await page.locator("#grid g.bin").nth(0).click();
-  await expect(page.locator("#sz-loose")).toHaveText("A new size makes this bin loose.");
+  await expect(page.locator("#sz-loose")).toHaveText("A new size unlinks this bin from its saved bin.");
   await page.locator("#grid g.bin").nth(1).click();
   await expect(page.locator("#sel-size")).toBeVisible();
   await expect(page.locator("#sz-loose")).toHaveCount(0);

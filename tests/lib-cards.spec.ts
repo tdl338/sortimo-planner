@@ -21,7 +21,7 @@ test("library cards: thumbnail, version, size line, fits chip, search (PL-04)", 
   await expect(first.locator(".chip.ver")).toHaveText("v1");
   await expect(first).toContainText("2 × 3 ·");
   await expect(first.locator(".lib-sub")).toHaveText(/^2 × 3 · H\d+ · 1 linked$/); // O-06
-  await expect(page.locator("#lib-title")).toHaveText("Library · 2 saved types");
+  await expect(page.locator("#lib-title")).toHaveText("Library · 2 saved bins");
   await expect(cards.nth(1).locator(".chip.fit, .chip.nospot")).toHaveCount(1);
 
   await page.fill("#lib-search", "1x1");
@@ -53,7 +53,7 @@ test("O-06: empty library text; search hidden; not placed", async ({ page }) => 
   await page.click('#size-palette [data-size="2x2"]'); // a loose bin: still no types
   await showLibrary(page);
   await expect(page.locator("#lib-title")).toHaveText("Library");
-  await expect(page.locator("#lib-list .lib-empty")).toHaveText("No saved types yet.Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save as type.");
+  await expect(page.locator("#lib-list .lib-empty")).toHaveText("No saved bins yet.Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save to library.");
   await expect(page.locator("#lib-search")).toBeHidden();
   await expect(page.locator(".lib-foot")).toHaveText("Linked bins keep their version. A new version asks which bins move up.");
   await addTypes(page, [[1, 1]]);
@@ -66,11 +66,11 @@ test("O-06a / O-06b: linked chip, type note, link mark on the plan; loose bins h
   await addTypes(page, [[2, 2]]);
   await placeType(page, "2x2");
   await expect(page.locator("#ver-chip")).toHaveText("linked · v1");
-  await expect(page.locator("#sel-type-note")).toHaveText("Changes the type and its 1 linked bin.");
+  await expect(page.locator("#sel-type-note")).toHaveText("Changes the saved bin and its 1 linked bin.");
   const marks = isMobile ? 0 : 1; // the mark needs 0.9 px per mm
   await expect(page.locator("#grid g.bin .link-mark")).toHaveCount(marks);
   await page.click('#size-palette [data-size="1x1"]');
-  await expect(page.locator("#ver-chip")).toHaveText("loose");
+  await expect(page.locator("#ver-chip")).toHaveText("not linked");
   await expect(page.locator("#sel-type-note")).toHaveCount(0);
   await expect(page.locator("#grid g.bin .link-mark")).toHaveCount(marks);
 });

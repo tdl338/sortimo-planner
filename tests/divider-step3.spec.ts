@@ -45,7 +45,7 @@ test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose b
   await page.mouse.up();
   await expect.poll(zx).toBe("64.83,31.67"); // 63.45 is within 1.5 mm of 2/3: it snaps (frame N-5);
   await expect(page.getByTestId("dv-cap-x")).toHaveText("64.8 · 31.7 mm");
-  await expect(g.locator("#gb-status")).toHaveText("Loose bin. Changes apply to this bin at once.");
+  await expect(g.locator("#gb-status")).toHaveText("Not linked. Changes apply to this bin at once.");
   // The divider bar is under the Dividers group, on the right.
   await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().click();
   const bar = g.locator(".gb-form").getByTestId("dv-dbar");
@@ -68,7 +68,7 @@ test("T197: on one column, the status line is not sticky, so it never covers the
   await page.setViewportSize({ width: 390, height: 844 });
   await seed(page, true);
   const status = page.locator("#guided .step-bins .gb-actions");
-  await expect(status).toContainText("Loose bin");
+  await expect(status).toContainText("Not linked");
   expect(await status.evaluate((e) => getComputedStyle(e).position)).toBe("static");
   // And wide with a mouse: it stays a sticky bar in the side column (a touch screen keeps the one-column rule).
   await page.setViewportSize({ width: 1440, height: 900 });

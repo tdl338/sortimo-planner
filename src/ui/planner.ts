@@ -218,7 +218,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     } else lid.innerHTML = "";
 
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
-    $("lib-title").textContent = p.library.length ? `Library · ${p.library.length} saved type${p.library.length === 1 ? "" : "s"}` : "Library"; // O-06: counts types; O-10 empty: just Library
+    $("lib-title").textContent = p.library.length ? `Library · ${p.library.length} saved bin${p.library.length === 1 ? "" : "s"}` : "Library"; // O-06: counts types; O-10 empty: just Library
     $<HTMLInputElement>("lib-search").hidden = p.library.length === 0;
     $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 }) +
       (p.library.length ? `<li class="lib-none-fit muted">No saved bin fits the free cells.</li>` : ""); // M-04: shown on step 2 when every card is hidden
@@ -255,13 +255,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         return nb ? `No room ${what}: ${placed(p, nb)?.name ?? "a bin"} is next to it.` : st.every((v) => v === "wall") ? `No room ${what}: it reaches the case wall.` : `No room ${what}: 8 × 6 is the largest bin.`;
       };
       const sizeRow = q0 ? `<div class="sel-size" id="sel-size">${steps.map(({ a, minus, plus }) => { const f = footprint(s!, pl.rot), v = a === "x" ? f.w : f.h, name = a === "x" ? "Across" : "Front to back";
-          return `<div class="sz-axis"><span class="lbl" id="sz-name-${a}">${name}</span><div class="step-row"><button type="button" class="ghost" data-sz="${a}" data-d="-1" aria-label="${name}: smaller"${minus ? "" : " disabled"}>−</button><output id="sz-${a}" aria-labelledby="sz-name-${a}">${v}</output><button type="button" class="ghost" data-sz="${a}" data-d="1" aria-label="${name}: bigger"${plus ? "" : " disabled"}>+</button></div></div>`; }).join("")}${steps.filter((t) => !t.plus).map((t) => `<p class="muted sz-why" id="sz-why-${t.a}">${esc(why(t.a))}</p>`).join("")}${pl.ref?.id ? '<p class="muted sz-loose" id="sz-loose">A new size makes this bin loose.</p>' : ""}</div>` : ""; // O-4 (Q46): resizing a linked bin unlinks it
-      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(rp?.name ?? pl.ref?.id ?? "")}</b> ${pl.bin?.spec ? '<span class="chip ver loose" id="ver-chip">loose</span>' : `<span class="chip ver${behind ? " old" : ""}" id="ver-chip">linked · v${pl.ref?.version}${behind ? ` · v${last!.n} available` : ""}</span>`}${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
+          return `<div class="sz-axis"><span class="lbl" id="sz-name-${a}">${name}</span><div class="step-row"><button type="button" class="ghost" data-sz="${a}" data-d="-1" aria-label="${name}: smaller"${minus ? "" : " disabled"}>−</button><output id="sz-${a}" aria-labelledby="sz-name-${a}">${v}</output><button type="button" class="ghost" data-sz="${a}" data-d="1" aria-label="${name}: bigger"${plus ? "" : " disabled"}>+</button></div></div>`; }).join("")}${steps.filter((t) => !t.plus).map((t) => `<p class="muted sz-why" id="sz-why-${t.a}">${esc(why(t.a))}</p>`).join("")}${pl.ref?.id ? '<p class="muted sz-loose" id="sz-loose">A new size unlinks this bin from its saved bin.</p>' : ""}</div>` : ""; // O-4 (Q46): resizing a linked bin unlinks it
+      sel.innerHTML = `<div class="lib-head"><h3>Selected</h3><button type="button" class="x" id="sel-close" aria-label="Back to the library">×</button></div><p class="sel-name"><b>${esc(rp?.name ?? pl.ref?.id ?? "")}</b> ${pl.bin?.spec ? '<span class="chip ver loose" id="ver-chip">not linked</span>' : `<span class="chip ver${behind ? " old" : ""}" id="ver-chip">linked · v${pl.ref?.version}${behind ? ` · v${last!.n} available` : ""}</span>`}${s && inst.kind === "120" && halfStripSides(s, pl.rot).includes("left") ? ` <span class="chip" id="sel-rotated" title="Turned so its half strip lies in the 120's half column; the label stays on the edge you chose">rotated to fit</span>` : ""}</p>
         ${s ? `<p class="sel-meta" id="sel-meta">${footprint(s, pl.rot).w} × ${footprint(s, pl.rot).h} · ${typeof s.height === "number" ? `${s.height} mm` : s.height} · <span id="sel-place">${selPlace(planPlace(inst.kind, { x: pl.x, y: pl.y, ...footprint(s, pl.rot) }))}</span>${pl.rot ? ` · turned ${pl.rot}°` : ""}</p>` : ""}
         ${sizeRow}
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.bin.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         ${look ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(look.name)}" aria-label="Bin name"></label>
-          <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(look) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(look) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(look))}</span>${b ? `<p class="muted sel-type-note" id="sel-type-note">Changes the type and its ${placementCount(p, b.id)} linked bin${placementCount(p, b.id) === 1 ? "" : "s"}.</p>` : ""}</div>` : ""}
+          <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(look) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(look) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(look))}</span>${b ? `<p class="muted sel-type-note" id="sel-type-note">Changes the saved bin and its ${placementCount(p, b.id)} linked bin${placementCount(p, b.id) === 1 ? "" : "s"}.</p>` : ""}</div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>Versions · ${b.versions.length}</summary><ul class="hist">${hist}</ul></details>` : ""}
         <div class="row sel-actions">${behind ? `<button class="${tooTall ? "ghost" : "primary"}" id="upd">Update to v${last!.n}</button>` : ""}
         ${pl.bin?.spec ? `<button class="ghost" id="edit-loose">Edit in Workshop</button>` : `<button class="ghost" id="edit" aria-label="Open v${pl.ref?.version} in Workshop" title="Open v${pl.ref?.version} in Workshop">Edit v${pl.ref?.version}</button>`}<button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
@@ -366,7 +366,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
     const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap || bar.proj ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
-    $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones <span class="lg-link"></span> linked to a library type · no mark: loose</div>`) +
+    $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones <span class="lg-link"></span> linked to a saved bin · no mark: not linked</div>`) +
       `<span class="bf-right" id="board-est">${n} bin${n === 1 ? "" : "s"}${n ? ` · export ${fmtApprox(ms)}` : ""}</span>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
     const warn = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "warn").map((i) => i.placement));
@@ -680,7 +680,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         c.placements.push({ id: newPlacementId(), ...nb, rot: at.rot, x: at.x, y: at.y });
         selected = c.placements.length - 1;
       });
-      if (name) trimNote(`Trimmed to ${at.trim[0]} × ${at.trim[1]} to fill the half space: this ${name} is now loose; the library type did not change.`, before);
+      if (name) trimNote(`Trimmed to ${at.trim[0]} × ${at.trim[1]} to fill the half space: this ${name} is no longer linked; the saved bin did not change.`, before);
       return;
     }
     withCase((c, p) => {
@@ -736,7 +736,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       askThree(inst0.id, id, res.spec, "Resize", (ch) => {
         if (!ch) { render(); return; }
         withCase((c) => { const q = c.placements.find((x) => x.id === id); if (q) Object.assign(q, { x: res.x, y: res.y, rot: res.rot }); selected = c.placements.findIndex((x) => x.id === id); });
-        const how = ch === "this" ? `Unlinked from ${name} v${q0.ref!.version}. This bin is now loose; the library type did not change.` : ch === "new" ? `Resized ${name}: a new version, this bin moved to it.` : `Resized ${name}: v${q0.ref!.version} updated for every bin on it.`;
+        const how = ch === "this" ? `Unlinked from ${name} v${q0.ref!.version}. Only this bin changed; the saved bin did not.` : ch === "new" ? `Resized ${name}: a new version, this bin moved to it.` : `Resized ${name}: v${q0.ref!.version} updated for every bin on it.`;
         offerUndo(how, inst0.id, id, sn, before);
       });
       return;
@@ -848,7 +848,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         c.placements[d.i] = { id: q.id, ...nb, x: t.x, y: t.y, rot: t.rot };
         name = nb.bin.name;
       });
-      if (name) trimNote(`Trimmed to ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).w} × ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).h} to fill the half space: this ${name} is now loose; the library type did not change.`, before);
+      if (name) trimNote(`Trimmed to ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).w} × ${footprint({ footprintX: t.size[0], footprintY: t.size[1] }, t.rot).h} to fill the half space: this ${name} is no longer linked; the saved bin did not change.`, before);
       return;
     }
     const p = store.project, inst = current(p), q = inst?.placements[d.i], r = q && rectOf(p.library, q);

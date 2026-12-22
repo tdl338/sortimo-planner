@@ -78,7 +78,7 @@ test("T94: the library drawer has Library · n bins and closes; the Library butt
   await placeType(page, "2x1");
   await showLibrary(page); // K-04: the new bin is selected, so the right rail shows it until the library is asked for
   const drawer = page.locator("#lib-drawer");
-  await expect(drawer.locator("#lib-title")).toHaveText("Library · 1 saved type"); // O-06: counts types
+  await expect(drawer.locator("#lib-title")).toHaveText("Library · 1 saved bin"); // O-06: counts types
   await expect(drawer.getByRole("button", { name: "New bin in Workshop" })).toBeVisible();
   await drawer.getByRole("button", { name: "Close library" }).click();
   await expect(drawer).toBeHidden();

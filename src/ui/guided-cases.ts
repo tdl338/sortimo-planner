@@ -92,7 +92,7 @@ export function mountCasesStep(el: HTMLElement) {
       const at = spotOf(p, s), name = `spot-${s.id}`;
       const opt = (value: string, label: string, taker?: CaseInstance) =>
         `<label class="opt"><input type="radio" name="${name}" value="${value}"${at === value ? " checked" : ""}${taker ? " disabled" : ""}> ${esc(label)}${taker ? ` <span class="muted">(${esc(caseLabel(p, taker))} is there)</span>` : ""}</label>`;
-      return `<fieldset class="where" data-small="${s.id}"><legend>${esc(caseLabel(p, s))}</legend>` + opt("loose", "Loose") +
+      return `<fieldset class="where" data-small="${s.id}"><legend>${esc(caseLabel(p, s))}</legend>` + opt("loose", "Not linked") +
         lids.flatMap((l) => SIDES.map((side, i) => {
           const taker = p.cases.find((x) => x.id === l.lidSpots?.[i] && x.id !== s.id);
           return opt(`${l.id}:${i}`, `${side} on ${caseLabel(p, l)}`, taker);

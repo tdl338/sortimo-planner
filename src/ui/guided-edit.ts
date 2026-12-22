@@ -65,7 +65,7 @@ export function mountStepEditor(box: HTMLElement) {
       const btn = (t: [number, number] | null, sign: string, what: string) => `<button type="button" class="ghost"${t ? ` data-swap-size="${t[0]}x${t[1]}"` : " disabled"} aria-label="${name}: ${what}">${sign}</button>`;
       return `<div class="sz-axis"><span class="lbl" id="gl-sz-name-${a}">${name}</span><div class="step-row">${btn(m, "−", "smaller")}<output id="gl-sz-${a}" aria-labelledby="gl-sz-name-${a}">${a === "x" ? f.w : f.h}</output>${btn(pz, "+", "bigger")}</div></div>`; }).join("");
     box.innerHTML = `<h3 id="gl-edit-title">${esc(name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
-      <div class="sel-size gl-size" id="gl-size">${stepRow}</div>${pl.ref ? '<p class="muted small" id="gl-sz-loose">A new size makes this bin loose.</p>' : ""}
+      <div class="sel-size gl-size" id="gl-size">${stepRow}</div>${pl.ref ? '<p class="muted small" id="gl-sz-loose">A new size unlinks this bin from its saved bin.</p>' : ""}
       <h4>Label edge</h4>
       ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated })}
       <p class="muted small">${spec.label ? `Any edge works on any bin. ${bin ? `Applies to ${esc(name)}${copies > 1 ? " and its copies" : ""}.` : "Changes this bin only."}` : "The label shelf is off: turn it on in step 3."}</p>
@@ -122,7 +122,7 @@ export function mountStepEditor(box: HTMLElement) {
       inst.placements[sel.index] = { id: pl.id, x: pl.x, y: pl.y, rot, ref: { id: nb.id, version: latest(nb).n } };
       done = true;
     });
-    if (unlinked) offerUndo(`Unlinked from ${unlinked}. This bin is now loose; the library type did not change.`, sel.caseId, pl0.id, snapLinked!);
+    if (unlinked) offerUndo(`Unlinked from ${unlinked}. Only this bin changed; the saved bin did not.`, sel.caseId, pl0.id, snapLinked!);
     else if (done && sn && f0) offerUndo(`Removed ${f0.w} × ${f0.h}.`, sel.caseId, pl0.id, sn);
   });
   const off = onPlannerRender(() => { if (!box.isConnected) return off(); render(); });

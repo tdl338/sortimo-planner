@@ -37,7 +37,7 @@ test("three cards when opened from the Plan; Only this bin makes it loose and le
   await expect(page.locator("#sv-go")).toHaveText("Save this bin");
   await page.locator("#sv-go").click();
   expect(await st(page)).toEqual({ versions: [[1, true, 2]], q: [["q0", "v1", 0], ["q1", "loose", 2], ["q2", "v1", 4]] });
-  await expect(page.locator("#ws-chip .chip.loose")).toHaveText("loose");
+  await expect(page.locator("#ws-chip .chip.loose")).toHaveText("not linked");
 });
 
 test("Update v1 overwrites it in place for every bin on v1", async ({ page }) => {
@@ -84,7 +84,7 @@ test("O-7: Update stays on when a bin on v1 has no room for the new size; that b
   expect(st).toContain("loose");
   expect(st).toContain("linked");
   await page.click('button[data-tab="planner"]');
-  await expect(page.locator("#undo-bar")).toContainText("became loose");
+  await expect(page.locator("#undo-bar")).toContainText("no longer linked");
   await page.locator("#bar-undo").click();
   expect(await snap()).toBe(before);
 });

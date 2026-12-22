@@ -284,7 +284,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <label${eb ? "" : " hidden"}>Version<select id="ver-pick">
         ${(eb?.versions ?? []).map((v) => `<option value="${v.n}"${v.n === editing?.version ? " selected" : ""}>v${v.n}${v.note ? ` · ${escH(v.note)}` : ""}</option>`).join("")}</select></label>
       <div class="lib-actions">
-        <button class="primary" id="save-open" aria-haspopup="dialog">${icon("save")}${loose ? "Save as type…" : "Save…"}</button>
+        <button class="primary" id="save-open" aria-haspopup="dialog">${icon("save")}${loose ? "Save to library…" : "Save…"}</button>
         <span class="muted" id="lib-state"></span>
       </div>
     </div>
@@ -515,7 +515,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   function placeBar() {
     const p = store.project, L = looseNow();
     if (L) {
-      $("place-head").textContent = `Loose bin in ${caseLabel(p, L.c)}`;
+      $("place-head").textContent = `Bin in ${caseLabel(p, L.c)} (not linked)`;
       $("place-sub").textContent = [rowsCols(L.c, L.q), "changes apply at once"].filter(Boolean).join(" · ");
       $("export-btn").textContent = `Export this bin · ${fmtApprox(estimateMs(spec))}`;
       $<HTMLButtonElement>("place-btn").hidden = true;
@@ -577,11 +577,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     undo.hidden = true;
     if (L && loose) {
       const f = footprint(L.q.bin?.spec!, L.q.rot), st = loose.start;
-      $("ws-chip").innerHTML = `<span class="chip">${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}</span> <span class="chip ver loose">loose</span> <span class="chip" id="ws-place">${escH(caseLabel(store.project, L.c))} · ${planPlace(L.c.kind, { x: L.q.x, y: L.q.y, ...f })}</span>`;
+      $("ws-chip").innerHTML = `<span class="chip">${spec.footprintX} × ${spec.footprintY} · ${typeof spec.height === "number" ? `${spec.height} mm` : spec.height}</span> <span class="chip ver loose">not linked</span> <span class="chip" id="ws-place">${escH(caseLabel(store.project, L.c))} · ${planPlace(L.c.kind, { x: L.q.x, y: L.q.y, ...f })}</span>`;
       $("ws-chip").classList.remove("unsaved");
       undo.hidden = sameSpec(spec, st.spec) && L.q.x === st.x && L.q.y === st.y && L.q.rot === st.rot && (L.q.bin?.name ?? "") === (st.name ?? "");
       saveOpen.disabled = false;
-      libStateEl.textContent = "Not a saved type. Changes apply to this bin at once.";
+      libStateEl.textContent = "Not in the library. Changes apply to this bin at once.";
       return;
     }
     // I-13 header chips: the size and height, and the version this would save as.
@@ -741,7 +741,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       renameDesign(b, defaultName());
       for (const m of plan.moves) Object.assign(p.cases.find((c) => c.id === m.caseId)!.placements[m.i]!, m.at);
     });
-    if (plan.loose.length) offerUndo(`Updated ${designBin(eb).name} v${n}. ${plan.loose.length} bin${plan.loose.length === 1 ? "" : "s"} became loose.`, plan.loose[0]!.caseId, "", { at: -1, snap: null }, before);
+    if (plan.loose.length) offerUndo(`Updated ${designBin(eb).name} v${n}. ${plan.loose.length} bin${plan.loose.length === 1 ? "" : "s"} ${plan.loose.length === 1 ? "is" : "are"} no longer linked.`, plan.loose[0]!.caseId, "", { at: -1, snap: null }, before);
     remount();
   };
   // O-10 "Only this bin": it becomes loose with the changes; the type and its other bins stay.
@@ -793,7 +793,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       }
     }
     // O-7 (lead): a bin with no room for the new size becomes a loose copy at its current size; Update stays on.
-    const n2 = loose.length, blocked = n2 ? `${n2} bin${n2 === 1 ? " has" : "s have"} no room for ${spec.footprintX} × ${spec.footprintY} and become${n2 === 1 ? "s" : ""} loose: ${loose.map((l) => l.where).join("; ")}.` : "";
+    const n2 = loose.length, blocked = n2 ? `${n2} bin${n2 === 1 ? " has" : "s have"} no room for ${spec.footprintX} × ${spec.footprintY} and ${n2 === 1 ? "is" : "are"} no longer linked: ${loose.map((l) => l.where).join("; ")}.` : "";
     return { moves, blocked, loose };
   };
   const libNames = () => store.project.library.map((b) => designBin(b).name);
@@ -832,7 +832,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       $("sv-upd-sub").classList.toggle("warn-text", !!plan.blocked);
       const room = fp ? refit(fp.c.id, fp.q.id, spec) : null;
       thisRadio.disabled = !!fp && !room;
-      $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : `Becomes a loose bin. ${designBin(eb).name}${k > 1 ? ` and the other ${k - 1} bin${k === 2 ? "" : "s"}` : ""} stay${k > 1 ? "" : "s"} as ${k > 1 ? "they are" : "it is"}.`;
+      $("sv-this-sub").textContent = fp && !room ? `No room for ${spec.footprintX} × ${spec.footprintY} here.` : `No longer linked. ${designBin(eb).name}${k > 1 ? ` and the other ${k - 1} bin${k === 2 ? "" : "s"}` : ""} stay${k > 1 ? "" : "s"} as ${k > 1 ? "they are" : "it is"}.`;
     }
     for (const r of [updRadio, thisRadio]) if (r.checked && (r.disabled || r.closest<HTMLElement>(".sv-card")!.hidden)) svDlg.querySelector<HTMLInputElement>('input[value="version"]')!.checked = true;
     const verRadio = svDlg.querySelector<HTMLInputElement>('input[value="version"]')!;
@@ -874,11 +874,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const typeName = () => { const n = $<HTMLInputElement>("sv-name").value.trim() || defaultName(), taken = store.project.library.map((b) => designBin(b).name); return taken.includes(n) ? copyName(n, taken) : n; };
   const typeSync = () => {
     const n = $<HTMLInputElement>("sv-name").value.trim() || defaultName(), t = typeName(), note = $("sv-name-note");
-    note.textContent = t !== n ? `${n} is taken; this type will be ${t}.` : "";
+    note.textContent = t !== n ? `${n} is taken; this bin will be saved as ${t}.` : "";
     note.hidden = t === n;
     const m = matches();
     $("sv-link-row").hidden = !m.length;
-    $("sv-link-text").textContent = `Also link ${m.length} identical loose bin${m.length === 1 ? "" : "s"}`;
+    $("sv-link-text").textContent = `Also link ${m.length} identical bin${m.length === 1 ? "" : "s"} that ${m.length === 1 ? "is" : "are"} not linked`;
     // O-6: one box per bin, all ticked to start; the top box ticks or unticks them all.
     const off = new Set([...$("sv-link-list").querySelectorAll<HTMLInputElement>("input:not(:checked)")].map((i) => i.value));
     $("sv-link-list").innerHTML = m.map((x) => `<li><label class="check"><input type="checkbox" value="${escH(x.id)}"${off.has(x.id) ? "" : " checked"}> ${escH(x.where)}</label></li>`).join("")
@@ -930,13 +930,13 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       $<HTMLInputElement>("sv-name").value = nameIn.value.trim() || defaultName();
       $<HTMLInputElement>("sv-link").checked = true; $("sv-link-list").innerHTML = "";
       $("sv-modes").hidden = true;
-      $("sv-title").textContent = "Save as type";
+      $("sv-title").textContent = "Save to library";
       { // O-6: what it adds, then the spec in one line
         const nx = zoneRatios(spec.zonesX).values.length, ny = zoneRatios(spec.zonesY).values.length, h = typeof spec.height === "number" ? `${spec.height} mm` : spec.height;
         $("sv-summary").innerHTML = `<p>Adds this bin to the library at v1, so you can place it again.</p><p class="muted sv-spec">${spec.footprintX} × ${spec.footprintY} · ${h} · ${nx} column${nx === 1 ? "" : "s"}, ${ny} row${ny === 1 ? "" : "s"}${spec.label ? ` · label at the ${EDGE_LABEL[spec.labelEdge]}` : ""}</p>`;
       }
       $("sv-warn").hidden = true;
-      svGo.textContent = "Save type";
+      svGo.textContent = "Save to library";
       typeSync();
       svDlg.showModal();
       return;

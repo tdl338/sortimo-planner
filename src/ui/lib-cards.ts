@@ -43,7 +43,7 @@ export interface CardOpts {
 
 export function libCardsHtml(p: Project, o: CardOpts): string {
   // O-06: the library holds saved types only; bins on the plan don't need one.
-  if (p.library.length === 0) return `<li class="lib-empty muted"><b>No saved types yet.</b><br>Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save as type.</li>`;
+  if (p.library.length === 0) return `<li class="lib-empty muted"><b>No saved bins yet.</b><br>Bins on the plan don't need one. To reuse a bin, open it in the Workshop and choose Save to library.</li>`;
   return p.library.map((b) => {
     const v = latest(b), s = v.bin.spec, nm = designBin(b).name;
     // A too-tall bin is not placeable here, free spot or not.

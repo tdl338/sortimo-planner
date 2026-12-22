@@ -53,7 +53,7 @@ test("a 1 x 1 dropped on the 120's half column lands as 0.5 x 1 at x 0; the ghos
   await dragHold(page, '#lib-list li.lib-card[data-bin="w"]', h2.x + h2.width / 2, h2.y + h2.height * 0.3);
   await expect(page.locator("#drop-ghost.trim")).toHaveAttribute("data-size", "0.5x1");
   await drop(page);
-  await expect(page.locator("#place-note")).toContainText("Trimmed to 0.5 × 1 to fill the half space: this WAGO is now loose; the library type did not change.");
+  await expect(page.locator("#place-note")).toContainText("Trimmed to 0.5 × 1 to fill the half space: this WAGO is no longer linked; the saved bin did not change.");
   let p2 = await project(page);
   expect(p2.library.map((b) => `${b.versions.at(-1)!.bin.name} ${b.versions.at(-1)!.bin.spec.footprintX}x${b.versions.at(-1)!.bin.spec.footprintY}`)).toEqual(["WAGO 1x1"]);
   expect(p2.cases[0]!.placements.map((q) => [q.ref?.id, q.bin?.name, q.x])).toEqual([[undefined, "WAGO", 0]]);

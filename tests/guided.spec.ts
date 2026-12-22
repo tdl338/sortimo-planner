@@ -487,8 +487,8 @@ test("O-12 step 3: a loose bin changes at once, the footer says Next bin, Save a
   await reloadFresh(page);
   const g = page.locator("#guided .step-bins"), next = page.locator("#guided-next");
   await expect(g.locator(".bin-chip.current")).toHaveText(["Ferrules"]);
-  await expect(g.locator(".gb-bin .chip.ver.loose")).toHaveText("loose");
-  await expect(g.locator("#gb-status")).toHaveText("Loose bin. Changes apply to this bin at once.");
+  await expect(g.locator(".gb-bin .chip.ver.loose")).toHaveText("not linked");
+  await expect(g.locator("#gb-status")).toHaveText("Not linked. Changes apply to this bin at once.");
   await expect(next).toHaveText("Next bin");
   await g.getByRole("button", { name: "Across: one space more" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].bin.spec.zonesX)).toBe("1,1");
@@ -504,7 +504,7 @@ test("O-12 step 3: a loose bin changes at once, the footer says Next bin, Save a
   await g.locator("#gb-save-type").click();
   await expect(page).toHaveURL(/#workshop$/);
   await expect(page.locator("#save-dialog")).toBeVisible();
-  await expect(page.locator("#sv-title")).toHaveText("Save as type");
+  await expect(page.locator("#sv-title")).toHaveText("Save to library");
   await expect(page.locator("#sv-name")).toHaveValue("Ferrules");
 });
 

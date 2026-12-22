@@ -78,7 +78,7 @@ test("resizing a linked bin unlinks it (loose copy of its settings, name and col
   expect([q.ref?.id, q.bin!.name, q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([undefined, "2x2", 2, 3]);
   const barEl = page.locator("#undo-bar");
   await expect(barEl).toHaveAttribute("role", "status");
-  await expect(barEl).toContainText("Unlinked from 2x2 v1. This bin is now loose; the library type did not change.");
+  await expect(barEl).toContainText("Unlinked from 2x2 v1. Only this bin changed; the saved bin did not.");
   await expect(barEl.locator(".bar-icon")).toHaveCount(1);
   await expect(page.locator("#legend")).toHaveCount(0); // the bar takes the legend's place
   const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec.footprintY);
