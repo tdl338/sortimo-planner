@@ -1159,7 +1159,7 @@ dialog .row > button { height:40px; }
 .dv-top-svg .dv-edge { fill:var(--muted); font-weight:700; text-anchor:middle; dominant-baseline:central; }
 .dv-top-svg .dv-shelf-t { font-weight:700; text-anchor:middle; dominant-baseline:central; }
 .dv-top-svg .dv-holder { fill:#fff; stroke:var(--ink); }
-.dv-top-svg .dv-holder.nofit { fill:#f6d5d5; stroke:#a12d2d; }
+.dv-top-svg .dv-holder.nofit { stroke:#a12d2d; }
 .dv-top-svg .dv-holder-t { fill:var(--ink); text-anchor:middle; dominant-baseline:central; }
 /* A35: Share link reports at the button. Both labels share one cell, so the swap never changes the button's width. */
 .share-label { display:inline-grid; white-space:nowrap; }
@@ -1256,3 +1256,6 @@ dialog.gl-save h3 { margin:0 0 6px; }
 }
 .dv-top-svg .dv-bar:focus { outline:none; }
 .dv-top-svg .dv-bar:focus-visible { fill:var(--accent); fill-opacity:.35; stroke:var(--accent); stroke-width:2px; vector-effect:non-scaling-stroke; }
+.dv-nofit { width:100%; max-width:520px; box-sizing:border-box; background:var(--bad-l); border:1px solid var(--bad); border-radius:10px; padding:8px 12px; font-size:13px; color:var(--bad); }
+.dv-nofit[hidden] { display:none; }
+.dv-nofit p { margin:0; }

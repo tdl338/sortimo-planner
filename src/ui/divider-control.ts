@@ -227,6 +227,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   }
   // N-04a: card holders at their real place, shown only.
   const { faces } = faceStatuses(s, plan);
+  out.push(`<defs><pattern id="${idp}-hatch" patternUnits="userSpaceOnUse" width="${n2(4 * k)}" height="${n2(4 * k)}" patternTransform="rotate(45)"><rect width="${n2(4 * k)}" height="${n2(4 * k)}" fill="#f6d5d5"/><rect width="${n2(1.5 * k)}" height="${n2(4 * k)}" fill="#a12d2d"/></pattern></defs>`);
   for (const cell of plan.cells) for (const f of innerFaces(plan, cell.i, cell.j)) {
     const key = `${cell.i},${cell.j},${f}`, st = faces.get(key);
     if (!st?.placed) continue;
@@ -236,7 +237,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     const [x0, y0, x1, y1] = vert
       ? (f === "left" ? [cell.x0, mid - len / 2, cell.x0 + dep, mid + len / 2] : [cell.x1 - dep, mid - len / 2, cell.x1, mid + len / 2])
       : (f === "front" ? [mid - len / 2, cell.y0, mid + len / 2, cell.y0 + dep] : [mid - len / 2, cell.y1 - dep, mid + len / 2, cell.y1]);
-    out.push(`<rect class="dv-holder${st.ok ? "" : " nofit"}" data-holder="${key}" ${rect(x0, y0, x1, y1)} rx="${n2(dep * 0.2)}" stroke-width="${n2(1.25 * k)}"/>`);
+    out.push(`<rect class="dv-holder${st.ok ? "" : " nofit"}" data-holder="${key}"${st.ok ? "" : ` fill="url(#${idp}-hatch)"`} ${rect(x0, y0, x1, y1)} rx="${n2(dep * 0.2)}" stroke-width="${n2(1.25 * k)}"/>`);
     const txt = holderTextOf(s, key) || s.cardText.trim();
     const fs = Math.min(dep * 0.8, 9 * k), cx = (x0 + x1) / 2, cy = Y((y0 + y1) / 2);
     if (txt && st.ok && txt.length * fs * CHAR_EM < len) out.push(`<text class="dv-holder-t" x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}"${vert ? ` transform="rotate(-90 ${n2(cx)} ${n2(cy)})"` : ""}>${esc(txt)}</text>`);
@@ -330,6 +331,20 @@ export function dividerBarHtml(spec: BinSpec, sel: { a: Axis; k: number } | null
  * a finger needs about 20 mm (at the label edge, counted under the shelf), and a scoop that is deeper than
  * the space along its wall leaves no flat floor.
  */
+/** N-07a: one line per placed card holder with no room for a card, named as Card holders names spaces. */
+export function noFitLines(spec: BinSpec): string[] {
+  const s = withDefaults(spec), plan = planOf(s), { results } = faceStatuses(s, plan);
+  const colName = (i: number, n: number) => (i === 0 ? "Left column" : i === n - 1 ? "Right column" : n === 3 ? "Middle column" : `Column ${i + 1}`);
+  const rowName = (j: number, n: number) => (j === 0 ? "Handle row" : j === n - 1 ? "Hinge row" : n === 3 ? "Middle row" : `Row ${j + 1}`);
+  return results.flatMap((r) => {
+    const m = /compartment \[(\d+), (\d+)\] \w+ side has ([\d.]+) mm clear.*\((\d+) mm\) needs (\d+) mm/.exec(r.reason);
+    if (r.ok || !m) return [];
+    const i = Number(m[1]), j = Number(m[2]);
+    const where = [plan.nx > 1 ? colName(i, plan.nx) : "", plan.ny > 1 ? rowName(j, plan.ny) : ""].filter(Boolean).join(", ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+    return [`No card fits in ${where || "this bin"}: ${m[3]} mm clear, the ${m[4]} mm card needs ${m[5]} mm.`];
+  });
+}
+
 export function narrowWarnings(spec: BinSpec): { lines: string[]; cols: number[]; rows: number[] } {
   const s = withDefaults(spec), plan = planOf(s);
   const colW = Array.from({ length: plan.nx }, (_, i) => { const c = plan.cells.find((q) => q.i === i && q.j === 0)!; return c.x1 - c.x0; });

@@ -20,7 +20,7 @@ import { createBinPreview, type BinPreview, type PreviewView } from "./bin-previ
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
-import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
+import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, noFitLines, openDivState, topSvg, updateDividerBlocks, wireDividerBlocks, type DivChange, type DivState, type TopOpts } from "./divider-control.ts";
 import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
 import type { Axis } from "../model/dividers.ts";
 
@@ -183,7 +183,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       </div>
       <ul class="issues" id="issues"></ul>
       <div class="ws-pane" id="pane-holders" data-pane="holders"${wsView === "holders" ? "" : " hidden"}><div id="label-picker" data-testid="label-picker"></div></div>
-      <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><div class="dv-dbar" id="dv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="dv-warn" data-testid="dv-warn" role="status" hidden></div><p class="dv-note muted" id="dv-note" data-testid="dv-note" role="status"></p><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
+      <div class="ws-pane" id="pane-top" data-pane="top"${wsView === "top" ? "" : " hidden"}><figure class="dv-top" id="dv-top" data-testid="dv-top"><div class="dv-top-box" id="dv-top-box"></div><div class="dv-dbar" id="dv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="dv-warn" data-testid="dv-warn" role="status" hidden></div><div class="dv-nofit" id="dv-nofit" data-testid="dv-nofit" role="status" hidden></div><p class="dv-note muted" id="dv-note" data-testid="dv-note" role="status"></p><figcaption class="muted">mm, inside, at the floor</figcaption></figure></div>
       <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" || wsView === "top" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
           <figcaption class="muted" id="bin-preview-cap">drawn in the browser, no render</figcaption></figure>
@@ -310,6 +310,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       bar.innerHTML = h; bar.hidden = !h;
       const wl = narrowWarnings(s).lines, wb = $("dv-warn");
       wb.innerHTML = wl.map((l) => `<p>${escH(l)}</p>`).join(""); wb.hidden = !wl.length;
+      const nf = noFitLines(s), nb = $("dv-nofit");
+      nb.innerHTML = nf.map((l) => `<p>${escH(l)}</p>`).join(""); nb.hidden = !nf.length;
     }
     return t.scale;
   }
@@ -335,6 +337,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     onMode: (_a, m) => { if (m === "custom") showView("top"); },
   });
 
+  let lastIssues: ReturnType<typeof checkBin> = [];
+  // N-07a: while Top shows, the red box under the drawing replaces checkBin's own no-room holder lines.
+  const showIssues = () => {
+    const shown = wsView === "top" && noFitLines(spec).length ? lastIssues.filter((i) => !(i.code === "divider-label" && / mm clear/.test(i.message))) : lastIssues;
+    issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
+  };
   const showView = (v: WsView) => {
     wsView = v;
     // K-05: one segment, 3D · Top · Section · Card holders; the first three are views of the 3D pane.
@@ -342,6 +350,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     el.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== pane));
     if (v === "3d" || v === "section") preview?.setView(v);
     if (v === "top") drawTop();
+    showIssues();
     el.querySelectorAll<HTMLInputElement>('input[name="wsView"]').forEach((r) => (r.checked = r.value === v));
   };
   $("ws-view").addEventListener("change", (e) => showView((e.target as HTMLInputElement).value as WsView));
@@ -399,7 +408,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const fitsBed = (fx <= bedX && fy <= bedY) || (fy <= bedX && fx <= bedY);
     $("size-mm").textContent = `${fx} × ${fy} mm · ${fitsBed ? "fits" : "does not fit"} print bed ${bedX} × ${bedY}`;
     $("size-line").classList.toggle("warn", !fitsBed);
-    issuesEl.replaceChildren(...issues.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: i.message })));
+    lastIssues = issues; showIssues();
     renderBtn.disabled = issues.some((i) => i.level === "block");
     applyLoose();
     libState();
