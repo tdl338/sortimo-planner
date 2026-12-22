@@ -63,8 +63,36 @@ test("O-07b: a new bin places loose at once; Save as type on a loose bin links i
   await page.fill("#bin-name", "Washers");
   await page.locator("#bin-name").press("Tab");
   await page.locator("#save-open").click();
+  await expect(page.locator("#sv-link-row")).toBeHidden(); // no identical loose bins
   await page.locator("#sv-go").click();
   q = await q0(page);
   const lib = await page.evaluate(() => (window as any).sortimo.store.project.library.map((b: any) => b.name));
   expect([q.binId !== undefined, q.version, q.spec, lib]).toEqual([true, 1, undefined, ["Washers"]]);
+});
+
+test("O-08: Save as type links identical loose bins (ticked), takes a free name, says so in the bar", async ({ page }) => {
+  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
+    const D = (window as any).sortimo.DEFAULT_BIN, spec = (x: number, y: number, o = {}) => ({ ...D, footprintX: x, footprintY: y, ...o });
+    p.library.push({ id: "t", name: "Ferrules", versions: [{ n: 1, spec: spec(1, 1), createdAt: "2026-01-01T00:00:00Z" }] });
+    p.cases[0].placements.push(
+      { id: "a", spec: spec(2, 2), name: "Ferrules", x: 0, y: 0, rot: 0 },
+      { id: "b", spec: spec(2, 2), x: 2, y: 0, rot: 90 },
+      { id: "c", spec: spec(2, 2, { magnets: false }), x: 4, y: 0, rot: 0 });
+  }));
+  await page.locator("#grid g.bin").nth(0).click();
+  await page.getByRole("button", { name: "Edit in Workshop" }).click();
+  await page.locator("#save-open").click();
+  await expect(page.locator("#sv-title")).toHaveText("Save as type");
+  await expect(page.locator("#sv-name")).toHaveValue("Ferrules");
+  await expect(page.locator("#sv-name-note")).toHaveText("Ferrules is taken; this type will be Ferrules (2).");
+  await expect(page.locator("#sv-link-text")).toHaveText("Also link 1 identical loose bin"); // c differs (magnets)
+  await expect(page.locator("#sv-link")).toBeChecked();
+  await expect(page.locator("#sv-go")).toHaveText("Save type");
+  await page.locator("#sv-go").click();
+  const st = await page.evaluate(() => { const p = (window as any).sortimo.store.project; return { lib: p.library.map((b: any) => b.name), q: p.cases[0].placements.map((q: any) => [q.id, q.binId ?? "loose", q.rot]) }; });
+  expect(st.lib).toEqual(["Ferrules", "Ferrules (2)"]);
+  const tid = st.q[0][1];
+  expect(st.q).toEqual([["a", tid, 0], ["b", tid, 90], ["c", "loose", 0]]);
+  await page.click('button[data-tab="planner"]');
+  await expect(page.locator("#undo-bar")).toContainText("Saved Ferrules (2). 2 bins linked.");
 });

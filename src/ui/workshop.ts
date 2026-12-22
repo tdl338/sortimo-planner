@@ -10,7 +10,8 @@ import { DEFAULT_BIN, EDGE_LABEL, zoneRatios, cardsOf, checkBin, checkDividerLab
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
 import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, tooTallFor, type Rot } from "../model/layout.ts";
-import { fitFor } from "../model/resize.ts";
+import { fitFor, flipInside } from "../model/resize.ts";
+import { offerUndo } from "./planner.ts";
 import { planPlace } from "../model/cases.ts";
 import { addBin, addVersion, latest, copiesBehind, copyName, sameSpec, specChanges, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
@@ -133,6 +134,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         <label class="sv-card"><input type="radio" name="svMode" value="version" checked> <span class="sv-card-text"><span id="sv-ver-text"></span><small class="muted" id="sv-ver-sub"></small></span></label>
         <label class="sv-card"><input type="radio" name="svMode" value="new"> <span class="sv-card-text"><span id="sv-new-text"></span><small class="muted" id="sv-new-sub">A new library bin at v1. Nothing placed changes.</small></span></label>
       </fieldset>
+      <div id="sv-type" class="sv-type" hidden>
+        <label>Name<input id="sv-name" autocomplete="off"></label>
+        <p class="muted small" id="sv-name-note" hidden></p>
+        <label class="check" id="sv-link-row"><input type="checkbox" id="sv-link" checked> <span id="sv-link-text"></span></label>
+        <ul class="muted small sv-link-list" id="sv-link-list"></ul>
+      </div>
       <label class="sv-note">Version note<input id="ver-note" placeholder="optional"></label>
       <ul id="sv-warn" class="issues sv-warn"></ul>
       <div class="row">
@@ -619,6 +626,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const svMode = () => (svDlg.querySelector<HTMLInputElement>('input[name="svMode"]:checked')?.value ?? "new") as "version" | "new";
   const libNames = () => store.project.library.map((b) => b.name);
   const svSync = () => {
+    if (looseNow()) return; // O-08: Save as type has its own text (typeSync)
     const opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
     const mode = eb ? svMode() : "new";
     const next = eb ? latest(eb).n + 1 : 1;
@@ -655,8 +663,69 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   // between a phone tap's touchstart and click, and iOS WebKit then drops the click: Save needed a second tap.
   svDlg.addEventListener("change", (e) => { if (e.target !== noteIn) svSync(); });
   nameIn.addEventListener("input", () => { if (svDlg.open) svSync(); });
+  // O-08: loose bins with equal settings (all fields, so card texts count), in any case and any turn.
+  const matches = () => {
+    const L = looseNow(), p = store.project;
+    if (!L) return [];
+    return p.cases.flatMap((c) => c.placements.flatMap((q) => {
+      if (!q.spec || q.id === L.q.id) return [];
+      const same = sameSpec(withDefaults(q.spec), spec), flip = !same && sameSpec(flipInside(withDefaults(q.spec)), spec);
+      if (!same && !flip) return [];
+      return [{ caseId: c.id, id: q.id, flip, where: `${caseLabel(p, c)}, ${planPlace(c.kind, { x: q.x, y: q.y, ...footprint(q.spec, q.rot) })}` }];
+    }));
+  };
+  const typeName = () => { const n = $<HTMLInputElement>("sv-name").value.trim() || defaultName(), taken = store.project.library.map((b) => b.name); return taken.includes(n) ? copyName(n, taken) : n; };
+  const typeSync = () => {
+    const n = $<HTMLInputElement>("sv-name").value.trim() || defaultName(), t = typeName(), note = $("sv-name-note");
+    note.textContent = t !== n ? `${n} is taken; this type will be ${t}.` : "";
+    note.hidden = t === n;
+    const m = matches();
+    $("sv-link-row").hidden = !m.length;
+    $("sv-link-text").textContent = `Also link ${m.length} identical loose bin${m.length === 1 ? "" : "s"}`;
+    $("sv-link-list").innerHTML = m.map((x) => `<li>${escH(x.where)}</li>`).join("");
+    $("sv-link-list").hidden = !m.length;
+  };
+  $("sv-name").addEventListener("input", typeSync);
+  const saveType = () => {
+    read();
+    const L = looseNow();
+    if (!L) return;
+    const id = newId("bin"), name = typeName(), link = $<HTMLInputElement>("sv-link").checked ? matches() : [];
+    store.update((p) => {
+      const b = addBin(p, id, name, spec);
+      const c0 = p.cases.find((c) => c.id === L.c.id)!, q0 = c0.placements.find((x) => x.id === L.q.id)!;
+      b.tint = binTint({ name: placed(p, q0)?.name ?? name, tint: q0.tint });
+      const linkAt = (caseId: string, qid: string, flip: boolean) => {
+        const c = p.cases.find((x) => x.id === caseId)!, i = c.placements.findIndex((x) => x.id === qid), q = c.placements[i]!;
+        // A match that is the same bin turned 180° (its inside flipped) links at the other turn.
+        c.placements[i] = { id: q.id, binId: id, version: 1, x: q.x, y: q.y, rot: (flip ? (q.rot + 180) % 360 : q.rot) as Rot };
+      };
+      linkAt(L.c.id, L.q.id, false);
+      for (const m of link) linkAt(m.caseId, m.id, m.flip);
+    });
+    loose = null;
+    editing = { binId: id, version: 1 };
+    const n = 1 + link.length;
+    offerUndo(`Saved ${name}. ${n} bin${n === 1 ? "" : "s"} linked.`, L.c.id, "", { at: -1, snap: null });
+    remount();
+  };
   saveOpen.onclick = () => {
     read();
+    const typeMode = !!looseNow();
+    $("sv-type").hidden = !typeMode;
+    svDlg.querySelector<HTMLElement>(".sv-note")!.hidden = typeMode;
+    if (typeMode) {
+      $<HTMLInputElement>("sv-name").value = nameIn.value.trim() || defaultName();
+      $<HTMLInputElement>("sv-link").checked = true;
+      $("sv-modes").hidden = true;
+      $("sv-title").textContent = "Save as type";
+      $("sv-summary").innerHTML = `<p>${spec.footprintX} × ${spec.footprintY} cells, ${heightMm(spec.height)} mm tall. It becomes v1; this bin links to it.</p>`;
+      $("sv-warn").hidden = true;
+      svGo.textContent = "Save type";
+      typeSync();
+      svDlg.showModal();
+      return;
+    }
     noteIn.value = "";
     const verRadio = svDlg.querySelector<HTMLInputElement>('input[value="version"]')!;
     verRadio.disabled = false;
@@ -667,6 +736,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   };
   $("sv-cancel").onclick = () => svDlg.close();
   svGo.onclick = () => {
+    if (looseNow()) { svDlg.close(); saveType(); return; }
     const note = noteIn.value.trim();
     const mode = eb ? svMode() : "new";
     svDlg.close();
