@@ -13,7 +13,7 @@ async function start(page: Page) {
   await expect(page.locator("#engine")).not.toContainText("Loading", { timeout: 90_000 });
 }
 
-/** A case with two bins, one of them oversize for its spot (the error state). */
+/** A case with two placed bins; the size palette shows the too-big-for-the-bed warning. */
 async function project(page: Page) {
   await page.click('[data-add-case="320"]');
   await page.click("#quick-add button");
