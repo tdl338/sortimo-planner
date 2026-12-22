@@ -674,7 +674,7 @@ dialog .row { gap:10px; justify-content:flex-end; }
 .set-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .set-head h2 { margin:0; }
 .settings form.bin.grouped legend { grid-column:1/-1; } /* the floated legend is a grid item: keep it on its own row */
-.settings form.bin.grouped fieldset.grp { align-items:start; }
+.settings form.bin.grouped fieldset.grp { grid-template-columns:minmax(0,1fr); }
 .settings form.bin.grouped .lbl { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
 @media (min-width: 1000px) and (min-height: 600px) {
   :root { --top-h:110px; }

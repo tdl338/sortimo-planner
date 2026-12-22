@@ -1,6 +1,6 @@
 // T202 (A52): defaults for new bins, kept in this browser. Spec: a52-settings.md, tests 1-6 and each default.
 import { test, expect, type Page } from "./base";
-import { reloadFresh, goHash, showLibrary } from "./reload";
+import { reloadFresh, goHash, showLibrary, addTypes, placeType } from "./reload";
 
 type Spec = Record<string, unknown> & { footprintX: number; footprintY: number; wallThickness: number; dividerThickness: number; labelStyle: string };
 type Pl = { ref?: { id: string; version: number }; bin?: { spec: Spec }; x: number; y: number };
@@ -141,7 +141,7 @@ test("stored 2.0 / 2.0: a 1.5 bin already there, an old file and a link stay 1.5
   expect((await placedSpecs(page)).map(walls)).toEqual([[1.5, 1.5], [1.5, 1.5]]);
 });
 
-test("the Workshop draft takes a change only while untouched; a saved type and a loose bin never", async ({ page }) => {
+test("the Workshop draft takes a change only while untouched; a touched draft or a loose bin never", async ({ page }) => {
   await goHash(page, "./#workshop");
   await saveWalls(page);
   await goHash(page, "./#workshop");
@@ -164,6 +164,25 @@ test("the Workshop draft takes a change only while untouched; a saved type and a
   await goHash(page, "./#workshop");
   expect(await wsValue(page, "wallThickness")).toBe("2.2");
   expect((await placedSpecs(page)).map((s) => s.wallThickness)).toEqual([2.2]);
+});
+
+// A 1 x 1 whose spec equals a new bin's: only the "is it a draft" guard keeps Settings off it.
+for (const what of ["a loose bin", "a saved type"])
+test(`the Workshop keeps ${what} that looks like a new bin`, async ({ page }) => {
+  await page.click('[data-add-case="320"]');
+  if (what === "a loose bin") {
+    await page.click('#size-palette [data-size="1x1"]');
+    await page.click("#edit-loose");
+  } else {
+    await addTypes(page, [[1, 1]]);
+    await placeType(page, "1x1");
+    await page.click("#edit");
+  }
+  await expect(page.locator('#bin-form input[name="wallThickness"]')).toHaveValue("1.5");
+  await goHash(page, "./#settings");
+  await setField(page, "wallThickness", "2.4");
+  await goHash(page, "./#workshop");
+  expect(await wsValue(page, "wallThickness")).toBe("1.5");
 });
 
 test("every default is saved, shown again after a reload, and reaches a new bin", async ({ page }) => {
