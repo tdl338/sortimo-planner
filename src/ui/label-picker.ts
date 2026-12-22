@@ -75,9 +75,9 @@ export function labelPickerHtml(spec: BinSpec, o: { rotated?: string } = {}): st
         ${o.rotated ? `<p class="ep-rotated" role="note" data-needs="label"><span><b>Rotated to fit.</b> ${o.rotated} The label edge is your choice, separate from the rotation.</span></p>` : ""}
         <p class="muted lp-help">The handle row is at the bottom of the drawing, the hinge row at the top.</p>
       </section>
+      <section class="lp-picked" aria-label="Picked compartment" hidden><h4 class="lp-list-h">Picked compartment · <span class="lp-picked-name"></span></h4><ul class="lp-faces" aria-label="Faces of the picked compartment"></ul></section>
       <div class="lp-legacy" hidden>
         <input name="cardText" form="bin-form" maxlength="30">
-      <section class="lp-picked" aria-label="Picked compartment" hidden><h4 class="lp-list-h">Picked compartment · <span class="lp-picked-name"></span></h4><ul class="lp-faces" aria-label="Faces of the picked compartment"></ul></section>
       <p class="lp-status" aria-live="polite"></p>
       <section class="lp-sec lp-edge-sec" aria-label="Bin edge label">
         <h4 class="lp-list-h">Bin edge label</h4>

@@ -44,9 +44,12 @@ export function faceKind(spec: BinSpec, a: { i: number; j: number; f: Face }): "
 /** The place in words: "Left column, middle row · right divider" (never the [col, row] pair). */
 export function placeName(spec: BinSpec, a: { i: number; j: number; f: Face }): string {
   const { nx, ny } = planOf(spec);
-  const col = nx === 1 ? "" : nx === 2 ? ["Left", "Right"][a.i]! : nx === 3 ? ["Left", "Middle", "Right"][a.i]! : `Column ${a.i + 1}`;
-  const row = ny === 1 ? "" : ny === 2 ? ["front", "back"][a.j]! : ny === 3 ? ["front", "middle", "back"][a.j]! : `row ${a.j + 1}`;
-  const where = [col && `${col} column`, row && (col ? `${row} row` : `${row[0]!.toUpperCase()}${row.slice(1)} row`)].filter(Boolean).join(", ");
+  // The screen's words (cellName in ui/label-picker.ts): the first row is the handle row, the last the hinge row.
+  const col = nx === 1 ? "" : a.i === 0 ? "Left" : a.i === nx - 1 ? "Right" : nx === 3 ? "Middle" : `Column ${a.i + 1}`;
+  const row = ny === 1 ? "" : a.j === 0 ? "handle" : a.j === ny - 1 ? "hinge" : ny === 3 ? "middle" : `row ${a.j + 1}`;
+  const rowName = row.startsWith("row ") ? row : row && `${row} row`;
+  const colName = col.startsWith("Column ") ? col : col && `${col} column`;
+  const where = [colName, colName ? rowName : rowName && `${rowName[0]!.toUpperCase()}${rowName.slice(1)}`].filter(Boolean).join(", ");
   const side = faceKind(spec, a) === "wall" ? `${EDGE_LABEL[a.f]} wall` : `${EDGE_LABEL[a.f]} divider`;
   return where ? `${where} · ${side}` : `${side[0]!.toUpperCase()}${side.slice(1)}`;
 }
