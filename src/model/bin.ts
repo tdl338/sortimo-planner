@@ -2,7 +2,6 @@
 // generator branch pinned in vendor/sortimo. See docs/architecture.md §3.
 import { CASES, CELL_MM, type CaseKind } from "./cases.ts";
 import type { Limits } from "./plan.ts";
-import { dividerHolders, dividerTops, parseEntries, type Holder } from "./holders.ts";
 
 export type Edge = "back" | "front" | "left" | "right";
 /** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
@@ -176,7 +175,6 @@ export const currentLimits = (): Limits | null => limitsSource();
 const TAPER = 2.5, FLOOR = BIN_FLOOR_MM;
 /** A grid unit's outer size at the rim, mm (dimensions.scad `top`). */
 export const TOP = 51.75;
-const EDGES: Edge[] = ["front", "back", "left", "right"];
 const strip = (t: string) => t.replace(/^ +| +$/g, ""); // str_strip(t, " ") only strips spaces
 
 /** BOSL2 parse_num for the shapes a zone ratio can take: "2", "1.5", "3/4", "1e1". NaN when it can't be read. */
@@ -245,28 +243,6 @@ export function geometry(s: BinSpec): Geometry {
   };
 }
 
-/** One divider label entry as the generator handles it (holders.ts): ok with the holder's place, or skipped with the reason. */
-export type DividerLabelResult = Holder;
-
-/**
- * _divider_holders: what the generator does with each divider label entry. An entry it skips
- * (it only WARNs and renders the bin without that holder) comes back with ok = false and the reason.
- */
-export function checkDividerLabels(spec: BinSpec): DividerLabelResult[] {
-  const s = withDefaults(spec);
-  const g = geometry(s);
-  const scoops = EDGES.filter((e) => ({ front: s.scoopFront, back: s.scoopBack, left: s.scoopLeft, right: s.scoopRight })[e]);
-  const fp: [number, number] = [s.footprintX, s.footprintY];
-  const tops = dividerTops({ footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop,
-    label: s.label, labelEdge: s.labelEdge, labelH: s.labelHeight, drop: g.drop,
-    vslot: g.vslot, wt: g.wall, dt: g.divider });
-  return dividerHolders({
-    footprint: fp, zonesX: s.zonesX, zonesY: s.zonesY, height: g.body, divTop: g.divTop, wallTop: s.label ? g.body - 1 : g.body, // T230
-    lens: [...CARD_LENGTHS].sort((a, b) => b - a), cardDepth: s.cardDepth, cardThickness: s.cardThickness,
-    labelEdge: s.label ? s.labelEdge : "", labelH: s.labelHeight, scoops, scoopR: s.scoopRadius, lip: s.stackingLip, tops,
-    vslot: g.vslot, wt: g.wall, dt: g.divider,
-  }, parseEntries(s.dividerLabels));
-}
 
 /** Checks the generator can't do (it doesn't know the case or the printer), plus its own asserts and WARNINGs. */
 /** Largest bin is 8 x 6 cells (G-05): the short side may be at most 6. */
@@ -348,18 +324,3 @@ export const holderCardText = (s: BinSpec, key: string): string => holderTextOf(
 
 export interface CardNeed { text: string; length: CardLength; size: number; count: number; source: "holder" | "slot" }
 
-/**
- * The printed cards this bin needs: one per divider holder the generator builds (the longest card that fits,
- * as checkDividerLabels says), plus one for the label slot. Same text and length are one entry with a count.
- */
-export function cardsOf(spec: BinSpec): CardNeed[] {
-  const s = withDefaults(spec), out: CardNeed[] = [];
-  const add = (text: string, length: CardLength, source: CardNeed["source"]) => {
-    const hit = out.find((c) => c.text === text && c.length === length && c.source === source);
-    if (hit) hit.count++; else out.push({ text, length, size: s.cardTextSize, count: 1, source });
-  };
-  const g = geometry(s);
-  if (g.slot || g.vslot) add(s.labelText.trim() || s.cardText.trim() || "Label", ([...CARD_LENGTHS].sort((a, b) => b - a).find((l) => l <= g.cardMax) ?? 20) as CardLength, "slot");
-  for (const r of checkDividerLabels(s)) if (r.ok && r.cardLength) add(holderCardText(s, r.entry), r.cardLength as CardLength, "holder");
-  return out;
-}

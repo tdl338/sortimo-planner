@@ -127,6 +127,19 @@ for (const [name, spec] of Object.entries({
 
 // ---- the run ----
 const entry = "sortimo_bin_v1.3.scad", RULES = "sortimo_rules.scad";
+// T218: the rules entry is asked with face probes and the FIT table at once (two echoes, one run); every run echoes LIMITS.
+const RULES_FLAGS = ["-D", "probe_faces=true", "-D", "fit_table=true"];
+let limits = null;
+function rulesAnswer(rr, what) {
+  const line = (k) => rr.lines.find((l) => l.startsWith(k + " = ")) ?? null;
+  const lim = line("LIMITS");
+  if (!lim) throw new Error(`${what}: the rules entry echoed no LIMITS`);
+  if (limits && limits !== lim) throw new Error(`${what}: LIMITS differs between runs`);
+  limits = lim;
+  if (rr.assert) return { error: rr.assert };
+  if (!line("PLAN") || !line("PROBE") || !line("FIT")) throw new Error(`${what}: the rules entry echoed no PLAN, PROBE or FIT`);
+  return { plan: "ECHO: " + line("PLAN"), probe: "ECHO: " + line("PROBE"), fit: "ECHO: " + line("FIT") };
+}
 const manifest = JSON.parse(readFileSync(join(ASSETS, "scad/manifest.json"), "utf8"));
 const generator = process.env.GOLDEN_GENERATOR_COMMIT || manifest.generator.commit;
 if (!/^[0-9a-f]{40}$/.test(generator)) throw new Error(`generator commit is "${generator}": set GOLDEN_GENERATOR_COMMIT to the full sha`);
@@ -217,13 +230,11 @@ for (const c of rulesOnly ? [] : CASES) {
       }
     }
     // T218: the rules entry's own answer for the same spec, as the planner asks it (plan-client probeFor): its PLAN and
-    // PROBE lines verbatim. Unit tests feed these to the model in place of the worker; golden.test checks they agree
-    // with the bin entry's answers above (holders, faces, heights).
+    // PROBE lines verbatim (Q64: and its FIT table, same run). Unit tests feed these to the model in place of the
+    // worker; golden.test checks they agree with the bin entry's answers above (holders, faces, heights).
     runs++;
-    const rr = await run([...toDefines(spec), ...extra, "-D", "probe_faces=true"], RULES);
-    const line = (k) => rr.lines.find((l) => l.startsWith(k + " = ")) ?? null;
-    out.rules = rr.assert ? { error: rr.assert } : { plan: "ECHO: " + line("PLAN"), probe: "ECHO: " + line("PROBE") };
-    if (!rr.assert && (!line("PLAN") || !line("PROBE"))) throw new Error("the rules entry echoed no PLAN or PROBE");
+    const rr = await run([...toDefines(spec), ...extra, ...RULES_FLAGS], RULES);
+    out.rules = rulesAnswer(rr, c.name);
     cases.push({ group: c.group, name: c.name, spec: c.spec, ...(c.extra ? { extra: c.extra } : {}), defines: toDefines(spec), out });
   } catch (e) { throw new Error(`${c.name}: ${e.message}`); }
 }
@@ -238,13 +249,12 @@ if (process.env.RULES_ASKS) for (const f of readdirSync(process.env.RULES_ASKS).
   for (const d of JSON.parse(readFileSync(join(process.env.RULES_ASKS, f), "utf8"))) asks.set(JSON.stringify(d), d);
 const sorted = [...asks.keys()].sort(), answers = {};
 for (const k of sorted) {
-  const d = asks.get(k), rr = await run([...d, "-D", "probe_faces=true"], RULES), line = (n) => rr.lines.find((l) => l.startsWith(n + " = "));
+  const d = asks.get(k), rr = await run([...d, ...RULES_FLAGS], RULES);
   runs++;
-  if (!rr.assert && (!line("PLAN") || !line("PROBE"))) throw new Error(`${k}: the rules entry echoed no PLAN or PROBE`);
-  answers[d.join(" ")] = rr.assert ? { error: rr.assert } : { plan: "ECHO: " + line("PLAN"), probe: "ECHO: " + line("PROBE") };
+  answers[d.join(" ")] = rulesAnswer(rr, k);
 }
 writeFileSync(ASKS, "[\n" + sorted.join(",\n") + "\n]\n");
-writeFileSync(ANSWERS, JSON.stringify(head, null, 1).slice(0, -2) + ',\n "answers": {\n' + Object.entries(answers).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n") + "\n }\n}\n");
+writeFileSync(ANSWERS, JSON.stringify({ ...head, limits: "ECHO: " + limits }, null, 1).slice(0, -2) + ',\n "answers": {\n' + Object.entries(answers).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n") + "\n }\n}\n");
 console.log(`golden-fixtures: ${sorted.length} rules asks -> ${ANSWERS}`);
 if (rulesOnly) process.exit(0);
 writeFileSync(OUT, JSON.stringify(head, null, 1).slice(0, -2) + ',\n "cases": [\n' + cases.map((c) => "  " + JSON.stringify(c)).join(",\n") + "\n ]\n}\n");
