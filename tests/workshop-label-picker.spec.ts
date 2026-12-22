@@ -291,3 +291,22 @@ test("phone: no sideways scroll, 44px targets, a tap near a face adds and one in
   await cell(page, "0,0").tap({ position: { x: c.width / 2, y: c.height / 2 } });
   await expect(cell(page, "0,0")).toHaveAttribute("aria-pressed", "false");
 });
+
+// T191: a holder is drawn where the generator puts it, in the Labels view and in Top (0.1 mm).
+for (const [name, spec, at] of [
+  ["1x1, clamped off the label shelf", { height: 45, zonesX: "1,1", dividerLabels: "0,0,right" }, { key: "0,0,right", axis: "y", mm: -2.125 }],
+  ["2x2 grid", { height: 45, footprintX: 2, footprintY: 2, zonesX: "1,1", zonesY: "1,1", label: false, dividerLabels: "0,0,back" }, { key: "0,0,back", axis: "x", mm: -24.875 }],
+] as const) {
+  test(`holder position matches the render: ${name}`, async ({ page }) => {
+    await openSaved(page, spec);
+    // Both drawings are in mm with the bin center at 0 and y flipped.
+    const center = (l: Locator) => l.evaluate((el, a) => {
+      const r = el as SVGRectElement;
+      return a === "x" ? r.x.baseVal.value + r.width.baseVal.value / 2 : -(r.y.baseVal.value + r.height.baseVal.value / 2);
+    }, at.axis);
+    const card = page.locator(`.lp-face[data-face="${at.key}"] ~ rect.lp-card`).first();
+    expect(Math.abs((await center(card)) - at.mm)).toBeLessThanOrEqual(0.1);
+    await page.getByRole("radiogroup", { name: "Centre view" }).getByText("Top", { exact: true }).click();
+    expect(Math.abs((await center(page.locator(`.dv-holder[data-holder="${at.key}"]`))) - at.mm)).toBeLessThanOrEqual(0.1);
+  });
+}

@@ -32,7 +32,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await form.locator('input[name="scoopRadius"]').fill("99");
   await form.locator('input[name="lipHeight"]').fill("0.2");
   await setZones(page, "1,1");
-  await addHolder(page, "0,0,right");
+  await addHolder(page, "1,0,left");
   await page.locator("#bin-name").fill("Ctl");
   await page.click("#save-open");
   await page.click("#sv-go");
@@ -40,14 +40,14 @@ test("new workshop controls reach the spec; refused options block with a reason"
     const p = (window as any).sortimo.store.project;
     return p.library.find((b: any) => b.versions.at(-1).bin.name === "Ctl").versions[0].bin.spec;
   });
-  expect(saved).toMatchObject({ labelStyle: "slot", scoopFront: true, scoopRadius: 30, stackingLip: true, lipHeight: 1, dividerLabels: "0,0,right" });
+  expect(saved).toMatchObject({ labelStyle: "slot", scoopFront: true, scoopRadius: 30, stackingLip: true, lipHeight: 1, dividerLabels: "1,0,left" });
   // Reloaded from the library, the controls show the saved values.
   await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
   await expect(form.locator('input[name="scoopFront"]')).toBeChecked();
   await openLabels(page);
-  await expect(page.locator('#label-picker li[data-entry="0,0,right"]')).toHaveCount(1);
+  await expect(page.locator('#label-picker li[data-entry="1,0,left"]')).toHaveCount(1);
 
-  // A holder with no divider beside it is refused, with the reason; the Labels list removes it.
+  // A holder whose compartment is gone is refused, with the reason; the Labels list removes it.
   await setZones(page, "1");
   await expect(page.locator("#issues li.block")).toContainText("can't be placed");
   await page.locator("#label-picker li.bad button[data-remove]").click();

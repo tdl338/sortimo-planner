@@ -34,7 +34,8 @@ test("statuses come from checkDividerLabels, including the corner rule", () => {
   const spec = { ...three, labelStyle: "slot" as const, dividerLabels: "1,0,left" };
   const { results, faces } = faceStatuses(spec, planOf(spec));
   assert.deepEqual(results, checkDividerLabels(spec));
-  assert.deepEqual(faces.get("1,0,left"), { placed: true, ok: true, reason: "", cardLength: 30 });
+  const held = faces.get("1,0,left")!, [real] = results;
+  assert.deepEqual(held, { placed: true, ok: true, reason: "", cardLength: 30, x: real!.x, y: real!.y });
   assert.equal(faces.get("0,0,right")!.placed, false);
   assert.equal(faces.get("0,0,right")!.ok, true);
   // A face with no room, as in bin.test.ts: 0.5 x 2 cells, two rows, back face.

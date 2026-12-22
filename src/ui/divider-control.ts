@@ -243,7 +243,8 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     if (!st?.placed) continue;
     const vert = f === "left" || f === "right", along = vert ? cell.y1 - cell.y0 : cell.x1 - cell.x0;
     const len = Math.min((st.cardLength ?? 20) + 3, along), dep = Math.max(1.6, 7 * k);
-    const mid = vert ? (cell.y0 + cell.y1) / 2 : (cell.x0 + cell.x1) / 2;
+    // Where the generator puts the holder; a skipped one has no place, so it is hatched mid-face.
+    const mid = (vert ? st.y : st.x) ?? (vert ? (cell.y0 + cell.y1) / 2 : (cell.x0 + cell.x1) / 2);
     const [x0, y0, x1, y1] = vert
       ? (f === "left" ? [cell.x0, mid - len / 2, cell.x0 + dep, mid + len / 2] : [cell.x1 - dep, mid - len / 2, cell.x1, mid + len / 2])
       : (f === "front" ? [mid - len / 2, cell.y0, mid + len / 2, cell.y0 + dep] : [mid - len / 2, cell.y1 - dep, mid + len / 2, cell.y1]);

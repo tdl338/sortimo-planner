@@ -70,6 +70,9 @@ export interface FaceStatus {
   ok: boolean;
   reason: string;
   cardLength?: number;
+  /** A placed or fitting holder's center, as the generator puts it (mm, bin center origin, y toward the back). */
+  x?: number;
+  y?: number;
 }
 
 /**
@@ -87,9 +90,9 @@ export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">): { re
     for (let i = 0; i < plan.nx; i++)
       for (const f of innerFaces(plan, i, j)) {
         const k = faceKey(i, j, f), p = placed.get(k);
-        if (p) { faces.set(k, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength }); continue; }
+        if (p) { faces.set(k, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y }); continue; }
         const probe = checkDividerLabels({ ...s, dividerLabels: join([...kept(s.dividerLabels), k]) }).find((r) => r.entry === k);
-        faces.set(k, { placed: false, ok: !!probe?.ok, reason: probe?.reason ?? "", cardLength: probe?.cardLength });
+        faces.set(k, { placed: false, ok: !!probe?.ok, reason: probe?.reason ?? "", cardLength: probe?.cardLength, x: probe?.x, y: probe?.y });
       }
   return { results, faces };
 }

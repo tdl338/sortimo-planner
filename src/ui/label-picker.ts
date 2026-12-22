@@ -277,9 +277,9 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
         const label = `${cellName(plan, c.i, c.j)} · ${faceName(plan, c.i, c.j, f)}: ${faceText(st)}`;
         out.push(`<rect class="${cls}" data-face="${key}" data-state="${st.ok ? (st.placed ? "held" : "free") : "nofit"}"${fill} ${rect(r)}${on ? ` tabindex="0" role="button" aria-label="${esc(label)}"` : ""}><title>${esc(label)}</title></rect>`);
         if (st.ok && st.placed && st.cardLength) {
-          // The card, to scale, centred on the face.
-          const along = f === "left" || f === "right" ? c.y1 - c.y0 : c.x1 - c.x0, len = Math.min(st.cardLength, along);
-          const cd = r.h > r.w ? { x: r.x, y: r.y + (r.h - len) / 2, w: r.w, h: len } : { x: r.x + (r.w - len) / 2, y: r.y, w: len, h: r.h };
+          // The card, to scale, where the generator puts its holder (not always the middle of the face).
+          const side = f === "left" || f === "right", len = Math.min(st.cardLength, side ? c.y1 - c.y0 : c.x1 - c.x0);
+          const cd = side ? { x: r.x, y: Y(st.y!) - len / 2, w: r.w, h: len } : { x: st.x! - len / 2, y: r.y, w: len, h: r.h };
           // K-20: a white card with its text, not a filled bar.
           const txt = holderTextOf(s, key) || s.cardText.trim();
           const vert = cd.h > cd.w, cx = cd.x + cd.w / 2, cy = cd.y + cd.h / 2, fs = Math.min(vert ? cd.w : cd.h, 11 * k) * 0.8;
