@@ -34,12 +34,6 @@ export function mountAbout(el: HTMLElement, generator: string | null) {
       <tr><td>three.js (3D preview)</td><td>0.171.0</td>
         <td>${a(assetUrl("licenses/LICENSE-three.txt"), "MIT")}</td>
         <td>${a("https://github.com/mrdoob/three.js", "mrdoob/three.js")}</td></tr>
-      <tr><td>three-bvh-csg (Workshop sketch shapes)</td><td>0.0.17</td>
-        <td>${a(assetUrl("licenses/LICENSE-three-bvh-csg.txt"), "MIT")}</td>
-        <td>${a("https://github.com/gkjohnson/three-bvh-csg", "gkjohnson/three-bvh-csg")}</td></tr>
-      <tr><td>three-mesh-bvh (used by three-bvh-csg)</td><td>0.8.3</td>
-        <td>${a(assetUrl("licenses/LICENSE-three-mesh-bvh.txt"), "MIT")}</td>
-        <td>${a("https://github.com/gkjohnson/three-mesh-bvh", "gkjohnson/three-mesh-bvh")}</td></tr>
       <tr><td>Liberation Sans</td><td>Regular</td>
         <td>${a(assetUrl("fonts/LICENSE-OFL.txt"), "SIL OFL 1.1")}</td>
         <td>${a("https://github.com/liberationfonts/liberation-fonts", "liberation-fonts")}</td></tr>

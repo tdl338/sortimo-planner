@@ -19,7 +19,7 @@ test("N-07a: no-fit holder is hatched red with one plain line; Top swaps it for 
   const box = page.getByTestId("dv-nofit");
   await expect(box).toHaveText(/^No card fits in Left column, middle row: [\d.]+ mm clear, the 20 mm card needs 23 mm\.$/);
   await expect(page.locator("#issues")).not.toContainText("mm clear");
-  await expect(page.locator("#render")).toBeDisabled();
+  await expect(page.locator("#bin-form")).toHaveAttribute("data-blocked", "true");
   await page.getByRole("radiogroup", { name: "Centre view" }).getByText("3D", { exact: true }).click();
   await expect(page.locator("#issues")).toContainText("mm clear");
 });

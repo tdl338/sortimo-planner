@@ -2,7 +2,7 @@
 // and the geometry matches desktop OpenSCAD on the same shipped .scad files
 // (public/scad). Set OPENSCAD_BIN to the desktop binary; without it the
 // desktop comparison is skipped and only WASM renders are checked.
-import { test, expect, setZones } from "./base";
+import { test, expect, setZones, placeFromWorkshop, exportStls } from "./base";
 import { goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,22 +40,25 @@ const FEATURES: Record<string, Feature> = {
 
 test.describe.configure({ mode: "serial" });
 
-test("workshop UI renders the default bin and offers a download", async ({ page, browserName }) => {
+test("workshop UI renders the default bin, and Export offers its STL", async ({ page, browserName }) => {
+  test.setTimeout(180_000);
+  await goHash(page, "#planner");
+  await page.click('[data-add-case="320"]');
   await goHash(page, "#workshop");
   await expect(page.locator("#engine")).toContainText("Engine ready", { timeout: 60_000 });
-  await page.locator("#ws-adv > summary").click(); // L-07: Render STL sits under Advanced
-  await page.click("#render");
-  await expect(page.locator("#download")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator("#status")).toContainText("Done in");
-  await expect(page.locator("#result")).toContainText("STL ready");
-  // T113: the real render shows in the Workshop's 3D view (its own small viewer is gone).
-  await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
+  // T180: the real render comes by itself in the Workshop's 3D view.
+  const host = page.locator("#bin-preview");
+  await expect(host).toHaveAttribute("data-dim", "0", { timeout: 60_000 });
+  await expect(host).toHaveAttribute("data-source", "render");
+  await expect(page.locator("#bin-preview-cap")).toHaveText("real render (OpenSCAD)");
   // T180: a field change keeps the last real render, dimmed, until the new bin's render comes.
   await setZones(page, "1,1");
-  await expect(page.locator("#bin-preview")).toHaveAttribute("data-source", "render");
-  await expect(page.locator("#bin-preview")).toHaveAttribute("data-dim", "0", { timeout: 60_000 });
-  await expect(page.locator("#details")).not.toHaveAttribute("open", "");
-  await expect(page.locator("#log")).not.toContainText("Could not initialize localization");
+  await expect(host).toHaveAttribute("data-source", "render");
+  await expect(host).toHaveAttribute("data-dim", "0", { timeout: 60_000 });
+  await placeFromWorkshop(page, "Smoke");
+  const files = await exportStls(page);
+  expect(Object.keys(files)).toEqual(["Smoke.stl"]);
+  expect(stlStats(files["Smoke.stl"]!).tris).toBeGreaterThan(100);
   // Generator c500814 (T34) fits WebKit's small worker stack: every engine,
   // WebKit too, renders in the worker. The page-thread fallback (T30) stays as a safety net.
   void browserName;

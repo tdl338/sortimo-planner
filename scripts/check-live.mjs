@@ -1,5 +1,5 @@
-// Checks the deployed site: the engine loads, the workshop renders a bin to an
-// STL download, and every license/source link on the About tab resolves.
+// Checks the deployed site: the engine loads, the workshop's 3D view shows the real
+// render, Export hands over an STL, and every license/source link on the About tab resolves.
 // Usage: node scripts/check-live.mjs [url]
 import { chromium } from "@playwright/test";
 const url = process.argv[2] || "https://tdl338.github.io/sortimo-planner/";
@@ -10,23 +10,17 @@ await p.waitForFunction(() => document.querySelector("#engine").textContent.incl
 console.log("engine:", await p.textContent("#engine"));
 // A45: the label text lives in the Labels view, and only shows while the bin has a label.
 await p.locator("#ws-view label", { hasText: "Labels" }).click();
-if (!(await p.locator('#label-picker input[name="label"]').isChecked())) await p.locator('#label-picker input[name="label"]').check();
-await p.fill('#label-picker input[name="labelText"]', "Live");
+// T229: the label is set in the Add label dialog (Edit when the bin has one, which is the default).
+if (await p.locator("#label-picker [data-edit-edge]").count()) await p.locator("#label-picker [data-edit-edge]").click();
+else { await p.locator("#lp-add").click(); await p.locator('#label-dialog .ld-tile[data-kind="shelf"]').click(); await p.locator("#label-dialog .ld-spot.free").first().click(); }
+await p.fill('#label-dialog [data-f="text"]', "Live");
+await p.locator("#ld-go").click();
 await p.locator("#ws-view label", { hasText: "3D" }).click();
-const [dl] = await Promise.all([
-  p.waitForEvent("download", { timeout: 90000 }),
-  (async () => { if (await p.isVisible("#ws-adv > summary")) await p.click("#ws-adv > summary"); })().then(() => p.click("#render")).then(() => p.waitForSelector("#download:not([hidden])", { timeout: 90000 })).then(() => p.click("#download")),
-]);
-const stl = await (await import("node:fs/promises")).readFile(await dl.path());
-const text = stl.subarray(0, 5).toString();
-const facets = (stl.toString().match(/facet normal/g) || []).length;
-console.log("status:", await p.textContent("#status"), "| file:", dl.suggestedFilename(), stl.length, "bytes,", facets, "facets, starts", JSON.stringify(text));
-if (!(await p.textContent("#result"))?.includes("STL ready")) throw new Error("no success message");
-// T113: the real render takes the Workshop 3D view's place (the old #viewer stays hidden); the caption says so.
-if (!(await p.isVisible("#viewer canvas, #bin-preview canvas"))) throw new Error("no 3D preview");
-if (!(await p.textContent("#bin-preview-cap").catch(() => ""))?.includes("real render") && !(await p.isVisible("#viewer canvas"))) throw new Error("3D view does not show the render");
-await p.locator("#result").screenshot({ path: process.env.SHOT ?? "test-results/live-result.png" }).catch(() => {});
-if (facets < 100) throw new Error("STL too small");
+// T180: the real render comes by itself; the caption says so once the view shows this bin's own render.
+await p.waitForFunction(() => document.querySelector("#bin-preview")?.dataset.dim === "0" && document.querySelector("#bin-preview-cap")?.textContent === "real render (OpenSCAD)", null, { timeout: 90000 });
+if (!(await p.isVisible("#bin-preview canvas"))) throw new Error("no 3D preview");
+console.log("workshop 3D view:", await p.textContent("#bin-preview-cap"));
+await p.locator("#bin-preview").screenshot({ path: process.env.SHOT ?? "test-results/live-result.png" }).catch(() => {});
 const NOTICE = "Not affiliated with, endorsed by or sponsored by Sortimo.";
 const footer = await p.textContent("footer.site-footer");
 if (!footer?.includes(NOTICE)) throw new Error("trademark notice missing from footer");
@@ -66,6 +60,11 @@ await p.click('button[data-tab="export"]');
 await p.click("#export-start");
 await p.locator("#export-3mf").waitFor({ state: "visible" });
 await p.waitForFunction(() => !document.querySelector("#export-3mf")?.disabled, null, { timeout: 120000 });
+const [sdl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.locator(".export-table [data-dl]").first().click()]);
+const stl = await (await import("node:fs/promises")).readFile(await sdl.path());
+const facets = (stl.toString().match(/facet normal/g) || []).length;
+console.log("stl:", sdl.suggestedFilename(), stl.length, "bytes,", facets, "facets, starts", JSON.stringify(stl.subarray(0, 5).toString()));
+if (facets < 100) throw new Error("STL too small");
 const [zdl] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.click("#export-zip")]);
 const zbytes = await (await import("node:fs/promises")).readFile(await zdl.path());
 await p.waitForFunction(() => document.querySelector("#export-note")?.textContent?.includes(".zip"), null, { timeout: 30000 });

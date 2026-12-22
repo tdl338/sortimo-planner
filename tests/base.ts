@@ -1,4 +1,6 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { goHash } from "./reload";
 export * from "@playwright/test";
 
 /** T192: many specs build a project in the page with the schema 3 shapes (a type has name/tint and versions with a spec;
@@ -80,4 +82,25 @@ export async function setEdgeLabel(page: Page, o: EdgeLabel = {}) {
     if (v !== undefined) await dlg.locator(`[data-f="${n}"]`).fill(String(v)).catch(async () => dlg.locator(`[data-f="${n}"]`).selectOption(String(v)));
   await dlg.locator("#ld-go").click();
   await expect(dlg).toBeHidden();
+}
+
+/** T180: STL files come from Export. Place the Workshop's new (never saved) bin as a loose bin named `name`; needs a
+ *  case in the project. Leaves the page on the Plan. */
+export async function placeFromWorkshop(page: Page, name: string) {
+  await page.locator("#bin-name").fill(name);
+  await page.locator("#place-btn").click();
+  await expect.poll(() => new URL(page.url()).hash).toBe("#planner");
+}
+
+/** Render the whole Export queue, then download every row's STL. Returns the bytes by file name. */
+export async function exportStls(page: Page) {
+  await goHash(page, "#export");
+  await page.locator("#export-start").click();
+  await expect(page.locator("#export-3mf")).toBeEnabled({ timeout: 120_000 });
+  const files: Record<string, Buffer> = {};
+  for (const button of await page.locator(".export-table [data-dl]").all()) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), button.click()]);
+    files[dl.suggestedFilename()] = readFileSync((await dl.path())!);
+  }
+  return files;
 }

@@ -41,7 +41,7 @@ test("no part colors in the generator: one tint; Export still writes STL", async
   await expect(host).toHaveAttribute("data-auto", "done", { timeout: 60_000 });
   await expect(host).toHaveAttribute("data-source", "render");
   await expect(host).toHaveAttribute("data-render-parts", "");
-  // The page's own client (Export, Render STL) still asks for STL by default.
+  // The page's own client (Export) still asks for STL by default.
   const head = await page.evaluate(async () => {
     const s = (window as any).sortimo;
     const r = await s.client.render("sortimo_bin_v1.3.scad", s.toDefines ? s.toDefines(s.DEFAULT_BIN) : []).result;

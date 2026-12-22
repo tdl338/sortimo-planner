@@ -6,7 +6,7 @@ import { designBin, newPlacementId, type CaseInstance, type Placement } from "..
 import { libCardsHtml } from "./lib-cards.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { icon } from "./icons.ts";
-import { DEFAULT_BIN, currentLimits, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, toDefines, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
+import { DEFAULT_BIN, currentLimits, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
 import { newBinFits, newBinSpec, whenFitKnown } from "../model/defaults.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
@@ -16,11 +16,10 @@ import { offerUndo } from "./planner.ts";
 import { planPlace } from "../model/cases.ts";
 import { addBin, addVersion, latest, copiesBehind, copyName, renameDesign, sameSpec, specChanges, tintDesign, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
-import type { StlViewer } from "./stl-viewer.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
-import { createAutoRender, cachePut, renderKey } from "./auto-render.ts";
+import { createAutoRender, renderKey } from "./auto-render.ts";
 import { PLAN_CODES, cardsFromPlan, entryKeys, issuesFrom, type CardNeedList } from "../model/plan.ts";
-import { onPlan, planFor, planNow, planSoon } from "../render/plan-client.ts";
+import { onPlan, planFor, planNow } from "../render/plan-client.ts";
 import { tintColors, binTint, tintFor } from "./bin-draw.ts";
 import { issueText, labelPickerHtml, mountLabelPicker, type LabelPicker } from "./label-picker.ts";
 import { rotatedNote } from "./edge-picker.ts";
@@ -28,11 +27,9 @@ import { dividerBarHtml, dividerBlocksHtml, narrowWarnings, noFitLines, openDivS
 import { wireDividerBar, wireTopDrag } from "./divider-drag.ts";
 import type { Axis } from "../model/dividers.ts";
 
-let viewer: StlViewer | null = null;
 let preview: BinPreview | null = null;
 
 // OpenSCAD WASM always prints this; it only means translations are not bundled.
-const HARMLESS = [/^Could not initialize localization/];
 const ENTRY = "sortimo_bin_v1.3.scad";
 /** The new-bin draft as newBinSpec made it (null once another bin is open): "untouched" is spec equal to this. */
 let draftMade: BinSpec | null = null;
@@ -211,27 +208,12 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       <div class="ws-pane" id="pane-3d" data-pane="3d"${wsView === "holders" || wsView === "top" ? " hidden" : ""}>
         <figure class="bin-preview"><div class="viewer" id="bin-preview" data-testid="bin-preview"></div>
           <figcaption class="muted" id="bin-preview-cap">outer size only · rendering the bin…</figcaption></figure>
-        <div class="result" id="result" hidden>
-          <strong id="result-title"></strong>
-          <div class="viewer" id="viewer" hidden></div>
-          <a class="button primary" id="download" hidden>${icon("down")}Download STL</a>
-        </div>
-        <details class="log-details" id="details" hidden>
-          <summary>Details (OpenSCAD log)</summary>
-          <pre class="log" id="log"></pre>
-        </details>
       </div>
       <div class="ws-foot">
         <div class="place-bar" id="place-bar">
           <span id="place-text"><strong id="place-head"></strong><span class="pt-sep"> · </span><span id="place-sub" class="muted"></span></span>
           <button type="button" class="primary" id="place-btn" hidden></button>
-          <details class="ws-adv" id="ws-adv"><summary class="ghost-sum">Advanced</summary><div class="ws-adv-pop"><button type="button" class="ghost" id="render">Render STL</button></div></details>
           <a class="button ghost" id="export-btn" href="#export">Export this bin</a>
-        </div>
-        <div class="actions">
-          <button class="ghost" id="cancel" hidden>Cancel</button>
-          <span class="muted" id="status"></span>
-          <progress id="progress" hidden></progress>
         </div>
       </div>
     </div><div class="ws-side">
@@ -293,10 +275,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       : !preview.dimmed() ? "real render (OpenSCAD)"
       : blocked ? "last real render · these settings cannot be made, see the notes" : failed ? "last real render · the new render failed" : "last real render · updating…";
   }
-  const renderBtn = $<HTMLButtonElement>("render"), cancelBtn = $<HTMLButtonElement>("cancel");
-  const download = $<HTMLAnchorElement>("download"), status = $("status"), log = $("log"), issuesEl = $("issues");
-  const result = $("result"), resultTitle = $("result-title"), details = $<HTMLDetailsElement>("details");
-  const progress = $<HTMLProgressElement>("progress");
+  const issuesEl = $("issues");
+  let renderBlocked = false; // a "block" issue is on: the bin cannot be made, so Place/Export wait
 
   // T218 (Q64, C): the table lands while the draft shows: the style radios follow, then one read() as for any change.
   if (draftMade && !editing && !loose) whenFitKnown(spec, () => {
@@ -406,7 +386,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     $("cards-n").textContent = `${nCards} ${nCards === 1 ? "card" : "cards"}`;
     $("cards-list").textContent = cards.length ? cards.map((c) => `${c.count} × “${c.text}” ${c.length} mm${c.source === "slot" ? " (label slot)" : ""}`).join(" · ") : "No cards: add card holders on the dividers, or use a slot label style.";
     showIssues();
-    renderBtn.disabled = lastIssues.some((i) => i.level === "block"); // while checking: the last answer's (a 20-40 ms wait)
+    renderBlocked = lastIssues.some((i) => i.level === "block"); // while checking: the last answer's (a 20-40 ms wait)
+    form.dataset.blocked = String(renderBlocked); // tests read this: the bin cannot be made while a "block" issue is on
     if (!a) {
       const asked = renderKey(spec);
       void planFor(spec, true).then((got) => { if (got && el.isConnected && renderKey(spec) === asked) { showChecks(); placeBar(); autoWant(); } });
@@ -579,7 +560,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const btn = $<HTMLButtonElement>("place-btn");
     btn.hidden = !target;
     // O-07b: a new bin places at once, as a loose bin; a saved type places linked.
-    btn.disabled = (!!eb && !saved) || renderBtn.disabled;
+    btn.disabled = (!!eb && !saved) || renderBlocked;
     btn.title = !eb || saved ? "" : "Save the changes first";
     if (target) { btn.textContent = `Place in ${caseLabel(p, target)}`; btn.dataset.case = target.id; }
   }
@@ -1009,78 +990,4 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   try { preview = createBinPreview($("bin-preview")); if (wsView === "3d" || wsView === "section") preview.setView(wsView); }
   catch (e) { $("bin-preview").textContent = `Preview unavailable (${(e as Error).message}).`; }
   read();
-
-  renderBtn.onclick = async () => {
-    read();
-    if (renderBtn.disabled) return;
-    if (!planNow(spec)) { // T217: wait for the generator's verdict on these settings (its PLAN may block them)
-      renderBtn.disabled = true;
-      status.textContent = "Checking…";
-      await planSoon(spec);
-      status.textContent = "";
-      read();
-      if (renderBtn.disabled) return;
-    }
-    if (wsView === "holders" || wsView === "top") showView("3d"); // the result shows under the preview
-    renderBtn.disabled = true;
-    cancelBtn.hidden = false;
-    download.hidden = true;
-    result.hidden = true;
-    $("viewer").hidden = true;
-    result.className = "result";
-    details.hidden = false;
-    details.open = false;
-    log.textContent = "";
-    const job = client.render(ENTRY, toDefines(spec));
-    const asked = structuredClone(spec);  // T113: the render belongs to this spec
-    const t0 = performance.now();
-    let st0 = "queued";
-    const show = () => {
-      const sec = Math.floor((performance.now() - t0) / 1000);
-      status.textContent = st0 === "queued" ? "Queued…" : st0 === "rendering" ? `${client.onPage ? "Rendering… page may pause" : "Rendering…"} ${sec} s` : "";
-    };
-    progress.hidden = false;
-    const tick = setInterval(show, 500);
-    const off = client.onChange((id, st, line) => {
-      if (id !== job.id) return;
-      if (line && !HARMLESS.some((h) => h.test(line))) log.textContent += line + "\n";
-      st0 = st;
-      show();
-    });
-    cancelBtn.onclick = () => client.cancel(job.id);
-    const r = await job.result;
-    clearInterval(tick);
-    progress.hidden = true;
-    off();
-    cancelBtn.hidden = true;
-    renderBtn.disabled = false;
-    if (r.ok && r.stl) {
-      cachePut(renderKey(asked), { data: r.stl.slice(0), format: "stl" }); // T160: the auto preview reuses it
-      if (download.href) URL.revokeObjectURL(download.href);
-      download.href = URL.createObjectURL(new Blob([r.stl], { type: "model/stl" }));
-      download.download = `sortimo_${spec.footprintX}x${spec.footprintY}${spec.labelText ? "_" + spec.labelText.replace(/[^\w-]+/g, "_") : ""}.stl`;
-      download.hidden = false;
-      // T113: the real render takes the 3D view's place (its own small viewer is no longer shown), unless the
-      // form changed while it rendered: then the auto render brings the newer one.
-      viewer?.dispose();
-      viewer = null;
-      if (preview && JSON.stringify(asked) === JSON.stringify(spec)) {
-        if (wsView === "holders" || wsView === "top") showView("3d");
-        try { preview.showRender(r.stl, asked); } catch (e) { status.textContent = `3D view could not show the render (${(e as Error).message}); the STL download still works.`; }
-      }
-      previewCaption();
-      resultTitle.textContent = `STL ready: ${spec.footprintX} x ${spec.footprintY} cells${spec.labelText ? `, label "${spec.labelText}"` : ""}`;
-      result.classList.add("ok");
-      result.hidden = false;
-      status.textContent = `Done in ${(r.ms / 1000).toFixed(1)} s (${(r.stl.byteLength / 1024).toFixed(0)} KB)`;
-    } else if (r.exitCode === "cancelled") {
-      status.textContent = "Cancelled";
-    } else {
-      resultTitle.textContent = "Render failed. Open Details below for the OpenSCAD log.";
-      result.classList.add("fail");
-      result.hidden = false;
-      details.open = true;
-      status.textContent = `Failed (${r.exitCode})`;
-    }
-  };
 }
