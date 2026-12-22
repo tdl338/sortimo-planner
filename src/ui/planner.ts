@@ -110,7 +110,7 @@ function paletteHtml(bed: { bedX: number; bedY: number }, hasSpot: (x: number, y
     const fits = (mx <= bed.bedX && my <= bed.bedY) || (my <= bed.bedX && mx <= bed.bedY);
     const spot = hasSpot(x, y);
     if (!fits) flags.push(`<small class="bed-flag${spot ? "" : " nospot"}">${x} × ${y} is ${mx} × ${my} mm: bigger than your print bed</small>`);
-    return `<li${spot ? "" : ' class="nospot"'}><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}"${spot ? "" : ' aria-disabled="true"'} title="${spot ? `New ${x} × ${y} bin, placed in the first free spot` : `No free ${x} × ${y} spot in this case`}">` +
+    return `<li${spot ? "" : ' class="nospot"'}><button type="button" draggable="true" class="size${fits ? "" : " too-big"}" data-size="${x}x${y}" title="${spot ? `New ${x} × ${y} bin, placed in the first free spot` : `No free ${x} × ${y} spot in this case`}">` +
       `<span class="sz">${x} × ${y}</span>${fits ? `<span class="chip h">${h}</span>` : `<span class="chip h warn" title="${h}, bigger than your print bed">${icon("warn", 14)}</span>`}</button></li>`; // L-17: warn in place of H63
   }).join("");
   return chips + (flags.length ? `<li class="bed-flags">${flags.join("")}</li>` : "");

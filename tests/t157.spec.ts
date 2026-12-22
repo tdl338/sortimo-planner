@@ -44,7 +44,7 @@ test("O-8: step 2 shows the whole size grid; sizes with no free spot are greyed,
   await expect(all.first()).toBeVisible();
   expect(await grey.count()).toBeGreaterThan(0);
   await expect(grey.first()).toBeVisible();
-  await expect(grey.first()).toHaveAttribute("aria-disabled", "true");
+  await expect(grey.first()).toHaveAttribute("title", /No free/);
   expect(Number(await grey.first().evaluate((b) => getComputedStyle(b).opacity))).toBeLessThan(0.6);
 });
 

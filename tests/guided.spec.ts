@@ -556,7 +556,7 @@ test("GU-03 step 2: one case at a time, 'Fill the T-BOXX 120', n of N filled, on
   await g.locator('#size-palette [data-size="3x3"]').click();
   await expect(g.locator("#gl-fill")).toHaveText("9 of 17.5 filled");
   await expect(g.locator("#grid g.bin")).toHaveCount(1);
-  await expect(g.locator('#size-palette [data-size="4x3"]')).toHaveAttribute("aria-disabled", "true"); // T157 O-8: greyed, not hidden
+  await expect(g.locator('#size-palette li.nospot [data-size="4x3"]')).toBeVisible(); // T157 O-8: greyed, not hidden
   await expect(g.locator('#size-palette [data-size="1x1"]')).toBeVisible();
   // The 320 chip switches the case.
   await g.locator('.gl-case:has-text("320 #1")').click();

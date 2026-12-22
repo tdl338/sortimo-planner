@@ -61,7 +61,7 @@ test("views fill the window at every width, nothing overflows sideways", async (
 
 test("workshop puts the 3D result beside the form on wide screens, below it on narrow ones", async ({ page }) => {
   const sideBySide = () => page.evaluate(() => {
-    const a = document.querySelector(".ws-main")!.getBoundingClientRect(), b = document.querySelector(".ws-side")!.getBoundingClientRect();
+    const a = document.querySelector(".ws-pane:not([hidden])")!.getBoundingClientRect(), b = document.querySelector(".ws-side")!.getBoundingClientRect();
     return b.left >= a.right;
   });
   await page.setViewportSize({ width: 1920, height: 1080 });
