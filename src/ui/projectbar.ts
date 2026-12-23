@@ -53,8 +53,10 @@ export function mountProjectBar(el: HTMLElement) {
   // J-03, A60: "Service van ▾ · 3 cases": the name edits in place; ▾ opens the projects panel (every project, New,
   // Open file, Save file). Share link and the message line sit in the top bar; Share link reports at its own button (A35).
   el.innerHTML = `
-    <input id="project-name" aria-label="Project name" maxlength="80">
-    <button type="button" class="ghost" id="project-menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="project-pop" aria-label="Projects">▾</button>
+    <span class="proj-field">
+      <input id="project-name" aria-label="Project name" maxlength="80">
+      <button type="button" class="ghost" id="project-menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="project-pop" aria-label="Projects"></button>
+    </span>
     <span id="project-cases" class="muted"></span>
     <div id="project-pop" class="proj-pop" role="dialog" aria-label="Projects" hidden>
       <p class="proj-title">Projects</p>
@@ -182,6 +184,7 @@ export function mountProjectBar(el: HTMLElement) {
     name.focus();
   });
   // Focus also fires when the window is focused again: a half-typed name is not reselected.
+  name.addEventListener("focus", () => { if (!pop.hidden) setOpen(false); }); // T242: typing a name closes the panel under it
   name.addEventListener("focus", () => { if (name.value === store.project.name) name.select(); });
   name.addEventListener("keydown", (e) => {
     if ((e.key !== "Enter" && e.key !== "Escape") || e.isComposing) return;

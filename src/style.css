@@ -177,7 +177,6 @@ dialog.sv .row { justify-content:flex-end; }
 .rchip.block { height:auto; min-height:22px; white-space:normal; }
 .projectbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .projectbar { position:relative; gap:4px; }
-#project-menu { padding:5px 8px; }
 #project-cases { font-size:13px; white-space:nowrap; }
 .proj-pop { position:absolute; top:100%; left:0; z-index:30; margin-top:4px; display:flex; flex-direction:column; align-items:stretch; gap:2px; min-width:200px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 6px 20px var(--shadow); }
 .proj-pop[hidden] { display:none; }
@@ -825,7 +824,6 @@ svg.ico { flex:none; vertical-align:-3px; }
 .projectbar #project-name { width:auto; min-width:6ch; max-width:220px; field-sizing:content; padding:4px 6px; border:1px solid transparent; border-radius:var(--radius); background:transparent; font:inherit; font-size:13px; color:var(--muted); cursor:text; }
 .projectbar #project-name:hover { border-color:var(--line); }
 .projectbar #project-name:focus { border-color:var(--accent); background:var(--panel); color:var(--ink); outline:none; }
-#project-menu { border:0 !important; background:none !important; padding:4px 4px !important; color:var(--muted); }
 .export-pill { gap:8px; border:0; background:var(--accent-l); color:var(--accent); font-size:12px; font-weight:600; padding:0 14px; }
 .export-pill progress { position:static; width:60px; height:5px; flex:none; }
 /* K-24 empty states: the empty-plan message is HTML text over the canvas; a blocked guided step 1 reads on its Next button */
@@ -993,7 +991,6 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 
 /* L-13 top bar: room between the project and the tabs; the ▾ is 13px muted, 4px after the name */
 #tabs { margin-left:14px; }
-#project-menu { margin-left:-6px; padding:0 2px !important; height:auto; border:0; background:none; font-size:13px; color:var(--muted); } /* the name's 6px right padding: the ▾ sits 4px after it */
 
 /* L-06 plan rails: the rail scrolls as a whole, so every case and the whole lid map show (was: the case list scrolled inside). The case row is a name line and a 12px muted line; the whole lid map shows; tighter size rows;
    the selected bin's buttons wrap inside the rail. */
@@ -1151,8 +1148,6 @@ dialog .row > button { height:40px; }
 .lib-card.dragging .lib-body > .row { opacity:0 !important; }
 #ver-tall { display:flex; gap:8px; align-items:flex-start; }
 #ver-tall > svg.ico { flex:none; margin-top:1px; }
-.projectbar #project-menu { font-size:0; padding:0 4px; }
-.projectbar #project-menu::before { content:""; display:block; width:7px; height:7px; margin-top:-4px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
 #lib-btn { gap:4px; }
 #lib-btn > svg { margin-right:3px; }
 
@@ -1432,7 +1427,7 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 @media (prefers-reduced-motion: reduce) { .lp-face.checking, .dv-top-svg .dv-holder.checking, .ld-spot.checking rect { animation:none; } }
 /* ==== A60 projects panel (T227): start ==== */
 /* The name box's width never follows the text, so the tabs stay put while a name is typed (rename bug 7). */
-.projectbar #project-name { field-sizing:fixed; width:200px; min-width:96px; max-width:200px; flex:0 1 200px; text-overflow:ellipsis; }
+.projectbar #project-name { field-sizing:fixed; text-overflow:ellipsis; }
 #project-pop { width:340px; box-sizing:border-box; gap:6px; }
 .proj-title { margin:2px 6px 0; font-size:12px; font-weight:600; color:var(--muted); }
 #project-list { list-style:none; margin:0; padding:0; max-height:60vh; overflow-y:auto; }
@@ -1451,6 +1446,18 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 .proj-note { margin:0 6px 2px; font-size:12px; }
 #save-failed { font-size:12px; font-weight:600; color:var(--bad); }
 #save-failed:empty { display:none; }
+/* T242: the name and its chevron are one field: the chevron sits inside the box's right edge (a 26 x 28 px target), turns
+   when the panel is open. A click on the name still renames. */
+@media (min-width: 1000px) { .topbar #projectbar { flex-wrap:nowrap; } .topbar #project-cases { flex:none; } }
+.proj-field { position:relative; display:inline-flex; align-items:center; flex:0 1 200px; min-width:96px; max-width:200px; }
+.projectbar .proj-field #project-name { flex:1 1 auto; min-width:0; width:100%; max-width:none; padding-right:28px; }
+.proj-field:hover #project-name { border-color:var(--line); }
+.projectbar #project-menu { position:absolute; right:1px; top:1px; bottom:1px; width:26px; height:auto; margin:0; padding:0 !important; display:flex; align-items:center; justify-content:center; border:0 !important; background:none !important; border-radius:calc(var(--radius) - 1px); font-size:0; color:var(--muted); cursor:pointer; }
+.projectbar #project-menu:hover { background:var(--neutral-l) !important; color:var(--ink); }
+.projectbar #project-menu::before { content:""; display:block; width:6px; height:6px; margin-top:-3px; border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:rotate(45deg); transition:transform .15s; }
+.projectbar #project-menu[aria-expanded="true"] { color:var(--ink); }
+.projectbar #project-menu[aria-expanded="true"]::before { transform:rotate(-135deg); margin-top:3px; }
+@media (prefers-reduced-motion: reduce) { .projectbar #project-menu::before { transition:none; } }
 /* ==== A60 projects panel (T227): end ==== */
 
 /* ==== A60 "Used in" filter (T227): start ==== */
