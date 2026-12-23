@@ -4,7 +4,7 @@ import { test, expect, openLabels, type Page, type TestInfo } from "./base";
 import { reloadFresh, goHash, showLibrary } from "./reload";
 
 const theme = (page: Page) => page.evaluate(() => document.documentElement.dataset.theme);
-const DARK_BG = "rgb(10, 25, 29)", LIGHT_BG = "rgb(238, 244, 244)";
+const DARK_BG = "rgb(22, 22, 22)", LIGHT_BG = "rgb(238, 239, 245)";
 
 async function start(page: Page) {
   await goHash(page, "./#planner");
@@ -133,9 +133,9 @@ test("T224: an open Assembly view changes with the system", async ({ page }) => 
   await page.click('[data-add-case="320"]');
   await page.click('#tabs button[data-tab="preview"]');
   const host = page.locator("#p3-view");
-  await expect(host).toHaveAttribute("data-clear", "#f4f9f9", { timeout: 30_000 });
+  await expect(host).toHaveAttribute("data-clear", "#f5f6fa", { timeout: 30_000 });
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(host).toHaveAttribute("data-clear", "#0d1f23");
+  await expect(host).toHaveAttribute("data-clear", "#191919");
 });
 
 for (const mode of ["light", "dark"] as const) {

@@ -61,7 +61,7 @@ test("Assembly: view modes in the left rail, 3D fills the center, ortho camera, 
     const s = getComputedStyle(e);
     return [s.backgroundColor, s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.borderTopLeftRadius, s.fontSize, s.fontWeight, s.paddingTop, s.paddingLeft].join(" ");
   });
-  expect(st).toBe("rgb(251, 253, 253) 1px solid rgb(197, 216, 218) 3px 12px 600 3px 8px");
+  expect(st).toBe("rgb(251, 251, 254) 1px solid rgb(209, 211, 223) 3px 12px 600 3px 8px");
   await page.locator("#p3-view").screenshot({ path: "test-results/k12-assembly.png" });
 
   // How it works keeps the text that left the Assembly tab.
