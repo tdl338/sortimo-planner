@@ -1,7 +1,7 @@
 // Project document (S-01 save/share). schemaVersion first: share links and
 // saved files outlive the code, so every load goes through migrate() (schema 3 and 4, Q47).
 import { withDefaults, type BinSpec } from "./bin.ts";
-import { cleanLabelFields } from "./labels.ts";
+import { cleanLabelFields, titleText } from "./labels.ts";
 import type { CaseKind } from "./cases.ts";
 
 /**
@@ -28,7 +28,7 @@ export type Placement = Spot & ({ bin: Bin; ref?: never } | { ref: BinRef; bin?:
 export const designBin = (b: LibraryBin): Bin => b.versions[b.versions.length - 1]!.bin;
 
 /** The display name: the name, else the label text, else the size ("2 × 3"). Not stored, so it follows the label text. */
-export const binTitle = (bin: Bin): string => bin.name.trim() || (bin.spec.label && bin.spec.labelText.trim()) || `${bin.spec.footprintX} × ${bin.spec.footprintY}`;
+export const binTitle = (bin: Bin): string => bin.name.trim() || titleText(bin.spec) || `${bin.spec.footprintX} × ${bin.spec.footprintY}`;
 
 /**
  * The one resolver for a placed bin. Loose: its own bin. Linked: that version's spec with the design's

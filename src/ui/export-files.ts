@@ -60,7 +60,7 @@ export function labelCards(rows: QueueRow[]): { slots: number; dividers: number;
     if (!a.plan) continue; // the generator refuses it: the row is blocked
     const n = Math.max(1, r.item.placed);
     if (a.plan.slot || a.plan.vslot) slots += n;
-    dividers += holdersOf(r.item.spec, a.plan).filter((d) => d.ok).length * n;
+    dividers += (r.item.spec.labels ? r.item.spec.labels.filter((e, k) => e.col !== undefined && a.plan!.labels[k]?.ok).length : holdersOf(r.item.spec, a.plan).filter((d) => d.ok).length) * n;
   }
   return { slots, dividers, checking };
 }

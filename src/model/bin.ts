@@ -2,7 +2,7 @@
 // generator branch pinned in vendor/sortimo. See docs/architecture.md §3.
 import { CASES, CELL_MM, type CaseKind } from "./cases.ts";
 import type { LabelEntry, Limits } from "./plan.ts";
-import { labelsString } from "./labels.ts";
+import { cullenectDepth, edgeViews, isWholeSide, labelsString, wholeLabels } from "./labels.ts";
 
 export type Edge = "back" | "front" | "left" | "right";
 /** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
@@ -85,19 +85,25 @@ export const heightMm = (h: Height): number => (typeof h === "number" ? h : PRES
 
 const SLOT_DROP_EXTRA_MM = 1.1; // sortimo_bin_v1.3.scad: card_thickness + 1.1 (0.3 pocket clearance + 0.8 top frame)
 
-type HeightFields = Pick<BinSpec, "label" | "labelHeight"> & Partial<Pick<BinSpec, "labelStyle" | "cardDepth" | "cardThickness" | "stackingLip" | "lipHeight">>;
+type HeightFields = Pick<BinSpec, "label" | "labelHeight"> & Partial<Pick<BinSpec, "labelStyle" | "cardDepth" | "cardThickness" | "stackingLip" | "lipHeight" | "labels" | "wallThickness">>;
 
 /**
  * Mirrors the entry's sortimo_min_height(label, label_height, slot drop) + lip_height; for "vslot" the label height
  * it takes is at least the card holder's (card depth + thickness + 2.4).
  * This is the total height (the lip counts inside the chosen height, Q31).
+ * A list bin (T248) takes the tallest need of its whole-side labels, each by its own kind; compartment labels need none.
  */
 export const minHeightMm = (s: HeightFields): number => {
   const d = DEFAULT_BIN;
-  const style = s.labelStyle ?? d.labelStyle, thick = s.cardThickness ?? d.cardThickness;
-  const drop = style === "slot" ? thick + SLOT_DROP_EXTRA_MM : 0;
-  const lh = style === "vslot" ? Math.max(s.labelHeight, (s.cardDepth ?? d.cardDepth) + thick + 2.4) : s.labelHeight;
-  return Math.max(15, s.label ? BIN_FLOOR_MM + 5 + lh + 1 + drop : 0) + (s.stackingLip ? (s.lipHeight ?? d.lipHeight) : 0);
+  const thick = s.cardThickness ?? d.cardThickness;
+  const kinds = s.labels !== undefined ? wholeLabels(s).map((e) => e.kind) : s.label ? [s.labelStyle ?? d.labelStyle] : [];
+  const need = kinds.map((k) => {
+    const drop = k === "slot" ? thick + SLOT_DROP_EXTRA_MM : 0;
+    const lh = k === "vslot" ? Math.max(s.labelHeight, (s.cardDepth ?? d.cardDepth) + thick + 2.4)
+      : k === "cullenect" ? cullenectDepth({ labelHeight: s.labelHeight, stackingLip: !!s.stackingLip, wallThickness: s.wallThickness }) : s.labelHeight;
+    return BIN_FLOOR_MM + 5 + lh + 1 + drop;
+  });
+  return Math.max(15, ...need) + (s.stackingLip ? (s.lipHeight ?? d.lipHeight) : 0);
 };
 
 const q = (s: string) => JSON.stringify(s);
@@ -235,6 +241,14 @@ export interface Geometry {
 }
 
 export function geometry(s: BinSpec): Geometry {
+  if (s.labels !== undefined) { // T248: the shelf numbers are the first whole-side label's; the height takes them all
+    const total = Math.max(heightMm(s.height), minHeightMm(s));
+    const { labels: _, ...rest } = s;
+    const g = geometry({ ...(edgeViews(s)[0] ?? { ...rest, label: false }), height: total });
+    const capped = s.labels.some((e) => isWholeSide(e) || e.kind === "shelf" || e.kind === "slot");
+    const top = (g.body * dividerHeightOf(s)) / 100;
+    return { ...g, divTop: capped ? Math.min(top, g.body - 1) : top };
+  }
   const total = Math.max(heightMm(s.height), minHeightMm(s));
   const W = s.wallThickness ?? DEFAULT_BIN.wallThickness, WALLS = 2 * W; // old specs may lack the T138 fields
   const body = s.stackingLip ? total - s.lipHeight : total;

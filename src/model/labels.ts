@@ -71,3 +71,51 @@ export function labelRows(spec: BinSpec, plan: Plan): { entry: LabelEntry; row: 
   if (spec.labels !== undefined) return list.map((entry, k) => ({ entry, row: plan.labels[k] }));
   return list.map((entry) => ({ entry, row: plan.labels.find((r) => { const e = entryOfScad(r.entry); return !!e && placeKey(e) === placeKey(entry); }) }));
 }
+
+// ---- what the drawings, the layout and the titles read ----
+
+/** A Cullenect shelf's depth (generator dimensions.scad shelf_depth; drawing and minimum height). */
+export const cullenectDepth = (s: Pick<BinSpec, "labelHeight" | "stackingLip"> & Partial<Pick<BinSpec, "wallThickness">>): number =>
+  Math.max(s.labelHeight, s.stackingLip ? 15 + Math.max(0, 1.5 - (s.wallThickness ?? 1.5)) : 14);
+
+export const wholeLabels = (s: Pick<BinSpec, "labels">): LabelEntry[] => (s.labels ?? []).filter(isWholeSide);
+
+/**
+ * One old-mode spec per whole-side label, for code that draws "the edge label" (no `labels` key, so it reads as before).
+ * An old bin is itself when it has a label.
+ */
+export function edgeViews(s: BinSpec): BinSpec[] {
+  if (s.labels === undefined) return s.label ? [s] : [];
+  const { labels: _, ...rest } = s;
+  return wholeLabels(s).map((e) => ({
+    ...rest, label: true, labelEdge: e.face, labelText: e.text ?? "",
+    labelStyle: e.kind === "cullenect" ? ("shelf" as const) : e.kind, labelHeight: e.kind === "cullenect" ? cullenectDepth(s) : s.labelHeight,
+  }));
+}
+
+/** The side of the one whole-side label (old bins: the edge label), or undefined when there is none or more than one. */
+export function edgeOf(s: Pick<BinSpec, "labels" | "label" | "labelEdge">): Edge | undefined {
+  if (s.labels === undefined) return s.label ? s.labelEdge : undefined;
+  const w = wholeLabels(s);
+  return w.length === 1 ? w[0]!.face : undefined;
+}
+
+/** The bin with its one edge label on another side (old bins: labelEdge). */
+export function withEdge<S extends Pick<BinSpec, "labelEdge" | "labels">>(s: S, edge: Edge): S {
+  if (s.labels === undefined) return { ...s, labelEdge: edge };
+  return wholeLabels(s).length === 1 ? { ...s, labels: s.labels.map((e) => (isWholeSide(e) ? { ...e, face: edge } : e)) } : s;
+}
+
+/** The text a bin is called by when it has no name: the edge label's, or the first shelf text of a list (whole sides first). */
+export function titleText(s: Pick<BinSpec, "labels" | "label" | "labelText">): string {
+  if (s.labels === undefined) return s.label ? s.labelText.trim() : "";
+  const shelves = s.labels.filter((e) => e.kind === "shelf" && e.text);
+  return (shelves.find(isWholeSide) ?? shelves[0])?.text?.trim() ?? "";
+}
+
+/** True when a compartment face has a label (old bins: a divider holder). */
+export const hasHolders = (s: Pick<BinSpec, "labels" | "dividerLabels">): boolean =>
+  s.labels === undefined ? !!s.dividerLabels.trim() : s.labels.some((e) => !isWholeSide(e));
+
+/** True when any label holds a card (old bins: a slot edge label or a holder). */
+export const hasCards = (list: readonly LabelEntry[]): boolean => list.some((e) => e.kind === "slot" || e.kind === "vslot");
