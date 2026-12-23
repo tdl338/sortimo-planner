@@ -7,3 +7,6 @@ export function setHtml(node: Element, html: string) {
   node.innerHTML = html;
   last.set(node, html);
 }
+
+/** The same for text: setting textContent swaps the text node, and a click whose mouse-down was on the old one is lost. */
+export function setText(node: Element, text: string) { if (node.textContent !== text) node.textContent = text; }

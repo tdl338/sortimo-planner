@@ -1,6 +1,6 @@
 // T146 (A38): the Workshop shows only the options that apply to the current choices,
 // and a hidden field keeps its value, so switching back restores it.
-import { expect, test, type Locator, openLabels, setZones, setEdgeLabel } from "./base";
+import { clickGo, expect, test, type Locator, openLabels, setZones, setEdgeLabel } from "./base";
 import { goHash } from "./reload";
 
 async function pick(input: Locator) {
@@ -18,7 +18,7 @@ test("options hide when they do not apply and keep their values", async ({ page 
     await page.locator("#label-picker [data-edit-edge]").click();
     await dlg.locator(`.ld-tile[data-kind="${kind}"]`).click();
   };
-  const save = async () => { await dlg.locator("#ld-go").click(); await expect(dlg).toBeHidden(); };
+  const save = async () => { await clickGo(dlg); await expect(dlg).toBeHidden(); };
 
   // Shelf style: shelf text options show, card slot options and the card form hide.
   await edit("shelf");

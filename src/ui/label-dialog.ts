@@ -2,7 +2,7 @@
 // It keeps its own draft and writes nothing until the main button; Cancel and Esc change nothing. Every "does it fit" answer
 // comes from model/label-draft.ts, which reads the generator's answers (T218: PLAN, and PROBE for free faces); nothing
 // here decides fit. A place whose answer is still out shows "checking" and the dialog repaints when it lands.
-import { setHtml } from "./set-html.ts";
+import { setHtml, setText } from "./set-html.ts";
 import { EDGE_LABEL, withDefaults, type BinSpec, type Edge } from "../model/bin.ts";
 import { applyDraft, edgeFit, faceKind, holderFit, isEdgeKind, placeName, verdict, type Draft, type Editing, type LabelKind } from "../model/label-draft.ts";
 import { FACES, faceKey, planOf, type Face } from "../model/label-picker.ts";
@@ -76,8 +76,8 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
   function placeable(): boolean { return isEdgeKind(d.kind) ? d.side !== undefined : d.at !== undefined; }
   function paint() {
     const v = verdict(spec, d, editing, answers), plan = planOf(spec);
-    el.querySelector("#ld-title")!.textContent = editing ? "Edit label" : "Add label";
-    go.textContent = editing ? "Save" : isEdgeKind(d.kind) && spec.label ? "Change label" : "Add label"; rm.hidden = !editing;
+    setText(el.querySelector("#ld-title")!, editing ? "Edit label" : "Add label");
+    setText(go, editing ? "Save" : isEdgeKind(d.kind) && spec.label ? "Change label" : "Add label"); rm.hidden = !editing;
     setHtml(part("tiles"), KINDS.map(({ kind, name, pic }) => {
       const t = tileOk(kind), locked = false; // Q78: Edit may change the type
       const off = !t.ok && d.kind !== kind;
@@ -107,7 +107,7 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
       }
     }
     const svg = part("plan"); svg.setAttribute("viewBox", `${-W / 2} ${-H / 2} ${W} ${H}`); setHtml(svg, out);
-    part("why").textContent = !placeable() || (!chosen && !editing) ? "Choose a place on the drawing." : v.ok ? "" : v.reason;
+    setText(part("why"), !placeable() || (!chosen && !editing) ? "Choose a place on the drawing." : v.ok ? "" : v.reason);
     setHtml(part("notes"), (placeable() ? v.notes : []).map((n) => `<li>${esc(n)}</li>`).join(""));
     go.disabled = !(placeable() && (chosen || !!editing) && v.ok);
   }

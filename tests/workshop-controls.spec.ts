@@ -1,7 +1,7 @@
 // T29 (G-09..G-15): the workshop's controls for scoops, stacking lip, label slot,
 // divider labels and the printed label card reach the spec, refused options block
 // with a reason, and the label card reaches the generator.
-import { expect, test, type Locator, answered, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
+import { clickGo, expect, test, type Locator, answered, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
 import { goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -23,7 +23,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   await expect(dlg.locator('[data-f="cardDepth"]')).toHaveCount(0);
   await dlg.locator('.ld-tile[data-kind="slot"]').click();
   await expect(dlg.locator('[data-f="cardDepth"]')).toBeVisible();
-  await dlg.locator("#ld-go").click();
+  await clickGo(dlg);
   await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
 
   // Scoop radius and lip height are off until a scoop / the lip is on.

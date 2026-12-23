@@ -11,7 +11,7 @@ import { tintColors, type Tint } from "./bin-draw.ts";
 import { FACES, faceKey, faceStatuses, planOf, removeEntry, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
 import { entryKeys, planIssues, refusalIssue, type Limits } from "../model/plan.ts";
 import { answers, onPlan } from "../render/plan-client.ts";
-import { setHtml } from "./set-html.ts";
+import { setHtml, setText } from "./set-html.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n1 = (x: number) => String(Math.round(x * 100) / 100);
@@ -228,7 +228,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
       if (why) styleWhy.push(why);
     }
     const sw = q(".lp-style-why");
-    sw.textContent = [...new Set(styleWhy)].map(uiWords).join(" ");
+    setText(sw, [...new Set(styleWhy)].map(uiWords).join(" "));
     sw.hidden = !styleWhy.length;
 
     const lim = currentLimits();
@@ -240,7 +240,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     const ans = answers.plan(s), refused = ans?.error !== undefined ? refusalIssue(s, ans.error) : null;
     if (!ans) asking = true;
     const dw = q(".lp-depth-why"), depth = refused?.code === "card-depth" ? refused.message : "";
-    dw.textContent = depth;
+    setText(dw, depth);
     dw.hidden = !depth;
     host.toggleAttribute("data-edge-checking", asking);
   }
@@ -319,7 +319,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     pickedEl.hidden = !sel;
     if (!sel) { facesEl.innerHTML = ""; return; }
     const { i, j } = sel;
-    q(".lp-picked-name").textContent = cellName(plan, i, j);
+    setText(q(".lp-picked-name"), cellName(plan, i, j));
     setHtml(facesEl, FACES.map((f) => {
       const key = faceKey(i, j, f), st = faces.get(key)!, name = faceName(plan, i, j, f);
       const state = stateOf(st);
@@ -348,7 +348,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
         + `<button type="button" class="ghost" data-edit="${esc(r.entry)}" aria-label="Edit the holder: ${esc(where)}">Edit</button><button type="button" class="x" data-remove="${n}" aria-label="Remove the holder: ${esc(where)}" title="Remove holder">×</button></li>`);
     });
     setHtml(listEl, rows.join("") || `<li class="muted none">No labels yet.</li>`);
-    countEl.textContent = String(rows.filter((r) => !r.includes('class="muted none"')).length);
+    setText(countEl, String(rows.filter((r) => !r.includes('class="muted none"')).length));
   }
 
   function render() {
@@ -371,7 +371,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     waiting ||= host.hasAttribute("data-edge-checking");
     drawPlan(spec, plan, faces);
     drawPicked(spec, plan, faces);
-    statusEl.textContent = note;
+    setText(statusEl, note);
     drawList(spec, plan, results);
     if (focusSel) { host.querySelector<SVGElement>(focusSel)?.focus({ preventScroll: true }); focusSel = ""; }
   }

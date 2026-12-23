@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { goHash } from "./reload";
 export * from "@playwright/test";
@@ -69,8 +69,7 @@ export async function addHolder(page: Page, key: string, text = "") {
   const dlg = page.locator("#label-dialog");
   await expect(dlg).toBeVisible();
   if (text) await dlg.locator('[data-f="text"]').fill(text);
-  await dlg.locator("#ld-go").click();
-  await expect(dlg).toBeHidden();
+  await clickGo(dlg);
   await expect(picker.locator(`li[data-entry="${key}"]`)).toHaveCount(1);
 }
 
@@ -88,8 +87,7 @@ export async function setEdgeLabel(page: Page, o: EdgeLabel = {}) {
   if (o.text !== undefined) await dlg.locator('[data-f="text"]').fill(o.text);
   for (const [n, v] of [["textSize", o.textSize], ["labelTextFacing", o.facing], ["labelHeight", o.height], ["cardDepth", o.cardDepth], ["cardThickness", o.cardThickness]] as const)
     if (v !== undefined) await dlg.locator(`[data-f="${n}"]`).fill(String(v)).catch(async () => dlg.locator(`[data-f="${n}"]`).selectOption(String(v)));
-  await dlg.locator("#ld-go").click();
-  await expect(dlg).toBeHidden();
+  await clickGo(dlg);
 }
 
 /** T180: STL files come from Export. Place the Workshop's new (never saved) bin as a loose bin named `name`; needs a
@@ -111,4 +109,13 @@ export async function exportStls(page: Page) {
     files[dl.suggestedFilename()] = readFileSync((await dl.path())!);
   }
   return files;
+}
+
+/** T236: click the Add label dialog's main button until the dialog closes. The button waits (disabled) while an answer is out and a click in the instant it flips back is ignored, as for a person, who clicks again. */
+export async function clickGo(dlg: Locator) {
+  const go = dlg.locator("#ld-go");
+  await expect(async () => {
+    if (await dlg.isVisible()) { await expect(go).toBeEnabled({ timeout: 2000 }); await go.click({ timeout: 2000 }); }
+    await expect(dlg).toBeHidden({ timeout: 1500 });
+  }).toPass({ timeout: 20_000 });
 }

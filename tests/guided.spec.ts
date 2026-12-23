@@ -1,5 +1,5 @@
 // GU-01: the Guided shell, GU-02: step 1 Cases, GU-06: step 4 Export. Run with PW_PORT=4196 after npm run -s build.
-import { expect, test, type Page, openLabels } from "./base";
+import { clickGo, expect, test, type Page, openLabels } from "./base";
 import { reloadFresh, goHash } from "./reload";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -591,7 +591,7 @@ test("GU-04 label-edge picture picker: four cards, 'Rotated to fit' on a turned 
   await expect(w.locator(".ep-rotated")).toBeVisible(); // A62 §1: the note sits under the edge row
   await expect(w.locator(".ep-rotated")).toContainText("turned 180°");
   await w.locator('.lp-band[data-side="left"]').click(); // A62: opens the dialog with that side chosen
-  await page.locator("#label-dialog #ld-go").click();
+  await clickGo(page.locator("#label-dialog"));
   await expect(w.locator('input[name="labelEdge"][value="left"]')).toBeChecked();
 });
 

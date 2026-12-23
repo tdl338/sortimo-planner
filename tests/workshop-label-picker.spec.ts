@@ -1,6 +1,6 @@
 // WS-07 / T187 (A45), T229 (A62): the Labels view. A side name or a face in the drawing opens the Add label dialog
 // (Edit where a label already is); the one list removes. The old label inputs stay, hidden, as the bin's state.
-import { addHolder, expect, openLabels, setEdgeLabel, setZones, test, type Page, type Locator } from "./base";
+import { clickGo, addHolder, expect, openLabels, setEdgeLabel, setZones, test, type Page, type Locator } from "./base";
 import { goHash, reloadFresh } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -19,7 +19,7 @@ const row = (page: Page, key: string) => view(page).locator(`.lp-list li[data-en
 const dlg = (page: Page) => page.locator("#label-dialog");
 const spot = (page: Page, key: string) => dlg(page).locator(`.ld-spot[data-face="${key}"]`);
 /** The dialog's main button, then the dialog is gone. */
-const go = async (page: Page) => { await dlg(page).locator("#ld-go").click(); await expect(dlg(page)).toBeHidden(); };
+const go = async (page: Page) => { await clickGo(dlg(page)); await expect(dlg(page)).toBeHidden(); };
 const cancel = async (page: Page) => { await dlg(page).locator("#ld-cancel").click(); await expect(dlg(page)).toBeHidden(); };
 /** Click a side name and take what the dialog offers for it. */
 const moveTo = async (page: Page, side: string) => { await band(page, side).click(); await go(page); };

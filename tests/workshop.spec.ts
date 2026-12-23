@@ -1,6 +1,6 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
-import { expect, test, type Locator, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
+import { clickGo, expect, test, type Locator, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -86,7 +86,7 @@ test.describe("I-15 control styles", () => {
     await tile("slot").click();
     await expect(tile("slot")).toHaveAttribute("aria-checked", "true");
     await expect(dlg.locator('[data-f="cardDepth"]')).toBeVisible();
-    await dlg.locator("#ld-go").click();
+    await clickGo(dlg);
     await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
 
     const chips = form.locator('[aria-label="Scoop walls"] label.chip-check');
@@ -191,7 +191,7 @@ test.describe("I-14 per-holder card text", () => {
     // Re-adding the face does not bring the old text back.
     await p.locator('[data-face="0,0,right"]').click();
     await expect(dlg.locator('[data-f="text"]')).toHaveValue("");
-    await dlg.locator("#ld-go").click();
+    await clickGo(dlg);
     await expect(row("0,0,right")).toContainText("Label · 30 mm card");
   });
 
@@ -205,7 +205,7 @@ test.describe("I-14 per-holder card text", () => {
     await openLabels(page);
     await p.locator('li[data-entry="0,0,right"] [data-edit]').click();
     await dlg.locator('[data-f="text"]').fill("Own");
-    await dlg.locator("#ld-go").click();
+    await clickGo(dlg);
     await expect(page.locator("#ws-chip")).toContainText("v2 not saved");
     await page.click("#save-open");
     await expect(page.locator('#save-dialog input[value="version"]')).toBeEnabled();
