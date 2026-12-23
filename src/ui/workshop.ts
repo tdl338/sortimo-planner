@@ -8,7 +8,7 @@ import { askScope, binFor, nextCopyName, type Scope } from "./ask-scope.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { exportThisBin } from "./export.ts";
 import { icon } from "./icons.ts";
-import { DEFAULT_BIN, currentLimits, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, withDefaults, withHolderText, type BinSpec, type Edge, LABEL_STYLE_NAME, type LabelStyle } from "../model/bin.ts";
+import { DEFAULT_BIN, currentLimits, thicknessIn, EDGE_LABEL, zoneRatios, checkBin, heightMm, withDefaults, type BinSpec, type Edge } from "../model/bin.ts";
 import { newBinFits, newBinSpec, whenFitKnown } from "../model/defaults.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import type { RenderClient } from "../render/client.ts";
@@ -316,38 +316,17 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
 
   // T218 (Q64, C): the table lands while the draft shows: the style radios follow, then one read() as for any change.
   if (draftMade && !editing && !loose) whenFitKnown(spec, () => {
-    if (!form.isConnected || !settleDraft()) return;
-    for (const r of form.elements.namedItem("labelStyle") as unknown as HTMLInputElement[]) r.checked = r.value === "shelf";
-    read();
+    if (form.isConnected && settleDraft()) read();
   });
   // Labels view (WS-07, A45). `spec` holds the holder code.
   const setLabels = (t: string) => { spec = { ...spec, dividerLabels: t.trim() }; };
   const picker: LabelPicker = mountLabelPicker($("label-picker"), {
     form,
-    getText: () => spec.dividerLabels,
-    setText: (t) => { setLabels(t); read(); },
     read: () => read(),
-    // T229: the Add label dialog's result. The holder code and texts go into `spec` first (read() keeps only texts whose entry
-    // is still in the code), then the hidden label fields the form reads, then one read().
-    apply: (next) => {
-      spec = { ...spec, dividerLabels: next.dividerLabels, holderTexts: next.holderTexts };
-      const put = (name: string, v: string | number | boolean) => {
-        const el = form.elements.namedItem(name);
-        if (el instanceof RadioNodeList) { for (const r of el as unknown as HTMLInputElement[]) r.checked = r.value === String(v); return; }
-        const i = el as HTMLInputElement | HTMLSelectElement | null;
-        if (!i) return;
-        if (i instanceof HTMLInputElement && i.type === "checkbox") i.checked = !!v; else i.value = String(v);
-      };
-      const facing = form.elements.namedItem("labelTextFacing") as HTMLSelectElement;
-      if (![...facing.options].some((o) => o.value === next.labelTextFacing)) facing.add(new Option(next.labelTextFacing, next.labelTextFacing));
-      put("label", next.label); put("labelEdge", next.labelEdge); put("labelStyle", next.labelStyle); put("labelText", next.labelText);
-      put("textSize", next.textSize); put("labelTextFacing", next.labelTextFacing); put("labelHeight", next.labelHeight);
-      put("cardDepth", next.cardDepth); put("cardThickness", next.cardThickness);
-      read();
-    },
+    // A65: a label added, changed or removed. read() takes no label field from the form, so the bin is taken as it comes.
+    apply: (next) => { spec = next; read(); },
     // K-20: the picker is filled with the bin's tint (the same one the preview uses).
     getTint: () => { const L = looseNow(); return eb ? binTint(designBin(eb)) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.bin?.tint }) : tintFor($<HTMLInputElement>("bin-name").value.trim() || `${spec.footprintX}x${spec.footprintY}`); },
-    setHolderText: (k, t) => { spec = { ...spec, holderTexts: withHolderText(spec.holderTexts, k, t) }; read(); },
   });
 
   // I-13: the centre column shows the holder picker or the 3D preview. Both stay in the page (hidden), so
@@ -484,13 +463,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       footprintX: n("footprintX"), footprintY: n("footprintY"),
       height: hs === "custom" ? n("customHeight") : (hs as "H63" | "H95"),
       zonesX: s("zonesX"), zonesY: s("zonesY"), dividerHeight: n("dividerHeight"),
-      label: f.has("label"), labelEdge: s("labelEdge") as Edge,
-      labelTextFacing: s("labelTextFacing") as BinSpec["labelTextFacing"],
-      labelHeight: n("labelHeight"), labelText: s("labelText"), textSize: n("textSize"),
       magnets: f.has("magnets"),
-      labelStyle: (s("labelStyle") in LABEL_STYLE_NAME ? s("labelStyle") : "shelf") as LabelStyle,
-      cardDepth: clamp(n("cardDepth"), 6, 10, DEFAULT_BIN.cardDepth),
-      cardThickness: clamp(n("cardThickness"), 0.3, 1, DEFAULT_BIN.cardThickness),
       wallThickness: thicknessIn(n("wallThickness"), currentLimits()?.wall),
       dividerThickness: thicknessIn(n("dividerThickness"), currentLimits()?.divider),
       scoopFront: f.has("scoopFront"), scoopBack: f.has("scoopBack"), scoopLeft: f.has("scoopLeft"), scoopRight: f.has("scoopRight"),
@@ -510,7 +483,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const slot = spec.labelStyle !== "shelf"; // horizontal or vertical: both hold a card
     const hasDiv = zoneRatios(spec.zonesX).values.length > 1 || zoneRatios(spec.zonesY).values.length > 1;
     const applies: Record<string, boolean> = {
-      label: spec.label, shelf: !slot, slot,
       scoop: spec.scoopFront || spec.scoopBack || spec.scoopLeft || spec.scoopRight,
       lip: spec.stackingLip, dividers: hasDiv,
       depth: (spec.label && slot) || !!spec.dividerLabels.trim(), // they set the holder's fit too

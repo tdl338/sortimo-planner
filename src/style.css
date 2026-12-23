@@ -1325,20 +1325,6 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .label-picker .lp-card-box { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:8px; }
 .label-picker .lp-stage { display:grid; grid-template-columns:var(--band) minmax(0,1fr) var(--band); grid-template-areas:". back ." "left plan right" ". front ."; grid-template-rows:var(--band) auto var(--band); gap:2px; width:min(100%, calc(var(--maxh) * var(--ar, 1) + 2 * var(--band) + 4px)); margin:0 auto; }
 .label-picker .lp-plan { grid-area:plan; display:block; width:100%; height:auto; border:0; background:transparent; }
-.label-picker .lp-band { display:flex; align-items:center; justify-content:center; position:relative; margin:0; padding:0; border:1px dashed var(--line); border-radius:var(--radius); cursor:pointer; min-width:0; }
-.label-picker .lp-band[data-side="back"] { grid-area:back; }
-.label-picker .lp-band[data-side="front"] { grid-area:front; }
-.label-picker .lp-band[data-side="left"] { grid-area:left; }
-.label-picker .lp-band[data-side="right"] { grid-area:right; }
-.label-picker .lp-band input { position:absolute; opacity:0; width:1px; height:1px; margin:0; pointer-events:none; }
-.label-picker .lp-band .lp-edge { font-size:11px; font-weight:700; letter-spacing:.14em; color:var(--muted); user-select:none; }
-.label-picker :is(.lp-band[data-side="left"], .lp-band[data-side="right"]) .lp-edge { writing-mode:vertical-rl; }
-.label-picker .lp-band[data-side="left"] .lp-edge { transform:rotate(180deg); }
-.label-picker .lp-band:hover { border-color:var(--accent); background:var(--accent-l); }
-.label-picker .lp-band.on { border:2px solid var(--accent); background:var(--accent-l); }
-.label-picker .lp-band.on .lp-edge { color:var(--accent); }
-.label-picker .lp-band:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:1px; }
-.label-picker .lp-band.nofit { background:repeating-linear-gradient(45deg, color-mix(in srgb, var(--bad) 22%, transparent) 0 3px, transparent 3px 8px); border-color:var(--bad); cursor:not-allowed; }
 .label-picker .lp-shelf { fill-opacity:.85; stroke:var(--bin-ink); stroke-width:1; vector-effect:non-scaling-stroke; pointer-events:none; }
 .label-picker .lp-shelf.vslot { fill-opacity:.55; stroke-dasharray:4 2; }
 .label-picker .lp-shelf-t { text-anchor:middle; dominant-baseline:central; font-weight:600; pointer-events:none; }
@@ -1356,11 +1342,6 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .label-picker .lp-sec label.check { flex-direction:row; align-items:center; gap:8px; }
 .label-picker .lp-sec :is(input:not([type="checkbox"]):not([type="radio"]):not(.lp-text), select) { width:100%; box-sizing:border-box; min-width:0; }
 .label-picker .lp-sec .ep-rotated { display:flex; margin:0; padding:8px 12px; border-radius:var(--radius); }
-.label-picker .lp-style { display:flex; }
-.label-picker .lp-style label { flex:1 1 0; flex-direction:column; min-width:0; }
-.label-picker .lp-style span { text-align:center; padding:7px 4px !important; height:100%; box-sizing:border-box; }
-.label-picker .lp-style label.nofit span { background-image:repeating-linear-gradient(45deg, color-mix(in srgb, var(--bad) 22%, transparent) 0 3px, transparent 3px 8px); }
-.label-picker .lp-style input:disabled + span { cursor:not-allowed; opacity:.6; }
 .label-picker .lp-face-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .label-picker .lp-face-row.held { background:var(--ok-l); }
 .label-picker .lp-face-row button { flex:none; font-size:12px; }
@@ -1387,17 +1368,8 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .ld-tile small { display:block; font-weight:400; color:var(--muted); line-height:1.3; }
 .ld-tile.on { border-color:var(--accent); background:var(--accent-l); }
 .ld-tile:disabled { opacity:.6; cursor:not-allowed; }
-.ld-plan { width:100%; max-height:300px; border:1px solid var(--line); border-radius:8px; background:var(--bg); }
 .ld-box { fill:var(--panel); stroke:var(--muted); stroke-width:1; }
 .ld-div { fill:var(--line); }
-.ld-spot { cursor:pointer; outline:none; }
-.ld-spot rect { fill:var(--accent-l); stroke:var(--accent); stroke-width:.8; }
-.ld-spot.bad rect { fill:transparent; stroke:var(--muted); stroke-dasharray:3 2; }
-.ld-spot.checking rect { fill:transparent; stroke:var(--muted); stroke-dasharray:1 2; animation:checking-pulse 1.2s ease-in-out infinite alternate; }
-.ld-spot.held rect { fill:var(--ok); stroke:var(--ok); }
-.ld-spot.chosen rect { fill:var(--accent); stroke:var(--accent); }
-.ld-spot:focus-visible rect { stroke-width:2; stroke:var(--ink); }
-.ld-why { min-height:1.4em; margin:6px 0 0; color:var(--muted); font-size:13px; }
 .ld-fields { display:flex; flex-wrap:wrap; gap:10px 16px; margin-top:12px; }
 .ld-fields label { display:flex; flex-direction:column; gap:3px; font-size:13px; }
 .ld-notes { margin:10px 0 0; padding-left:18px; color:var(--muted); font-size:13px; }
@@ -1432,7 +1404,7 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 ::placeholder { color:var(--muted); opacity:1; }
 :where(input, select, textarea, button, a, summary, [tabindex]):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 /* T218: after every .checking rule, so it wins */
-@media (prefers-reduced-motion: reduce) { .lp-face.checking, .dv-top-svg .dv-holder.checking, .ld-spot.checking rect { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .lp-face.checking, .dv-top-svg .dv-holder.checking, .ld-spot.checking, .lb-bar.checking { animation:none; } }
 /* ==== A60 projects panel (T227): start ==== */
 /* The name box's width never follows the text, so the tabs stay put while a name is typed (rename bug 7). */
 .projectbar #project-name { field-sizing:fixed; text-overflow:ellipsis; }
@@ -1475,3 +1447,53 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 .planner .used-in { flex-direction:row; margin:0; gap:8px; } /* T237: `.planner label` (a column) would stack it in the Plan drawer */
 .ws-lib .used-in { margin:8px 0; }
 /* ==== A60 "Used in" filter (T227): end ==== */
+
+/* A65 (T248): the label places, the same in the Labels view and the dialog: a whole-side bar outside the plan, a strip on
+   each compartment face, and four states: free, chosen, has a label (held), refused (bad, hatched). */
+.lb-stage { --band:26px; --maxh:300px; display:grid; grid-template-columns:var(--band) minmax(0,1fr) var(--band); grid-template-areas:". back ." "left plan right" ". front ."; grid-template-rows:var(--band) auto var(--band); gap:4px; margin:0 auto; width:min(100%, calc(var(--maxh) * var(--ar, 1) + 2 * var(--band) + 8px)); }
+.lb-stage > svg { grid-area:plan; width:100%; height:auto; display:block; }
+.lb-bar { display:flex; align-items:center; justify-content:center; container-type:size; min-width:0; min-height:0; height:auto; margin:0; padding:0 !important; overflow:hidden; border:1px solid var(--accent); border-radius:4px; background:var(--accent-l); color:var(--ink); font:700 12px/1 var(--font, inherit); letter-spacing:.04em; white-space:nowrap; cursor:pointer; }
+.lb-bar[data-side="back"] { grid-area:back; }
+.lb-bar[data-side="front"] { grid-area:front; }
+.lb-bar[data-side="left"] { grid-area:left; }
+.lb-bar[data-side="right"] { grid-area:right; }
+.lb-bar:is([data-side="left"], [data-side="right"]) span { writing-mode:vertical-rl; }
+.lb-bar[data-side="left"] span { transform:rotate(180deg); }
+.lb-short { display:none; }
+/* "WHOLE HANDLE SIDE" does not fit a short side: the side's name only. */
+@container (max-width: 150px) { .lb-bar:is([data-side="back"], [data-side="front"]) .lb-long { display:none; } .lb-bar:is([data-side="back"], [data-side="front"]) .lb-short { display:inline; } }
+@container (max-height: 150px) { .lb-bar:is([data-side="left"], [data-side="right"]) .lb-long { display:none; } .lb-bar:is([data-side="left"], [data-side="right"]) .lb-short { display:inline; } }
+.lb-bar.held { background:var(--ok); border-color:var(--ok); color:#fff; }
+.lb-bar.bad { border-color:var(--bad); background:repeating-linear-gradient(45deg, color-mix(in srgb, var(--bad) 30%, transparent) 0 3px, var(--panel) 3px 7px); }
+.lb-bar.checking { border:1px dashed var(--muted); background:transparent; color:var(--muted); animation:checking-pulse 1.2s ease-in-out infinite alternate; }
+.lb-bar.chosen { background:var(--ink); border-color:var(--ink); color:var(--panel); }
+.lb-bar.bad.chosen { background:repeating-linear-gradient(45deg, color-mix(in srgb, var(--bad) 30%, transparent) 0 3px, var(--panel) 3px 7px); border:3px solid var(--ink); color:var(--ink); }
+.lb-bar:focus-visible { outline:2px solid var(--ink); outline-offset:1px; }
+.ld-plan { overflow:visible; }
+.ld-box { fill:var(--panel); stroke:var(--muted); stroke-width:1; vector-effect:non-scaling-stroke; }
+rect.ld-spot { cursor:pointer; outline:none; fill:var(--accent-l); stroke:var(--accent); stroke-width:1; vector-effect:non-scaling-stroke; }
+rect.ld-spot.held { fill:var(--ok); stroke:var(--ok); }
+rect.ld-spot.bad { fill:color-mix(in srgb, var(--bad) 30%, var(--panel)); stroke:var(--bad); stroke-dasharray:3 2; }
+rect.ld-spot.checking { fill:transparent; stroke:var(--muted); stroke-dasharray:1 2; animation:checking-pulse 1.2s ease-in-out infinite alternate; }
+rect.ld-spot.chosen { fill:var(--ink); stroke:var(--ink); }
+rect.ld-spot.bad.chosen { fill:color-mix(in srgb, var(--bad) 30%, var(--panel)); stroke:var(--ink); stroke-width:3; }
+rect.ld-spot.along, rect.ld-spot:focus-visible { stroke:var(--ink); stroke-width:3; }
+/* Hover or focus on a whole side outlines every strip along it. */
+.lb-stage:has(.lb-bar[data-side="back"]:is(:hover,:focus-visible)) [data-wall="back"], .lb-stage:has(.lb-bar[data-side="front"]:is(:hover,:focus-visible)) [data-wall="front"],
+.lb-stage:has(.lb-bar[data-side="left"]:is(:hover,:focus-visible)) [data-wall="left"], .lb-stage:has(.lb-bar[data-side="right"]:is(:hover,:focus-visible)) [data-wall="right"] { stroke:var(--ink); stroke-width:3; }
+.ld-where { margin:6px 0 0; font-size:13px; font-weight:600; min-height:1.4em; }
+.ld-why { margin:2px 0 0; min-height:1.4em; color:var(--muted); font-size:13px; }
+.lb-legend li::before { content:""; width:20px; height:9px; border:1px solid var(--accent); border-radius:2px; background:var(--accent-l); }
+.lb-legend { list-style:none; display:flex; flex-wrap:wrap; gap:4px 14px; margin:6px 0 0; padding:0; font-size:12px; color:var(--muted); }
+.lb-legend li { display:flex; align-items:center; gap:6px; }
+.lb-legend li.chosen::before { background:var(--ink); border-color:var(--ink); }
+.lb-legend li.held::before { background:var(--ok); border-color:var(--ok); }
+.lb-legend li.bad::before { border-color:var(--bad); background:repeating-linear-gradient(45deg, var(--bad) 0 2px, transparent 2px 4px); }
+.ld-fields small { max-width:200px; font-size:12px; }
+.ld-cul { flex-basis:100%; margin:0; font-size:13px; }
+.label-picker .lp-stage { --band:32px; --maxh:min(48vh, 480px); }
+@media (pointer:coarse) { .label-picker .lp-stage { --band:44px; --maxh:calc(55vh - 2 * var(--band) - 22px); } }
+.label-picker .lp-list img { flex:none; }
+.label-picker .lp-list li.lp-rot { border:0; padding:0; background:none; }
+.label-picker .lp-list li.lp-rot .ep-rotated { display:flex; margin:0; padding:8px 12px; border-radius:var(--radius); }
+.label-picker .lp-plan .lp-face.held { fill:var(--ok); stroke:var(--ok); }
