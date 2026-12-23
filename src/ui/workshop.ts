@@ -297,7 +297,6 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   followLimits(el); // T218 (Q64): wall and divider ranges from the generator's LIMITS
 
   const form = el.querySelector<HTMLFormElement>("#bin-form")!;
-  (form.elements.namedItem("labelText") as HTMLInputElement).value = spec.labelText;
   (form.elements.namedItem("cardText") as HTMLInputElement).value = spec.cardText;
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
   // T180 (Q56): the caption says what the 3D view shows: the real render, the last one dimmed while the next comes,

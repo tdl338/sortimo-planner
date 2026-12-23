@@ -1,250 +1,224 @@
-// T229 (A62): the Add label dialog. Desktop only. Cases follow spec §9 (numbers in the titles).
-import { clickGo, expect, openLabels, setZones, test, type Page } from "./base";
-import { goHash } from "./reload";
+// T248 (A65): the Add label dialog. Desktop only. Cases 1 to 8 follow spec §8 (numbers in the titles).
+import { answered, clickGo, expect, openLabels, setZones, test, type Page } from "./base";
+import { goHash, reloadFresh } from "./reload";
 
 const dlg = (p: Page) => p.locator("#label-dialog");
 const picker = (p: Page) => p.locator("#label-picker");
+const rows = (p: Page) => picker(p).locator(".lp-list li[data-row]");
+const row = (p: Page, key: string) => picker(p).locator(`.lp-list li[data-entry="${key}"]`);
+const bar = (p: Page, side: string) => dlg(p).locator(`.ld-spot[data-side="${side}"]`);
+const face = (p: Page, key: string) => dlg(p).locator(`.ld-spot[data-face="${key}"]`);
+const tile = (p: Page, kind: string) => dlg(p).locator(`.ld-tile[data-kind="${kind}"]`);
+const text = (p: Page) => dlg(p).locator('[data-f="text"]');
+const KINDS = ["shelf", "slot", "vslot", "cullenect"];
+const go = async (p: Page) => { await clickGo(dlg(p)); await expect(dlg(p)).toBeHidden(); };
+const cancel = async (p: Page) => { await dlg(p).locator("#ld-cancel").click(); await expect(dlg(p)).toBeHidden(); };
 const size = async (p: Page, x: string, y: string) => {
   await p.locator('#bin-form input[name="footprintX"]').fill(x);
   await p.locator('#bin-form input[name="footprintY"]').fill(y);
 };
-const open = async (p: Page) => { await goHash(p, "#workshop"); await openLabels(p); };
-/** What the bin holds now: the hidden fields read() fills. */
-const edge = (p: Page) => p.evaluate(() => {
-  const f = (n: string) => document.querySelector<HTMLInputElement>(`input[name="${n}"]`)!;
-  return { on: f("label").checked, side: document.querySelector<HTMLInputElement>('input[name="labelEdge"]:checked')?.value, style: document.querySelector<HTMLInputElement>('input[name="labelStyle"]:checked')?.value, text: f("labelText").value };
-});
-/** A new bin starts with the shelf label on the hinge wall: take it off with its ×, as a person does. */
-const noLabel = async (p: Page) => { const x = picker(p).locator("[data-remove-edge]"); if (await x.count()) await x.click(); await expect(x).toHaveCount(0); };
-const rows = (p: Page) => picker(p).locator(".lp-list li[data-row]");
+/** A new bin starts with the shelf on the hinge wall: take every label off with its ×, as a person does. */
+const clear = async (p: Page) => { await answered(p); while (await rows(p).count()) { const n = await rows(p).count(); await rows(p).first().locator("[data-remove]").click(); await expect(rows(p)).toHaveCount(n - 1); } };
+async function open(p: Page, x: string, y: string, zx?: string, zy?: string) {
+  await goHash(p, "#workshop");
+  await openLabels(p);
+  await size(p, x, y);
+  await setZones(p, zx, zy);
+  await clear(p);
+}
+/** Add one label through the dialog: the place first, then the kind. */
+async function add(p: Page, place: string, kind: string, words?: string) {
+  await picker(p).locator("#lp-add").click();
+  await (place.includes(",") ? face(p, place) : bar(p, place)).click();
+  await tile(p, kind).click();
+  if (words !== undefined) await text(p).fill(words);
+  await go(p);
+}
+/** A library bin with the given settings, opened in the Labels view (how a saved bin or a link brings them). */
+async function openSaved(page: Page, spec: object) {
+  await goHash(page, "#workshop");
+  await page.evaluate((o) => {
+    const s = (window as any).sortimo;
+    s.store.update((p: any) => { p.library = [{ id: "b1", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", bin: { name: "Saved", spec: { ...s.DEFAULT_BIN, ...o } } }] }]; });
+  }, spec);
+  await reloadFresh(page);
+  await goHash(page, "#workshop");
+  await page.locator('#ws-lib-list li.lib-card[data-bin="b1"]').click();
+  await expect(page.locator("#bin-name")).toHaveValue("Saved");
+  await openLabels(page);
+}
+/** The bin on screen, saved as a new library bin: its spec. */
+async function savedSpec(page: Page, name: string) {
+  await page.locator("#bin-name").fill(name);
+  await page.click("#save-open");
+  await page.click("#sv-go");
+  return page.evaluate((n) => (window as any).sortimo.store.project.library.flatMap((b: any) => b.versions).filter((v: any) => v.bin.name === n).at(-1).bin.spec, name);
+}
 
-test("1: Add label offers five types; the bin changes only on the main button; Cancel and Esc change nothing", async ({ page }) => {
-  await open(page);
-  await size(page, "2", "2");
-  await setZones(page, "1,1");
-  await noLabel(page);
+test("1: Add label offers the four kinds; each goes on a whole side and on a face; nothing changes before the main button", async ({ page }) => {
+  await open(page, "3", "3");
   await picker(page).locator("#lp-add").click();
-  await expect(dlg(page)).toBeVisible();
-  await expect(dlg(page).locator(".ld-tile")).toHaveCount(5);
+  await expect(dlg(page).locator(".ld-tile")).toHaveCount(4);
   await expect(dlg(page).locator("#ld-go")).toBeDisabled(); // no place chosen yet
-  await dlg(page).locator('.ld-tile[data-kind="slot"]').click();
-  await dlg(page).locator('.ld-spot[data-side="left"]').click();
-  await dlg(page).locator('[data-f="text"]').fill("Bolts");
-  expect((await edge(page)).on).toBe(false); // nothing applied yet
-  await dlg(page).locator("#ld-cancel").click();
-  await expect(dlg(page)).toBeHidden();
-  expect(await edge(page)).toMatchObject({ on: false });
-  await expect(rows(page)).toHaveCount(0);
-  // Esc
-  await picker(page).locator("#lp-add").click();
-  await dlg(page).locator('.ld-spot[data-side="front"]').click();
   await page.keyboard.press("Escape");
   await expect(dlg(page)).toBeHidden();
-  expect((await edge(page)).on).toBe(false);
-  // Add
+  for (const kind of KINDS)
+    for (const place of ["left", "0,0,front"]) {
+      await picker(page).locator("#lp-add").click();
+      await (place === "left" ? bar(page, place) : face(page, place)).click();
+      await tile(page, kind).click();
+      await expect(dlg(page).locator("#ld-go")).toBeEnabled();
+      await expect(rows(page)).toHaveCount(0);
+      await cancel(page);
+      await expect(rows(page)).toHaveCount(0);
+      await add(page, place, kind);
+      await expect(row(page, place)).toHaveAttribute("data-kind", kind);
+      await expect(row(page, place)).toHaveClass(/ok/);
+      await clear(page);
+    }
+});
+
+test("2: what a click opens: Add label, a free side, a free face, a taken place; a refused place keeps its reason", async ({ page }) => {
+  await open(page, "2", "1", "1,1", "1");
   await picker(page).locator("#lp-add").click();
-  await dlg(page).locator('.ld-tile[data-kind="slot"]').click();
-  await dlg(page).locator('.ld-spot[data-side="left"]').click();
-  await dlg(page).locator('[data-f="text"]').fill("Bolts");
-  await clickGo(dlg(page));
-  await expect(dlg(page)).toBeHidden();
-  expect(await edge(page)).toEqual({ on: true, side: "left", style: "slot", text: "Bolts" });
-  await expect(rows(page)).toHaveCount(1);
-  // A side band, Cancel, then another edit elsewhere: the label has not moved.
+  await expect(dlg(page).locator("#ld-title")).toHaveText("Add label");
+  await expect(dlg(page).locator(".ld-spot.chosen")).toHaveCount(0);
+  await cancel(page);
+  await picker(page).locator('.lp-band[data-side="back"]').click();
+  await expect(bar(page, "back")).toHaveClass(/chosen/);
+  await expect(tile(page, "shelf")).toHaveAttribute("aria-checked", "true");
+  await go(page);
+  await picker(page).locator('.lp-band[data-side="back"]').click();
+  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
+  await cancel(page);
+  await picker(page).locator('svg [data-face="0,0,left"]').click();
+  await expect(face(page, "0,0,left")).toHaveClass(/chosen/);
+  await expect(tile(page, "vslot")).toHaveAttribute("aria-checked", "true");
+  await go(page);
+  await picker(page).locator('svg [data-face="0,0,left"]').click();
+  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
+  await cancel(page);
+  await row(page, "0,0,left").locator("[data-edit-n]").click();
+  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
+  await cancel(page);
+  // the right side bar is refused once a face on the right wall has a label
+  await add(page, "1,0,right", "vslot");
   await picker(page).locator('.lp-band[data-side="right"]').click();
-  await expect(dlg(page)).toBeVisible();
-  await dlg(page).locator("#ld-cancel").click();
-  await page.locator('#bin-form input[name="footprintX"]').fill("3");
-  expect(await edge(page)).toMatchObject({ on: true, side: "left", style: "slot" });
+  await expect(bar(page, "right")).toHaveClass(/bad/);
+  await expect(bar(page, "right")).toHaveClass(/chosen/);
+  await expect(dlg(page).locator(".ld-why")).toContainText("A label is already on this side");
+  await expect(dlg(page).locator("#ld-go")).toBeDisabled();
+  await tile(page, "slot").click(); // the place stays
+  await expect(bar(page, "right")).toHaveClass(/chosen/);
+  await expect(dlg(page).locator("#ld-go")).toBeDisabled();
 });
 
-test("1b: each holder type adds a holder", async ({ page }) => {
-  await open(page);
-  await size(page, "2", "1");
-  await setZones(page, "1,1", "1");
-  await noLabel(page);
+test("3: a vertical slot on a divider: the face behind it refuses a shelf and a slot, with the reason", async ({ page }) => {
+  await open(page, "2", "1", "1,1", "1");
+  await add(page, "0,0,right", "vslot");
   await picker(page).locator("#lp-add").click();
-  await dlg(page).locator('.ld-tile[data-kind="wall"]').click();
-  await dlg(page).locator(".ld-spot.free").first().click();
-  await dlg(page).locator('[data-f="text"]').fill("Outer");
-  await clickGo(dlg(page));
-  await expect(picker(page).locator("li[data-entry]")).toHaveCount(1);
-  await picker(page).locator("#lp-add").click();
-  await expect(dlg(page).locator('.ld-tile[data-kind="divider"]')).toBeEnabled();
-  await dlg(page).locator('.ld-tile[data-kind="divider"]').click();
-  await dlg(page).locator(".ld-spot.free").first().click();
-  await clickGo(dlg(page));
-  await expect(picker(page).locator("li[data-entry]")).toHaveCount(2);
-});
-
-test("2: a side band and a face open the dialog with that place; a held face and a row's Edit open Edit", async ({ page }) => {
-  await open(page);
-  await size(page, "2", "1");
-  await setZones(page, "1,1", "1");
-  await noLabel(page);
-  await picker(page).locator('.lp-band[data-side="back"]').click();
-  await expect(dlg(page)).toBeVisible();
-  await expect(dlg(page).locator("#ld-title")).toHaveText("Add label");
-  await expect(dlg(page).locator('.ld-spot[data-side="back"]')).toHaveClass(/chosen/);
-  await expect(dlg(page).locator("#ld-go")).toBeEnabled();
-  await clickGo(dlg(page));
-  await expect(rows(page)).toHaveCount(1);
-  // the same band again is Edit
-  await picker(page).locator('.lp-band[data-side="back"]').click();
-  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
-  await page.keyboard.press("Escape");
-  // a free face
-  await picker(page).locator('svg [data-face="0,0,left"]').click();
-  await expect(dlg(page).locator("#ld-title")).toHaveText("Add label");
-  await expect(dlg(page).locator('.ld-spot[data-face="0,0,left"]')).toHaveClass(/chosen/);
-  await clickGo(dlg(page));
-  // a held face is Edit; the row's Edit too
-  await picker(page).locator('svg [data-face="0,0,left"]').click();
-  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
-  await page.keyboard.press("Escape");
-  await picker(page).locator('li[data-entry="0,0,left"] [data-edit]').click();
-  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
-  await expect(dlg(page).locator(".ld-tile.on")).toHaveAttribute("data-kind", "wall");
-});
-
-test("3: 0.5 x 1: the slot styles show why no side fits and Add stays disabled", async ({ page }) => {
-  await open(page);
-  await size(page, "0.5", "1");
-  await picker(page).locator("#lp-add").click();
-  await dlg(page).locator('.ld-tile[data-kind="slot"]').click().catch(() => undefined);
-  const slot = dlg(page).locator('.ld-tile[data-kind="slot"]');
-  if (await slot.isEnabled()) {
-    for (const side of ["back", "front"]) await expect(dlg(page).locator(`.ld-spot[data-side="${side}"]`)).toHaveClass(/bad/);
-    await dlg(page).locator('.ld-spot[data-side="back"]').click();
+  await face(page, "1,0,left").click();
+  for (const kind of ["shelf", "slot"]) {
+    await tile(page, kind).click();
+    await expect(dlg(page).locator(".ld-why")).toContainText("A vertical slot is behind this divider");
     await expect(dlg(page).locator("#ld-go")).toBeDisabled();
-  } else await expect(slot).toContainText(/short|mm|no/i);
-});
-
-test("5: one compartment: Divider holder is off with its reason, a wall holder can be added", async ({ page }) => {
-  await open(page);
-  await size(page, "1", "1");
-  await setZones(page, "1", "1");
-  await noLabel(page);
-  await picker(page).locator("#lp-add").click();
-  await expect(dlg(page).locator('.ld-tile[data-kind="divider"]')).toBeDisabled();
-  await expect(dlg(page).locator('.ld-tile[data-kind="divider"]')).toContainText("No dividers yet");
-  await dlg(page).locator('.ld-tile[data-kind="wall"]').click();
-  await dlg(page).locator(".ld-spot.free").first().click();
-  await clickGo(dlg(page));
-  await expect(picker(page).locator("li[data-entry]")).toHaveCount(1);
-});
-
-test("7: editing a holder moves it and its text with it; Remove clears both", async ({ page }) => {
-  await open(page);
-  await size(page, "1", "1");
-  await setZones(page, "1", "2,1");
-  await noLabel(page);
-  const { addHolder } = await import("./base");
-  await addHolder(page, "0,0,front", "Front card");
-  await picker(page).locator('li[data-entry="0,0,front"] [data-edit]').click();
-  await expect(dlg(page).locator('[data-f="text"]')).toHaveValue("Front card");
-  await dlg(page).locator('.ld-spot[data-face="0,0,left"]').click();
-  await clickGo(dlg(page));
-  await expect(picker(page).locator('li[data-entry="0,0,front"]')).toHaveCount(0);
-  await expect(picker(page).locator('li[data-entry="0,0,left"]')).toContainText("Front card");
-  await picker(page).locator('li[data-entry="0,0,left"] [data-edit]').click();
-  await dlg(page).locator("#ld-remove").click();
-  await expect(picker(page).locator("li[data-entry]")).toHaveCount(0);
-});
-
-test("10: a change to an unrelated field keeps the label and holders", async ({ page }) => {
-  await open(page);
-  await size(page, "2", "1");
-  await setZones(page, "1,1", "1");
-  const { addHolder, setEdgeLabel } = await import("./base");
-  await setEdgeLabel(page, { style: "shelf", side: "back", text: "Keep" });
-  await addHolder(page, "0,0,right");
-  await page.locator('#bin-form input[name="wallThickness"]').fill("1.6").catch(() => undefined);
-  await page.locator('#bin-form input[name="footprintY"]').fill("2");
-  expect(await edge(page)).toMatchObject({ on: true, side: "back", text: "Keep" });
-  await expect(picker(page).locator('li[data-entry="0,0,right"]')).toHaveCount(1);
-});
-
-test("4: a second edge label place moves the one label, and says so first", async ({ page }) => {
-  await open(page);
-  await size(page, "0.5", "1");
-  await picker(page).locator("#lp-add").click();
-  await dlg(page).locator('.ld-tile[data-kind="slot"]').click();
-  await dlg(page).locator('.ld-spot[data-side="left"]').click();
-  await expect(dlg(page).locator(".ld-notes li").first()).toContainText("This bin has one edge label");
-  await clickGo(dlg(page));
-  expect(await edge(page)).toMatchObject({ on: true, side: "left", style: "slot" });
-  await expect(picker(page).locator('li[data-row="edge"]')).toHaveCount(1);
-});
-
-test("6: a holder that takes another holder's corner room warns before Add (and still allows it)", async ({ page }) => {
-  await open(page);
-  await size(page, "1", "1");
-  await setZones(page, "1", "2,1");
-  await noLabel(page);
-  const { addHolder } = await import("./base");
-  await addHolder(page, "0,0,left");
-  await picker(page).locator("#lp-add").click();
-  await dlg(page).locator('.ld-tile[data-kind="wall"]').click();
-  const spot = dlg(page).locator('.ld-spot[data-face="0,0,front"]');
-  await expect(spot).toHaveCount(1);
-  {
-    await spot.click();
-    await expect(dlg(page).locator(".ld-notes")).toContainText("This stops 1 holder fitting");
-    await expect(dlg(page).locator("#ld-go")).toBeEnabled();
   }
 });
 
-test("8: a holder whose place is gone stays in the list, red, and can be edited or removed", async ({ page }) => {
-  await open(page);
-  await size(page, "2", "2");
-  await setZones(page, "1", "1,1");
-  await noLabel(page);
-  const { addHolder } = await import("./base");
-  await addHolder(page, "0,1,left");
-  await setZones(page, "1", "1");
-  const row = picker(page).locator('li[data-entry="0,1,left"]');
-  await expect(row).toHaveClass(/bad/);
-  await row.locator("[data-edit]").click();
+test("4: a face label refuses its whole side; a whole-side label shows its faces taken and opens Edit from any", async ({ page }) => {
+  await open(page, "2", "2", "1,1", "1,1");
+  await add(page, "0,0,left", "vslot");
+  await expect(picker(page).locator('.lp-band[data-side="left"]')).toHaveClass(/bad/);
+  await clear(page);
+  await add(page, "left", "shelf");
+  for (const key of ["0,0,left", "0,1,left"]) await expect(picker(page).locator(`svg [data-face="${key}"]`)).toHaveAttribute("data-state", "held");
+  await picker(page).locator('svg [data-face="0,1,left"]').click();
+  await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
+  await expect(bar(page, "left")).toHaveClass(/chosen/);
+});
+
+test("5: two shelves with different texts keep their own", async ({ page }) => {
+  await open(page, "2", "2");
+  await add(page, "back", "shelf", "Bolts");
+  await add(page, "front", "shelf", "Nuts");
+  await expect(row(page, "back")).toContainText("Bolts");
+  await expect(row(page, "front")).toContainText("Nuts");
+  const spec = await savedSpec(page, "Two");
+  expect(spec.labels.map((l: any) => [l.face, l.text])).toEqual([["back", "Bolts"], ["front", "Nuts"]]);
+});
+
+test("6: a place too small is refused and nothing is added", async ({ page }) => {
+  await open(page, "0.5", "1");
+  await picker(page).locator("#lp-add").click();
+  await bar(page, "back").click();
+  await tile(page, "slot").click();
+  await expect(bar(page, "back")).toHaveClass(/bad/);
+  await expect(dlg(page).locator(".ld-why")).toContainText(/Too (narrow|short)/);
+  await expect(dlg(page).locator("#ld-go")).toBeDisabled();
+  await cancel(page);
+  await expect(rows(page)).toHaveCount(0);
+});
+
+test("7: an old saved bin shows the same labels and keeps its old fields until a label is edited", async ({ page }) => {
+  await openSaved(page, { footprintX: 2, zonesX: "1,1", labelText: "Old", dividerLabels: "0,0,front", holderTexts: [["0,0,front", "Front card"]] });
+  await expect(rows(page)).toHaveCount(2);
+  await expect(row(page, "back")).toContainText("Old");
+  await expect(row(page, "0,0,front")).toContainText("Front card");
+  await row(page, "back").locator("[data-edit-n]").click();
+  await cancel(page);
+  const before = await savedSpec(page, "Untouched");
+  expect(before).toMatchObject({ labelText: "Old", dividerLabels: "0,0,front" });
+  expect(before.labels).toBeUndefined();
+  await row(page, "back").locator("[data-edit-n]").click();
+  await text(page).fill("New");
+  await go(page);
+  const after = await savedSpec(page, "Edited");
+  expect(after.labels.map((l: any) => [l.face, l.text])).toEqual([["back", "New"], ["front", "Front card"]]);
+  expect(after.dividerLabels).toBe("");
+});
+
+test("8: a stale entry from a link is listed, can be edited and removed", async ({ page }) => {
+  await openSaved(page, { footprintX: 2, zonesX: "1,1", labels: [{ col: 8, row: 8, face: "left", kind: "vslot" }] });
+  const r = row(page, "8,8,left");
+  await expect(r).toHaveClass(/bad/);
+  await expect(r).toContainText("No such compartment");
+  await r.locator("[data-edit-n]").click();
   await expect(dlg(page).locator("#ld-title")).toHaveText("Edit label");
   await page.keyboard.press("Escape");
-  await row.locator("[data-remove]").click();
-  await expect(picker(page).locator("li[data-entry]")).toHaveCount(0);
+  await r.locator("[data-remove]").click();
+  await expect(rows(page)).toHaveCount(0);
 });
 
-test("moving the label keeps its text, resets a text face that no longer fits, and is named Change label", async ({ page }) => {
-  const { setEdgeLabel } = await import("./base");
-  await open(page);
-  await size(page, "2", "2");
-  await setEdgeLabel(page, { style: "shelf", side: "back", text: "M5 bolts", facing: "front" });
-  // a side band: Add is now Change; the text is there
-  await picker(page).locator('.lp-band[data-side="left"]').click();
-  await expect(dlg(page).locator("#ld-go")).toHaveText("Change label");
-  await expect(dlg(page).locator('[data-f="text"]')).toHaveValue("M5 bolts");
-  await clickGo(dlg(page));
-  expect(await edge(page)).toMatchObject({ on: true, side: "left", text: "M5 bolts" });
-  await expect(page.locator('select[name="labelTextFacing"]')).toHaveValue("auto"); // "front" cannot face the left side
-  // off with ×, then on again: the text is offered for next time
-  await picker(page).locator("[data-remove-edge]").click();
-  await picker(page).locator("#lp-add").click();
-  await expect(dlg(page).locator('[data-f="text"]')).toHaveValue("M5 bolts");
-  await page.keyboard.press("Escape");
+test("Edit moves a label with its text; Remove takes it off", async ({ page }) => {
+  await open(page, "1", "1", "1", "2,1");
+  await add(page, "0,0,front", "vslot", "Front card");
+  await row(page, "0,0,front").locator("[data-edit-n]").click();
+  await expect(text(page)).toHaveValue("Front card");
+  await face(page, "0,0,left").click();
+  await go(page);
+  await expect(row(page, "0,0,front")).toHaveCount(0);
+  await expect(row(page, "0,0,left")).toContainText("Front card");
+  await row(page, "0,0,left").locator("[data-edit-n]").click();
+  await dlg(page).locator("#ld-remove").click();
+  await expect(rows(page)).toHaveCount(0);
 });
 
-test("a move that stops a holder fitting says so in the page", async ({ page }) => {
-  const { addHolder } = await import("./base");
-  await open(page);
-  await size(page, "1", "1");
-  await setZones(page, "1", "2,1");
-  await noLabel(page);
-  await addHolder(page, "0,0,left");
+test("a change to an unrelated field keeps the labels", async ({ page }) => {
+  await open(page, "2", "1", "1,1", "1");
+  await add(page, "back", "shelf", "Keep");
+  await add(page, "0,0,right", "vslot");
+  await page.locator('#bin-form input[name="footprintY"]').fill("2");
+  await expect(row(page, "back")).toContainText("Keep");
+  await expect(row(page, "0,0,right")).toHaveCount(1);
+});
+
+test("a label that takes another's corner room warns before Add, and still allows it", async ({ page }) => {
+  await open(page, "1", "1", "1", "2,1");
+  await add(page, "0,0,left", "vslot");
   await picker(page).locator("#lp-add").click();
-  await dlg(page).locator('.ld-tile[data-kind="wall"]').click();
-  const spot = dlg(page).locator('.ld-spot[data-face="0,0,front"]');
-  await expect(spot).toHaveCount(1);
-  {
-    await spot.click();
-    await clickGo(dlg(page));
-    await expect(picker(page).locator(".lp-moved")).toContainText("no longer fit");
-  }
+  await face(page, "0,0,front").click();
+  await tile(page, "vslot").click();
+  await expect(dlg(page).locator(".ld-notes")).toContainText("This stops 1 label fitting");
+  await go(page);
+  await expect(picker(page).locator(".lp-moved")).toContainText("no longer fit");
 });

@@ -74,19 +74,22 @@ export async function addHolder(page: Page, key: string, text = "") {
 }
 
 export interface EdgeLabel { style?: "shelf" | "slot" | "vslot"; side?: "back" | "front" | "left" | "right"; text?: string; textSize?: number; facing?: string; height?: number; cardDepth?: number; cardThickness?: number }
-/** Set the bin's edge label through the Add label dialog (Add when there is none, Edit when there is). Fields not named keep their value. */
+/** The list rows of the whole-side labels. */
+export const SIDE_ROWS = ["back", "front", "left", "right"].map((s) => `#label-picker .lp-list li[data-entry="${s}"]`).join(", ");
+/** Set the bin's whole-side label through the Add label dialog (Edit when there is one, Add when not). Fields not named keep their value. */
 export async function setEdgeLabel(page: Page, o: EdgeLabel = {}) {
   await openLabels(page);
-  const dlg = page.locator("#label-dialog"), has = (await page.locator('#label-picker .lp-list li[data-row="edge"]').count()) > 0;
-  if (has) await page.locator("#label-picker [data-edit-edge]").click(); else await page.locator("#lp-add").click();
+  const dlg = page.locator("#label-dialog"), has = (await page.locator(SIDE_ROWS).count()) > 0;
+  if (has) await page.locator(SIDE_ROWS).first().locator("[data-edit-n]").click(); else await page.locator("#lp-add").click();
   await expect(dlg).toBeVisible();
-  const kind = { shelf: "shelf", slot: "slot", vslot: "vslot" }[o.style ?? "shelf"];
-  if (!has || o.style) await dlg.locator(`.ld-tile[data-kind="${kind}"]`).click();
-  if (o.side) await dlg.locator(`.ld-spot[data-side="${o.side}"]`).click();
-  else if (!has) { const free = dlg.locator(".ld-spot.free").first(); await free.click(); }
+  if (o.side || !has) await dlg.locator(`.ld-spot[data-side="${o.side ?? "back"}"]`).click();
+  if (!has || o.style) await dlg.locator(`.ld-tile[data-kind="${o.style ?? "shelf"}"]`).click();
   if (o.text !== undefined) await dlg.locator('[data-f="text"]').fill(o.text);
-  for (const [n, v] of [["textSize", o.textSize], ["labelTextFacing", o.facing], ["labelHeight", o.height], ["cardDepth", o.cardDepth], ["cardThickness", o.cardThickness]] as const)
-    if (v !== undefined) await dlg.locator(`[data-f="${n}"]`).fill(String(v)).catch(async () => dlg.locator(`[data-f="${n}"]`).selectOption(String(v)));
+  for (const [n, v] of [["textSize", o.textSize], ["labelTextFacing", o.facing], ["labelHeight", o.height], ["cardDepth", o.cardDepth], ["cardThickness", o.cardThickness]] as const) {
+    if (v === undefined) continue;
+    const f = dlg.locator(`[data-f="${n}"]`);
+    if (n === "labelTextFacing") await f.selectOption(String(v)); else await f.fill(String(v));
+  }
   await clickGo(dlg);
 }
 
