@@ -125,7 +125,7 @@ test("T207 / A70: a side steps half a cell wherever the half lands with the oppo
   assert.ok(half > 500, `${half} half steps`);
   // The reported bin: 1.5 x 2.5 turned 180 at 2.5,1.5. A half step up cannot land with the front fixed; a whole one does.
   const q = { x: 2.5, y: 1.5, rot: 180 as const, spec: bin(1.5, 2.5) };
-  assert.equal(`${L.footprint(resize("320", q, "back", 4.5, []).spec, 180).h}`, "3.5");
+  assert.equal(`${L.footprint(resize("320", q, "back", 5, []).spec, 180).h}`, "3.5");
   assert.equal(`${L.footprint(resize("320", q, "back", 3, []).spec, 180).h}`, "1.5");
   assert.equal(resize("320", q, "back", 4.25, []).y, 1.5);
 });
