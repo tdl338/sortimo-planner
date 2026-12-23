@@ -66,17 +66,15 @@ const moved = (r: Rect, e: SeenEdge, v: number): Rect =>
 /** Drag one edge (as seen) to `at` (cells). The opposite edge stays. Nearest size that works wins, so it stops at a neighbor. */
 export function resize(kind: CaseKind, q: Shaped, edge: SeenEdge, at: number, others: Rect[]): Shaped {
   const r = rect(q), horizontal = edge === "left" || edge === "right";
-  const from = edgeAt(r, edge), out = edge === "left" || edge === "front" ? -0.5 : 0.5;
+  const from = edgeAt(r, edge);
   let best: Shaped = { ...q }, d = Math.abs(at - from);
   const max = horizontal ? CASES[kind].cellsX : CASES[kind].cellsY;
   for (let e = -0.5; e <= max + 0.5 + EPS; e += 0.5) {
     if (Math.abs(at - e) >= d - EPS) continue;
-    // T206: a drag steps half cells wherever the half fits. T207: where the dragged edge itself cannot sit there (a whole
-    // size must start on a node, e.g. 2.5 -> 3 from the left), the same size lands with the bin shifted half a cell along the
-    // axis, away from the drag first, then a whole cell when a wall is in the way: the size still steps by half.
-    const m = moved(r, edge, e), sh = (d: number) => (horizontal ? { ...m, x: m.x + d } : { ...m, y: m.y + d });
-    const s = shape(kind, q.spec, q.rot, m, others, true) ?? (Math.abs(horizontal ? m.w - r.w : m.h - r.h) < 0.75 && m.w > EPS && m.h > EPS
-      ? [-out, out, -2 * out, 2 * out].reduce<Shaped | null>((f, d) => f ?? shape(kind, q.spec, q.rot, sh(d), others, true), null) : null);
+    // T206: a drag steps half cells wherever the half fits. A70: the opposite edge never moves. Where the dragged edge cannot
+    // sit at a step (a whole size must start on a node, and a half bin's strips lie on one diagonal), that step is skipped
+    // and the edge lands on the nearest size that does fit (T207 / A58 shifted the whole bin instead; that read as the bin jumping).
+    const s = shape(kind, q.spec, q.rot, moved(r, edge, e), others, true);
     if (s) { best = s; d = Math.abs(at - e); }
   }
   return best;
