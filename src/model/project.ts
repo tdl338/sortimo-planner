@@ -44,7 +44,9 @@ export function binOf(p: Pick<Project, "library">, q: Pick<Placement, "bin" | "r
 /**
  * Lid spots: a 320/330 has two, a 120 one (T144: a 120 on a 120). Each holds a 120's case id or null.
  */
-export interface CaseInstance { id: string; kind: CaseKind; placements: Placement[]; lidSpots?: (string | null)[] }
+/** T264 (A74): `name` is the person's own name for the case (80 characters at most); without it the case shows its default label ("320 #1"). Additive: schema 4 stays. */
+export interface CaseInstance { id: string; kind: CaseKind; placements: Placement[]; lidSpots?: (string | null)[]; name?: string }
+export const CASE_NAME_MAX = 80;
 
 export interface Project {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -122,5 +124,12 @@ function fillSpecs(p: Project): Project {
   if (Array.isArray(p.cases))
     for (const c of p.cases)
       if (Array.isArray(c?.placements)) for (const q of c.placements) fill(q?.bin);
+  // T264: a case name is a short trimmed string; an empty one (or a non-string) is dropped, so the case shows its default label.
+  if (Array.isArray(p.cases))
+    for (const c of p.cases)
+      if (c && typeof c === "object" && "name" in c) {
+        const n = typeof c.name === "string" ? c.name.trim().slice(0, CASE_NAME_MAX) : "";
+        if (n) c.name = n; else delete c.name;
+      }
   return p;
 }

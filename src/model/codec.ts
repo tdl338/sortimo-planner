@@ -36,6 +36,7 @@ function checkShape(p: Project): Project {
   }
   for (const c of p.cases) {
     if (typeof c?.id !== "string" || !(c.kind in CASES) || !Array.isArray(c.placements)) bad("a case of unknown kind");
+    if (c.name !== undefined && typeof c.name !== "string") bad("a case name is not text");
     if (c.lidSpots !== undefined && (!Array.isArray(c.lidSpots) || c.lidSpots.length > spotCount(c.kind) || c.lidSpots.some((s) => s !== null && typeof s !== "string"))) bad("bad lid spots");
     for (const q of c.placements) {
       if (!q || typeof q.x !== "number" || typeof q.y !== "number" || ![0, 90, 180, 270].includes(q.rot)) bad("a bad placement");

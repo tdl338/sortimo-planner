@@ -5,7 +5,7 @@
 //   format byte (FORMAT)
 //   name: str · bedX, bedY: num
 //   types: count, then each { name: str, tint: opt str, versions: count, each { n, day, note: opt str, spec } }
-//   cases: count, then each { kind: str, lidSpots: opt list of (case index + 1, 0 = empty),
+//   cases: count, then each { kind: str, name: opt str (FORMAT 4 only), lidSpots: opt list of (case index + 1, 0 = empty),
 //          placements: count, each { head = rot/90 | loose << 2, x: num, y: num,
 //                                    linked: type index, version (T192: a ref; the layout is unchanged from FORMAT 3) · loose: name: opt str, tint: opt str, spec } }
 //   spec = mask of the fields that differ from DEFAULT_BIN (bit i = SPEC_KEYS[i]), then each set non-boolean
@@ -18,6 +18,8 @@ import { SCHEMA_VERSION, designBin, type CaseInstance, type LibraryBin, type Pla
 import type { CaseKind } from "./cases.ts";
 
 export const FORMAT = 3;
+/** T264: FORMAT 4 adds a case name (opt str) after each case's kind. It is written only when a case has a name, so every other link stays byte for byte as before. */
+export const FORMAT_NAMED = 4;
 /** Field order is DEFAULT_BIN's; add new fields at its end. */
 const SPEC_KEYS = Object.keys(DEFAULT_BIN) as (keyof BinSpec)[];
 const DAY = 86_400_000;
@@ -112,7 +114,8 @@ export function toShareBytes(p: Project): Uint8Array {
   const o = new Out();
   const types = new Map(p.library.map((b, i) => [b.id, i]));
   const cases = new Map(p.cases.map((c, i) => [c.id, i]));
-  o.byte(FORMAT);
+  const named = p.cases.some((c) => !!c.name?.trim());
+  o.byte(named ? FORMAT_NAMED : FORMAT);
   o.str(p.name); o.num(p.settings.bedX); o.num(p.settings.bedY);
   o.uint(p.library.length);
   for (const b of p.library) {
@@ -129,6 +132,7 @@ export function toShareBytes(p: Project): Uint8Array {
   o.uint(p.cases.length);
   for (const c of p.cases) {
     o.str(c.kind);
+    if (named) o.opt(c.name?.trim() || undefined);
     if (!c.lidSpots) o.uint(0);
     else { o.uint(1); o.uint(c.lidSpots.length); for (const s of c.lidSpots) o.uint(s === null ? 0 : (cases.get(s) ?? -1) + 1); }
     o.uint(c.placements.length);
@@ -145,7 +149,8 @@ export function toShareBytes(p: Project): Uint8Array {
 /** Link bytes -> a project document for migrate() and the shape check. Throws on anything malformed. */
 export function fromShareBytes(u8: Uint8Array): Project {
   const r = new In(u8);
-  if (r.byte() !== FORMAT) throw new Error("unknown link format");
+  const format = r.byte();
+  if (format !== FORMAT && format !== FORMAT_NAMED) throw new Error("unknown link format");
   const name = r.str(), bedX = r.num(), bedY = r.num();
   const library: LibraryBin[] = Array.from({ length: r.uint() }, (_, i) => {
     const b: LibraryBin = { id: String(i), versions: [] };
@@ -159,6 +164,7 @@ export function fromShareBytes(u8: Uint8Array): Project {
   const nCases = r.uint();
   const cases: CaseInstance[] = Array.from({ length: nCases }, (_, i) => {
     const c: CaseInstance = { id: String(i), kind: r.str() as CaseKind, placements: [] };
+    if (format === FORMAT_NAMED) { const nm = r.opt(); if (nm) c.name = nm; }
     if (r.uint()) c.lidSpots = Array.from({ length: r.uint() }, () => { const s = r.uint(); return s === 0 ? null : String(s - 1); });
     c.placements = Array.from({ length: r.uint() }, (): Placement => {
       const head = r.uint();

@@ -8,7 +8,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { newId, store } from "../state.ts";
 import { CASES, CELL_MM, OUTER_MM, lidSpotCenters } from "../model/cases.ts";
 import { BIN_FLOOR_MM, dividerCenters, geometry, withDefaults, type BinSpec } from "../model/bin.ts";
-import { footprint, specOf, caseLabel, placedSpec, placed } from "../model/layout.ts";
+import { footprint, specOf, caseLabel, caseTag, placedSpec, placed } from "../model/layout.ts";
 import { planPanelHtml } from "./assembly-plan.ts";
 import { binTint, tintColors, type Tint } from "./bin-draw.ts";
 import type { CaseInstance, Project } from "../model/project.ts";
@@ -260,7 +260,7 @@ export function buildScene(p: Project, inst: CaseInstance, mats: Mats, mode: Vie
   const W = c.cellsX * CELL_MM, D = c.cellsY * CELL_MM, top = c.maxBinHeightMm + 4;
   const mx = W / 2, my = D / 2;
   const o0 = c.lidSpots > 0 ? OUTER_MM[inst.kind] : null;
-  anchors.push({ text: `T-BOXX ${caseLabel(p, inst)}`, kind: "case", caseId: inst.id, pos: new THREE.Vector3(mx, -(o0 ? (o0.y - D) / 2 : WALL), -FLOOR) });
+  anchors.push({ text: caseTag(p, inst), kind: "case", caseId: inst.id, pos: new THREE.Vector3(mx, -(o0 ? (o0.y - D) / 2 : WALL), -FLOOR) });
   if (c.lidSpots > 0) {
     // Lid at the real outer size (444 x 358, landscape), centered over the case (closed), lifted (exploded) or beside it.
     const o = OUTER_MM[inst.kind];
@@ -591,7 +591,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
       // The unhook button sits beside the card, not in it (a button in a button is invalid HTML).
       if (small) {
         seen.add(small.id);
-        h += `<div class="p3-hooked">` + card(small, `T-BOXX ${caseLabel(p, small)} · ${side} spot`, " · hooked on", true) +
+        h += `<div class="p3-hooked">` + card(small, `${caseTag(p, small)} · ${side} spot`, " · hooked on", true) +
           `<button type="button" class="p3-unhook" data-p3-unhook="${host.id}:${i}" title="Unhook" aria-label="Unhook ${caseLabel(p, small)} from the ${side} spot">×</button></div>` + spotsHtml(small, seen);
       } else h += `<button type="button" class="p3-spot" data-p3-spot="${host.id}:${i}">${side[0]!.toUpperCase() + side.slice(1)} spot · add a 120</button>`;
     });
@@ -603,7 +603,7 @@ export function mountPreview(el: HTMLElement, exportHash = "export") {
     let h = "";
     stacks.forEach((st, n) => {
       const owner = p.cases.find((c) => c.id === st.owner)!;
-      h += `<h3>Stack ${n + 1}</h3>` + card(owner, `T-BOXX ${caseLabel(p, owner)}`);
+      h += `<h3>Stack ${n + 1}</h3>` + card(owner, caseTag(p, owner));
       h += spotsHtml(owner, new Set([owner.id]));
     });
     h += `<button type="button" class="p3-addcase" id="p3-addcase" aria-expanded="${adding}">Add case</button>`;

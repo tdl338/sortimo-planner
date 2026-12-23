@@ -7,7 +7,8 @@ import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
 import { newBinSpec, whenFitKnown } from "../model/defaults.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingEither, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { CASE_NAME_MAX } from "../model/project.ts";
+import { caseLabel, defaultCaseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingEither, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import { designBin, newPlacementId, type Bin, type CaseInstance, type LibraryBin, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { keepBefore, latest, placementCount, putBack, renameDesign, tintDesign, tintOfDesign, type Before } from "../model/library.ts";
@@ -418,8 +419,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     $<HTMLElement>("cap-handle").hidden = !c.handleEdge;
     // L-16: name and size at the left, the fill count at the right; the legend and the export time go under the plan.
     const outdated = outdatedNote(p, inst);
-    $("board-title").innerHTML = `<span class="bt-left"><b>${esc(caseLabel(p, inst))} · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} · ${hClass}${outdated ? `<span class="bt-note">${esc(outdated)}</span>` : ""}</span>` +
+    // T264 (A74): the case's name is a box in the title, renamed in place like the project name. A box being typed in stays.
+    const typing = el.querySelector<HTMLInputElement>("#case-name:focus");
+    $("board-title").innerHTML = `<span class="bt-left"><input id="case-name" class="case-name" maxlength="${CASE_NAME_MAX}" aria-label="Case name" title="Click to rename this case" spellcheck="false" autocomplete="off"><b> · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} · ${hClass}${outdated ? `<span class="bt-note">${esc(outdated)}</span>` : ""}</span>` +
       `<span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>`;
+    const nameBox = $<HTMLInputElement>("case-name");
+    if (typing && typing.dataset.case === inst.id) nameBox.replaceWith(typing);
+    else { nameBox.value = caseLabel(p, inst); nameBox.dataset.case = inst.id; }
     const distinct = [...new Map(inst.placements.map((pl) => [`${pl.ref?.id}@${pl.ref?.version}`, pl])).values()];
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
@@ -928,6 +934,43 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (blocked) withCase((c) => { const m = c.placements[d.i]; if (m) Object.assign(m, d.from); setNote("That spot is taken: the bin went back."); });
     else render();
   };
+  // T264 (A74): rename the case in place, like the project name: the first click selects the whole name, Enter or leaving
+  // the box saves, Esc gives back the name it had, an emptied box gets the old name back.
+  const caseBox = () => el.querySelector<HTMLInputElement>("#case-name");
+  const commitCaseName = (box: HTMLInputElement) => {
+    const id = box.dataset.case, p = store.project, c = p.cases.find((x) => x.id === id);
+    if (!c) return;
+    const was = caseLabel(p, c), next = box.value.trim().slice(0, CASE_NAME_MAX) || was;
+    if (next !== was) store.update((pr) => {
+      const t = pr.cases.find((x) => x.id === id);
+      if (!t) return;
+      if (next === defaultCaseLabel(pr, t)) delete t.name; else t.name = next;
+    });
+    box.value = caseLabel(store.project, store.project.cases.find((x) => x.id === id) ?? c);
+  };
+  el.addEventListener("mousedown", (e) => {
+    const b = (e.target as Element).closest<HTMLInputElement>("#case-name");
+    if (!b || e.button !== 0 || document.activeElement === b) return;
+    e.preventDefault();
+    b.focus();
+  });
+  el.addEventListener("focusin", (e) => {
+    const b = e.target as HTMLInputElement;
+    if (b.id !== "case-name") return;
+    b.select();
+    b.dataset.was = b.value;
+  });
+  el.addEventListener("focusout", (e) => { const b = e.target as HTMLInputElement; if (b.id === "case-name") commitCaseName(b); });
+  el.addEventListener("keydown", (e) => {
+    const b = e.target as HTMLInputElement;
+    if (b.id !== "case-name") return;
+    e.stopPropagation();
+    if ((e.key !== "Enter" && e.key !== "Escape") || e.isComposing) return;
+    e.preventDefault();
+    if (e.key === "Escape") b.value = b.dataset.was ?? b.value;
+    b.blur();
+  });
+  addEventListener("pagehide", () => { const b = caseBox(); if (b && el.isConnected) { commitCaseName(b); store.flush(); } });
   svg.addEventListener("pointerup", end);
   svg.addEventListener("pointercancel", end);
 

@@ -38,7 +38,7 @@ export function mountLayoutStep(el: HTMLElement) {
     const def = CASES[c.kind], f = filled(pr, c);
     el.querySelector<HTMLElement>(".step-layout")!.dataset.kind = c.kind; // K-14: the plan column's width follows the case
     setStepTail(el, `case ${pr.cases.indexOf(c) + 1} of ${pr.cases.length}`);
-    el.querySelector("#gl-title")!.textContent = `Fill the ${def.name}${pr.cases.filter((x) => x.kind === c.kind).length > 1 ? ` (${caseLabel(pr, c)})` : ""}`;
+    el.querySelector("#gl-title")!.textContent = `Fill the ${def.name}${pr.cases.filter((x) => x.kind === c.kind).length > 1 || c.name ? ` (${caseLabel(pr, c)})` : ""}`;
     el.querySelector("#gl-fill")!.textContent = `${+f.toFixed(2)} of ${def.cellsX * def.cellsY} filled`;
     el.querySelector(".gl-cases")!.innerHTML = pr.cases.map((x) => {
       const full = isFull(pr, x), cur = x.id === currentId;

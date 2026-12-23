@@ -273,11 +273,19 @@ export function projectIssues(project: Project): LayoutIssue[] {
   return [...project.cases.flatMap((c) => caseIssues(project, c)), ...lidIssues(project)];
 }
 
-/** "320 #1", "120 #2": numbered per kind in project order. */
-export function caseLabel(project: Project, inst: CaseInstance): string {
+/** The default label: "320 #1", "120 #2", numbered per kind in project order. */
+export function defaultCaseLabel(project: Project, inst: CaseInstance): string {
   const same = project.cases.filter((c) => c.kind === inst.kind);
   return `${inst.kind} #${same.indexOf(inst) + 1}`;
 }
+
+/** T264 (A74): what a case is called everywhere: its own name, else the default label. */
+export function caseLabel(project: Project, inst: CaseInstance): string {
+  return inst.name?.trim() || defaultCaseLabel(project, inst);
+}
+
+/** A case as a card or anchor title: "T-BOXX 320 #1" by default, just the name when it has one. */
+export const caseTag = (project: Project, inst: CaseInstance): string => inst.name?.trim() || `T-BOXX ${defaultCaseLabel(project, inst)}`;
 
 /** Per-bin checks from the workshop (floor guard, footprint) for the case it sits in. */
 export function binIssuesInCase(spec: BinSpec, inst: CaseInstance, bed: { bedX: number; bedY: number }) {
