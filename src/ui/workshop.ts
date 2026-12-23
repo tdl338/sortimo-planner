@@ -1071,6 +1071,14 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     });
   };
   form.oninput = read;
+  // T239 (A52): while typing, a field may hold what is out of range; when it rests (Tab, blur) it shows what the bin
+  // took, so the field and the bin agree. Not on input: typing "1" on the way to "1.5" must stay.
+  form.addEventListener("change", (e) => {
+    const i = e.target as HTMLInputElement;
+    if (i.type !== "number" || !(i.name in spec)) return;
+    const v = (spec as unknown as Record<string, unknown>)[i.name];
+    if (typeof v === "number" && Number(i.value) !== v) i.value = String(v);
+  });
   form.addEventListener("click", (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>("button[data-step]");
     if (!b) return;

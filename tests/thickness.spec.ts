@@ -54,3 +54,28 @@ test("Step 3: Walls group; divider thickness only with a divider; a loose bin ke
   await expect(page.getByTestId("dv-cap-x")).toHaveText("each 48.1 mm"); // (97 - 0.8) / 2
   await expect(g.locator('input[name="wt"]')).toHaveValue("2");
 });
+
+// T239 (A52): a value outside the generator's range shows the value the bin took once the field rests (Tab), and
+// the field and the bin agree. While typing it stays as typed.
+test("Workshop: wall and divider fields show the clamped value after Tab", async ({ page }) => {
+  await goHash(page, "#workshop");
+  const form = page.locator("#bin-form");
+  await form.locator('input[name="footprintX"]').fill("2");
+  await form.locator('input[name="footprintX"]').dispatchEvent("change");
+  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space more" }).click();
+  const wall = form.locator('input[name="wallThickness"]'), div = form.locator('input[name="dividerThickness"]');
+  await expect(div).toBeVisible();
+  await expect(wall).toHaveAttribute("max", "2.5"); // LIMITS landed
+  await wall.fill("9");
+  await expect(wall).toHaveValue("9"); // not while typing
+  await wall.press("Tab");
+  await expect(wall).toHaveValue("2.5");
+  await set(page, '#bin-form input[name="wallThickness"]', "0.2");
+  await expect(wall).toHaveValue("1");
+  await set(page, '#bin-form input[name="dividerThickness"]', "9");
+  await expect(div).toHaveValue("2.5");
+  await set(page, '#bin-form input[name="dividerThickness"]', "0.1");
+  await expect(div).toHaveValue("0.8");
+  await set(page, '#bin-form input[name="wallThickness"]', "1.7"); // in range: left as typed
+  await expect(wall).toHaveValue("1.7");
+});
