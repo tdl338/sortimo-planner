@@ -1,5 +1,6 @@
 // AS-04: the right panel of the 3D assembly view. The selected case's 2D plan (drawn by the same lane A
 // renderer as the Planner: case-draw.ts and bin-draw.ts), the project print list, and the export time.
+import { titleText } from "../model/labels.ts";
 import { CASES, CELL_MM, planPlace } from "../model/cases.ts";
 import { heightMm, type BinSpec } from "../model/bin.ts";
 import { rectOf, specOf, caseLabel, placedSpec, placed } from "../model/layout.ts";
@@ -52,7 +53,7 @@ export function planSvg(p: Project, inst: CaseInstance, width: number, picked?: 
     const lb = placed(p, pl);
     // I-19: the lane A drawing with its lines (dividers, label band) at this small scale, and the picked bin's handles.
     bins += `<g class="ap-bin${i === picked ? " sel" : ""}" data-ap="${i}" style="cursor:pointer">` +
-      binSvg(placedSpec(inst.kind, s, pl.rot), rect, pl.rot, { name: s.labelText || lb?.name || "", pxPerMm: ppm, tint: lb ? binTint(lb) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `ap${i}`, lines: true, selected: i === picked }) + `</g>`;
+      binSvg(placedSpec(inst.kind, s, pl.rot), rect, pl.rot, { name: (s.labels ? titleText(s) : s.labelText) || lb?.name || "", pxPerMm: ppm, tint: lb ? binTint(lb) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `ap${i}`, lines: true, selected: i === picked }) + `</g>`;
   });
   return `<svg class="p3-plan-svg" viewBox="0 0 ${W} ${H}" width="${width}" role="img" aria-label="Plan of ${esc(caseLabel(p, inst))}: ${inst.placements.length} bins">` +
     `${caseLayersSvg(inst.kind, ppm)}<g class="bins" transform="translate(${gx} ${gy})">${bins}</g></svg>`;

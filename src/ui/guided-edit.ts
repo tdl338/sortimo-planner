@@ -1,6 +1,7 @@
 // I-10: guided step 2's right panel for the selected bin: the four label-edge picture cards (edge-picker.ts), the
 // "Rotated to fit" note, and chips of the sizes (and library bins) that fit the selected spot, e.g. "Fits the 1.5 column".
 // A card on a loose bin changes it at once; on a linked bin it asks: new version, update vN, or only this bin (O-11); a chip swaps the bin for one of that size.
+import { edgeOf, withEdge } from "../model/labels.ts";
 import { CASES, CELL_MM, type CaseKind } from "../model/cases.ts";
 import { shape } from "../model/resize.ts";
 import { footprint, halfStripSides, hasXStrip, inside, landsOk, overlaps, placed, placedSpec, rectOf, specOf, tooTallFor, turnOrder, type Rot } from "../model/layout.ts";
@@ -33,7 +34,7 @@ function edgePicture(kind: CaseKind, spec: BinSpec, rot: Rot, e: Edge, tint: Tin
   const f = footprint(spec, rot), w = f.w * CELL_MM, h = f.h * CELL_MM, pad = 3;
   const ppm = Math.min(0.89, 84 / Math.max(w, h));
   return `<svg class="ep-mini ep-pic" viewBox="${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}" width="${(w + 2 * pad) * ppm}" height="${(h + 2 * pad) * ppm}" aria-hidden="true">` +
-    binSvg(placedSpec(kind, { ...spec, labelEdge: e }, rot), { x: 0, y: 0, w, h }, rot, { name: "", pxPerMm: ppm, tint, lines: true, id: `gle-${e}` }) + `</svg>`;
+    binSvg(placedSpec(kind, withEdge(spec, e), rot), { x: 0, y: 0, w, h }, rot, { name: "", pxPerMm: ppm, tint, lines: true, id: `gle-${e}` }) + `</svg>`;
 }
 
 export function mountStepEditor(box: HTMLElement) {
@@ -67,8 +68,8 @@ export function mountStepEditor(box: HTMLElement) {
     box.innerHTML = `<h3 id="gl-edit-title">${esc(name)} · ${spec.footprintX} × ${spec.footprintY} ${spec.footprintX % 1 || spec.footprintY % 1 ? "half bin" : "bin"}</h3>
       <div class="sel-size gl-size" id="gl-size">${stepRow}</div>${pl.ref ? '<p class="muted small" id="gl-sz-loose">A new size unlinks this bin from its saved bin.</p>' : ""}
       <h4>Label edge</h4>
-      ${edgePickerHtml("gl-edge", spec.labelEdge, { disabled: !spec.label, rotated })}
-      <p class="muted small">${spec.label ? `Any edge works on any bin. ${bin ? `Applies to ${esc(name)}${copies > 1 ? " and its copies" : ""}.` : "Changes this bin only."}` : "The label shelf is off: turn it on in step 3."}</p>
+      ${edgePickerHtml("gl-edge", edgeOf(spec) ?? spec.labelEdge, { disabled: !edgeOf(spec), rotated })}
+      <p class="muted small">${edgeOf(spec) ? `Any edge works on any bin. ${bin ? `Applies to ${esc(name)}${copies > 1 ? " and its copies" : ""}.` : "Changes this bin only."}` : spec.labels ? "Move this bin's labels in the Workshop." : "The label shelf is off: turn it on in step 3."}</p>
       <h4 id="gl-fits-title">${esc(title)}</h4>
       <div class="gl-fits" role="group" aria-labelledby="gl-fits-title">${sizes.map(([x, y]) => `<button type="button" class="chip fit" data-swap-size="${x}x${y}" title="Make this bin ${x} × ${y}">${x} × ${y}</button>`).join("")}${lib.map((b) => `<button type="button" class="chip fit lib" data-swap-bin="${b.id}" title="Swap in ${esc(designBin(b).name)}">From library: ${esc(designBin(b).name)}</button>`).join("")}${sizes.length || lib.length ? "" : `<span class="muted small">Nothing else fits here.</span>`}</div>${sizes.length ? `<p class="muted small" id="gl-fits-note">A size keeps this bin's settings.</p>` : ""}`;
     box.querySelector(".edge-picker")!.before(box.querySelector("h4")!); // the rotated note comes first, then "Label edge"
@@ -81,16 +82,16 @@ export function mountStepEditor(box: HTMLElement) {
     if (!e || !sel) return;
     store.update((p) => {
       const pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index], from = pl && specOf(p.library, pl);
-      if (!pl || !from || from.labelEdge === e.value) return;
-      if (pl.bin) { pl.bin.spec = { ...pl.bin.spec, labelEdge: e.value as Edge }; return; } // O-11: loose: this bin only
+      if (!pl || !from || edgeOf(from) === e.value) return;
+      if (pl.bin) { pl.bin.spec = withEdge(pl.bin.spec, e.value as Edge); return; } // O-11: loose: this bin only
     });
     // O-11: a linked bin asks first (the three choices, as in the Workshop); Cancel puts the edge back.
     const p = store.project, pl = p.cases.find((c) => c.id === sel.caseId)?.placements[sel.index];
-    if (pl?.ref && specOf(p.library, pl)?.labelEdge !== e.value) askEdge(sel.caseId, pl.id, e.value as Edge);
+    if (pl?.ref && edgeOf(specOf(p.library, pl)!) !== e.value) askEdge(sel.caseId, pl.id, e.value as Edge);
   });
   const askEdge = (caseId: string, id: string, edge: Edge) => {
     const p = store.project, pl = p.cases.find((c) => c.id === caseId)?.placements.find((q) => q.id === id), from = pl && specOf(p.library, pl);
-    if (from) askThree(caseId, id, { ...from, labelEdge: edge }, "Label edge", () => render()); // Cancel: the radio goes back
+    if (from) askThree(caseId, id, withEdge(from, edge), "Label edge", () => render()); // Cancel: the radio goes back
   };
   box.addEventListener("click", (ev) => {
     const b = (ev.target as Element).closest<HTMLElement>("[data-swap-size],[data-swap-bin]"), sel = selection();

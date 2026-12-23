@@ -1,6 +1,7 @@
 // Planner: cases in the project, a top-down grid per case, bins placed on a
 // 0.5-cell grid (D-03, D-04), rotate for the 120 half column (G-02), and the
 // two 120 lid spots on a 320/330 (P-01, P-02). Back of the case is at the top.
+import { titleText, wholeLabels } from "../model/labels.ts";
 import { icon } from "./icons.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
@@ -76,7 +77,7 @@ type Bar = { text: string; caseId: string; at: number; snap: Placement | null; i
 let bar: Bar | null = null;
 /** The project without the snapped bin's size, place and turn: any difference is "another change". */
 const barSig = (p: Project, id: string) => JSON.stringify({ l: p.library, c: p.cases.map((c) => ({ id: c.id, k: c.kind, l: c.lidSpots, q: c.placements.map((q) =>
-  q.id === id ? { id, n: q.bin?.name, t: q.bin?.tint, sl: q.bin && { ...q.bin.spec, footprintX: 0, footprintY: 0, labelEdge: 0, labelTextFacing: 0, zonesX: 0, zonesY: 0, dividerLabels: 0, holderTexts: 0, scoopFront: 0, scoopBack: 0, scoopLeft: 0, scoopRight: 0 } } : q) })) });
+  q.id === id ? { id, n: q.bin?.name, t: q.bin?.tint, sl: q.bin && { ...q.bin.spec, footprintX: 0, footprintY: 0, labelEdge: 0, labelTextFacing: 0, labels: 0, zonesX: 0, zonesY: 0, dividerLabels: 0, holderTexts: 0, scoopFront: 0, scoopBack: 0, scoopLeft: 0, scoopRight: 0 } } : q) })) });
 /** Before the change: keep (or, for the same bin, extend) the snapshot. Returns the snapshot to pass to setBar after it. */
 export function snapFor(p: Project, caseId: string, id: string): { at: number; snap: Placement | null } {
   if (bar && bar.id === id && bar.caseId === caseId && bar.sig === barSig(p, id)) return { at: bar.at, snap: bar.snap };
@@ -467,15 +468,15 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       const rect = { x: r.x * S, y: (c.cellsY - r.y - r.h) * S, w: r.w * S, h: r.h * S };
       const o = outlineOf(rect);
       const rp = placed(p, pl); // O-01: one resolver for name and color, loose or linked
-      const name = s.labelText || rp?.name || "";
+      const name = (s.labels ? titleText(s) : s.labelText) || rp?.name || "";
       const ds = placedSpec(inst.kind, s, pl.rot); // J-05: a bin turned to fit keeps its label edge as placed
       const cls = ["bin", i === selected ? "sel" : "", bad.has(i) ? "bad" : warn.has(i) ? "warn" : ""].join(" ");
       // The hit rect comes first: pointer target, and what tests measure as the bin's box.
       g += `<g class="${cls}" data-i="${i}"><rect class="hit" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="transparent"/>` +
-        binSvg(ds, rect, pl.rot, { name, size: sizeName(s), labelText: s.label ? s.labelText.trim() : "", pxPerMm: ppm, tint: rp ? binTint({ name: rp.name, tint: rp.tint }) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
+        binSvg(ds, rect, pl.rot, { name, size: sizeName(s), labelText: titleText(s), pxPerMm: ppm, tint: rp ? binTint({ name: rp.name, tint: rp.tint }) : undefined, tooTall: heightMm(s.height) > c.maxBinHeightMm + 1e-6, id: `b${i}` });
       // Tags sit at the bottom left, clear of the label band (I-18): above it when the band is on the front, right of
       // it when on the left. The "rotated" tag (PL-02) comes first; the outdated tag (PL-08) stacks above it.
-      const lbd = labelBand(ds, rect, pl.rot), edge = rotatedEdge(ds.labelEdge, pl.rot);
+      const lbd = labelBand(ds, rect, pl.rot), edge = rotatedEdge(wholeLabels(ds)[0]?.face ?? ds.labelEdge, pl.rot);
       const th = 15 / ppm, gap = 4 / ppm;
       const tx = lbd && edge === "left" ? lbd.x + lbd.w + gap : o.x + gap;
       let ty = (lbd && edge === "front" ? lbd.y : o.y + o.h) - th - gap, onChipRow = true;

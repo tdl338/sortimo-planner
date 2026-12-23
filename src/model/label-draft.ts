@@ -3,7 +3,8 @@
 // for the copy (its PLAN; its PROBE for a free face), passed in as `ans` (plan-client `answers` in the app, the golden
 // fixture in tests). While an answer is not in, the result says `checking`.
 import { CARD_LENGTHS, EDGE_LABEL, withDefaults, type BinSpec, type Edge, type LabelStyle } from "./bin.ts";
-import { holdersOf, issuesFrom, type Answers } from "./plan.ts";
+import { holdersOf, issuesFrom, type Answers, type LabelEntry, type Plan } from "./plan.ts";
+import { cleanLabelFields, isWholeSide, labelEntry, labelRows, listLabels } from "./labels.ts";
 import { FACES, faceKey, planOf, type Face } from "./label-picker.ts";
 
 export type LabelKind = LabelStyle | "divider" | "wall";
@@ -165,4 +166,74 @@ export function verdict(spec: BinSpec, d: Draft, editing: Editing, ans: Answers)
   if (breaks.length) notes.push(`This stops ${breaks.length} holder${breaks.length === 1 ? "" : "s"} fitting: ${breaks.join("; ")}.`);
   // While any answer is out, the main button waits (ok false) and says so.
   return checking || fit.checking ? { ok: false, reason: CHECKING.reason, checking: true, notes, breaks } : { ...fit, notes, breaks };
+}
+
+// ---- T248 (A65): the labels list. The draft is the list with one entry replaced or added, plus the shared fields; its
+// verdict is that entry's row in the generator's PLAN of the draft bin. The exports above serve the old dialog only. ----
+
+export interface ListDraft {
+  entry: LabelEntry;
+  /** Shared by the bin's labels. cullenectWidth 0 or undefined = Auto. */
+  fields?: Partial<Pick<BinSpec, "labelHeight" | "cardDepth" | "cardThickness" | "labelTextFacing" | "textSize" | "cullenectWidth">>;
+}
+export interface LabelVerdict extends Verdict {
+  /** The generator's reason code (Limits.labelCodes), "" when it fits or the refusal is not the generator's. */
+  code: string;
+}
+
+/** The bin in list form. An old bin needs its own plan (labels_map); without one it comes back unchanged. */
+function asList(spec: BinSpec, plan?: Plan): BinSpec {
+  const s = withDefaults(spec);
+  if (s.labels !== undefined) return s;
+  const labels = listLabels(s, plan);
+  // The old label entries and card texts live in the list from here on; nothing reads them beside it.
+  return labels ? { ...s, labels, dividerLabels: "", holderTexts: [] } : s;
+}
+
+/** The bin with the draft applied: entry `editing` (its index in listLabels) replaced, or one added at the end. */
+export function applyLabel(spec: BinSpec, d: ListDraft, editing: number | null, plan?: Plan): BinSpec {
+  const s = asList(spec, plan), entry = labelEntry(d.entry);
+  if (s.labels === undefined || !entry) return s;
+  const labels = [...s.labels];
+  if (editing !== null && editing >= 0 && editing < labels.length) labels[editing] = entry; else labels.push(entry);
+  return cleanLabelFields({ ...s, ...d.fields, labels });
+}
+
+/** The bin without entry `index` of listLabels. */
+export function removeLabel(spec: BinSpec, index: number, plan?: Plan): BinSpec {
+  const s = asList(spec, plan);
+  return s.labels === undefined ? s : { ...s, labels: s.labels.filter((_, k) => k !== index) };
+}
+
+/** "Whole hinge side", or the compartment face in words. */
+export const labelPlaceName = (spec: BinSpec, p: Pick<LabelEntry, "col" | "row" | "face">): string =>
+  p.col === undefined ? `Whole ${EDGE_LABEL[p.face]} side` : placeName(spec, { i: p.col, j: p.row!, f: p.face });
+
+export function labelVerdict(spec: BinSpec, d: ListDraft, editing: number | null, ans: Answers): LabelVerdict {
+  const s = withDefaults(spec), wait: LabelVerdict = { ...CHECKING, code: "", notes: [], breaks: [] };
+  const no = (reason: string, code = ""): LabelVerdict => ({ ok: false, reason, code, notes: [], breaks: [] });
+  const a = ans.plan(s);
+  if (!a) return wait;
+  if (!a.plan) return no(`The generator refused this bin: ${a.error}`);
+  const before = listLabels(s, a.plan)!;
+  // A whole side with a label on one of its own faces (the generator would refuse that face instead).
+  if (isWholeSide(d.entry)) {
+    const on = before.find((e, k) => k !== editing && !isWholeSide(e) && e.face === d.entry.face && faceKind(s, { i: e.col!, j: e.row!, f: e.face }) === "wall");
+    if (on) return no(`A label is already on this side: ${labelPlaceName(s, on)}`, "face_taken");
+  }
+  const after = applyLabel(s, d, editing, a.plan), b = ans.plan(after);
+  if (!b) return wait;
+  if (!b.plan) return no(`The generator refused this bin: ${b.error}`);
+  const own = editing !== null && editing >= 0 && editing < before.length ? editing : after.labels!.length - 1;
+  const row = b.plan.labels[own];
+  if (!row) return no("Choose a place");
+  const was = labelRows(s, a.plan);
+  const breaks = was.flatMap((w, k) => (k !== own && w.row?.ok && b.plan!.labels[k]?.ok === false ? [labelPlaceName(after, w.entry)] : []));
+  const notes: string[] = [];
+  const old = new Set(a.plan.messages);
+  for (const m of b.plan.messages) if (!old.has(m) && /scoop|lowered|lip ledge/i.test(m)) notes.push(m.replace(/^WARNING: /, ""));
+  const had = new Set((issuesFrom(s, {}, a) ?? []).map((i) => i.code + i.message));
+  for (const i of issuesFrom(after, {}, b) ?? []) if (i.level === "block" && i.code !== "label-refused" && i.code !== "divider-label" && i.code !== "slot-no-fit" && !had.has(i.code + i.message)) notes.push(i.message);
+  if (breaks.length) notes.push(`This stops ${breaks.length} label${breaks.length === 1 ? "" : "s"} fitting: ${breaks.join("; ")}.`);
+  return { ok: row.ok, reason: row.ok ? "" : row.reason, code: row.ok ? "" : row.code, notes, breaks };
 }

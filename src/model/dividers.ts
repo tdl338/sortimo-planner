@@ -2,6 +2,7 @@
 // (design/planner-board/divider-math.mjs, T121). `w` = clear widths in mm at the bin floor, in generator order:
 // left to right ("x", zonesX) or handle to hinge ("y", zonesY). C = the cavity at the floor = 51.75 * cells - 5.5.
 // Dividers stay full-span: everything is still zonesX / zonesY, and no generator change.
+import type { LabelEntry } from "./plan.ts";
 import { BIN_FLOOR_MM, geometry, withDefaults, zoneRatios, type BinSpec } from "./bin.ts";
 
 /** Divider thickness (the default; a bin's own is its dividerThickness, passed as `t`), smallest space (a drag stops there), finger room (below it, warn), fraction snap, most spaces. */
@@ -129,8 +130,8 @@ const parseKey = (t: string): Key | null => {
  * before read() (it drops texts whose holder is gone). Entries that are not a plain "col,row,face" pass through.
  * `dropped` = holders that went with a removed divider.
  */
-export function renumberHolders(spec: Pick<BinSpec, "dividerLabels" | "holderTexts">, axis: Axis, op: { add: number; w: number[] } | { remove: number }):
-  { dividerLabels: string; holderTexts: BinSpec["holderTexts"]; dropped: number } {
+export function renumberHolders(spec: Pick<BinSpec, "dividerLabels" | "holderTexts" | "labels">, axis: Axis, op: { add: number; w: number[] } | { remove: number }):
+  { dividerLabels: string; holderTexts: BinSpec["holderTexts"]; labels?: LabelEntry[]; dropped: number } {
   const tokens = spec.dividerLabels.split(";").map((t) => t.trim()).filter(Boolean);
   const parsed = tokens.map(parseKey), keys = parsed.filter((k): k is Key => !!k);
   const texts = new Map((Array.isArray(spec.holderTexts) ? spec.holderTexts : []).map(([k, t]) => [k, t]));
@@ -157,7 +158,24 @@ export function renumberHolders(spec: Pick<BinSpec, "dividerLabels" | "holderTex
     if (t !== undefined) holderTexts.push([nk.join(","), t]);
   }
   holderTexts.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  return { dividerLabels: out.join("; "), holderTexts, dropped };
+  const old = { dividerLabels: out.join("; "), holderTexts, dropped };
+  if (spec.labels === undefined) return old;
+  // T248: a list bin's compartment labels move the same way; `dropped` counts those.
+  const seen = new Set<string>();
+  let gone = 0;
+  const a = AX[axis];
+  const byPlace = spec.labels.map((e, n) => n).sort((p, q) => (spec.labels![p]![a.i ? "row" : "col"] ?? -1) - (spec.labels![q]![a.i ? "row" : "col"] ?? -1) || p - q);
+  const to: (LabelEntry | undefined)[] = [];
+  for (const n of byPlace) {
+    const e = spec.labels[n]!;
+    if (e.col === undefined) { to[n] = e; continue; }
+    const at: Key[] = [[e.col, e.row!, e.face]];
+    const [k] = "add" in op ? holdersAfterAdd(at, axis, op.add, op.w) : holdersAfterRemove(at, axis, op.remove);
+    if (!k || seen.has(k.join(","))) { gone++; continue; }
+    seen.add(k.join(","));
+    to[n] = { ...e, col: k[0], row: k[1] };
+  }
+  return { ...old, labels: to.filter((e): e is LabelEntry => !!e), dropped: gone };
 }
 
 /** Opening of a space from above: the label shelf covers labelHeight − 1.25 mm of the space at the label edge. */

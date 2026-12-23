@@ -168,10 +168,10 @@ function renderStep(el: HTMLElement) {
           <div class="dv-blocks" id="gdv-blocks">${dividerBlocksHtml(spec, dv, "gdv")}</div>
           <div class="dv-dbar" id="gdv-dbar" data-testid="dv-dbar" hidden></div><div class="dv-warn" id="gdv-warn" data-testid="dv-warn" role="status" hidden></div></fieldset>
         <fieldset><legend>Label</legend>
-          <label class="check switch"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
+          ${spec.labels ? `<p class="muted small" id="gb-labels">${spec.labels.length} label${spec.labels.length === 1 ? "" : "s"}. Edit them in the Workshop.</p>` : `<label class="check switch"><input name="label" type="checkbox"${spec.label ? " checked" : ""}> Label on the bin edge</label>
           <div class="seg gb-edge" role="radiogroup" aria-label="Label edge"${spec.label ? "" : " hidden"}>${EDGES.map((e) => `<label><input type="radio" name="edge" value="${e}"${spec.labelEdge === e ? " checked" : ""}><span>${EDGE_LABEL[e].replace(/^./, (c) => c.toUpperCase())}</span></label>`).join("")}</div>
           ${spec.label && rotNote ? `<p class="ep-rotated" role="note"><b>Rotated to fit.</b> ${rotNote} The label edge is your choice, separate from the rotation.</p>` : ""}
-          <label${spec.label ? "" : " hidden"}>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(name)}"></label></fieldset>
+          <label${spec.label ? "" : " hidden"}>Text <input name="text" value="${esc(spec.labelText)}" placeholder="${esc(name)}"></label>`}</fieldset>
         <fieldset><legend>Height</legend>
           <div class="seg" role="radiogroup" aria-label="Height">${(["H63", "H95", "custom"] as const).map((h) => `<label><input type="radio" name="h" value="${h}"${(typeof spec.height === "number" ? "custom" : spec.height) === h ? " checked" : ""}><span>${h === "custom" ? "Custom mm" : h}</span></label>`).join("")}</div>
           ${typeof spec.height === "number" ? `<label>Custom height (mm) <input name="hmm" type="number" min="15" max="150" step="0.5" value="${spec.height}"></label>` : ""}</fieldset>
@@ -195,7 +195,7 @@ function renderStep(el: HTMLElement) {
     const f = new FormData(form);
     const next: BinSpec = {
       ...spec,
-      label: f.has("label"), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
+      ...(spec.labels ? {} : { label: f.has("label") }), labelEdge: (f.get("edge") as Edge | null) ?? spec.labelEdge, labelText: String(f.get("text") ?? spec.labelText),
       height: heightOf(f.get("h"), f.get("hmm"), spec.height),
       wallThickness: thicknessIn(Number(f.get("wt")), currentLimits()?.wall),
       dividerThickness: thicknessIn(Number(f.get("dt")), currentLimits()?.divider),
@@ -226,9 +226,9 @@ function renderStep(el: HTMLElement) {
   };
   const applyDiv = (c: DivChange) => {
     const d = c.holders?.dropped ?? 0;
-    dvNote = d ? `${d} card holder${d === 1 ? "" : "s"} went with the divider.` : "";
+    dvNote = d ? `${d} ${spec.labels ? "label" : "card holder"}${d === 1 ? "" : "s"} went with the divider.` : "";
     commit({ ...spec, ...(c.zonesX !== undefined ? { zonesX: c.zonesX } : {}), ...(c.zonesY !== undefined ? { zonesY: c.zonesY } : {}),
-      ...(c.holders ? { dividerLabels: c.holders.dividerLabels, holderTexts: c.holders.holderTexts } : {}) });
+      ...(c.holders ? { dividerLabels: c.holders.dividerLabels, holderTexts: c.holders.holderTexts, ...(c.holders.labels ? { labels: c.holders.labels } : {}) } : {}) });
   };
   const selDiv = (s: { a: Axis; k: number } | null) => { dvSel = s; drawTop(); };
   // T193: a change made on the drawing or the divider bar switches that direction to Custom, before commit() rebuilds the step from dv.

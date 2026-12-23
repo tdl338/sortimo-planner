@@ -4,6 +4,7 @@ import { EDGE_LABEL, heightMm, withDefaults, type BinSpec, LABEL_STYLE_NAME } fr
 import { CASES, planPlace, type CaseKind } from "./cases.ts";
 import { footprint } from "./layout.ts";
 import { newBinSpec } from "./defaults.ts";
+import { placeKey } from "./labels.ts";
 import { designBin, type CaseInstance, type LibraryBin, type Project } from "./project.ts";
 
 export const latest = (b: LibraryBin) => b.versions[b.versions.length - 1]!;
@@ -22,6 +23,7 @@ const mm = (n: number) => String(Math.round(n * 100) / 100);
 const yn = (b: boolean) => (b ? "on" : "off");
 const edge = (e: string) => EDGE_LABEL[e as keyof typeof EDGE_LABEL] ?? e;
 const q = (t: string) => (t ? `"${t}"` : "none");
+const LABEL_NAME = { shelf: "shelf", slot: "horizontal slot", vslot: "vertical slot", cullenect: "Cullenect" };
 
 /** The changes between two specs as short phrases ("height 63.5 → 68 mm"); empty when they are the same (VR-01). */
 export function specChanges(from: BinSpec, to: BinSpec): string[] {
@@ -37,6 +39,9 @@ export function specChanges(from: BinSpec, to: BinSpec): string[] {
   }
   if (a.dividerHeight !== b.dividerHeight) out.push(`divider height ${a.dividerHeight}% → ${b.dividerHeight}%`);
   if (a.dividerLabels !== b.dividerLabels) out.push(`divider labels ${q(a.dividerLabels)} → ${q(b.dividerLabels)}`);
+  const ls = (s: BinSpec) => (s.labels === undefined ? "the old fields" : s.labels.map((e) => `${e.col === undefined ? edge(e.face) : placeKey(e)} ${LABEL_NAME[e.kind]}${e.text ? ` “${e.text}”` : ""}`).join(", ") || "none");
+  if (JSON.stringify(a.labels) !== JSON.stringify(b.labels)) out.push(`labels ${ls(a)} → ${ls(b)}`);
+  if (a.cullenectWidth !== b.cullenectWidth) out.push(`Cullenect width ${a.cullenectWidth ? mm(a.cullenectWidth) : "auto"} → ${b.cullenectWidth ? `${mm(b.cullenectWidth)} mm` : "auto"}`);
   if (a.label !== b.label) out.push(`label ${yn(a.label)} → ${yn(b.label)}`);
   if (a.labelStyle !== b.labelStyle) out.push(`label style ${LABEL_STYLE_NAME[a.labelStyle].toLowerCase()} → ${LABEL_STYLE_NAME[b.labelStyle].toLowerCase()}`);
   if (a.labelEdge !== b.labelEdge) out.push(`label edge ${edge(a.labelEdge)} → ${edge(b.labelEdge)}`);

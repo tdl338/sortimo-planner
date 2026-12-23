@@ -4,6 +4,7 @@
 // A `rect` is the bin's CELL rectangle in mm (cell x * 52, cell w * 52, ...) after rotation, so
 // rect.w / 52 is the bin's width in cells on screen. Stroke widths that stay a fixed number of
 // pixels are written as px / pxPerMm millimeters.
+import { wholeLabels } from "../model/labels.ts";
 import { heightMm, zoneRatios, type BinSpec, type Edge } from "../model/bin.ts";
 import { CELL_MM } from "../model/cases.ts";
 import { halfStripSides, rotatedEdge, type Rot } from "../model/layout.ts";
@@ -201,7 +202,11 @@ function band(r: MmRect, edge: Edge, depth: number): MmRect {
 const inset = (r: MmRect, d: number): MmRect => ({ x: r.x + d, y: r.y + d, w: r.w - 2 * d, h: r.h - 2 * d });
 
 /** The label band as drawn (mm, plan coordinates), or null when the bin has no label. Tags on the plan keep clear of it. */
-export function labelBand(spec: Pick<BinSpec, "label" | "labelEdge" | "labelHeight">, rect: MmRect, rot: Rot): MmRect | null {
+export function labelBand(spec: Pick<BinSpec, "label" | "labelEdge" | "labelHeight" | "labels">, rect: MmRect, rot: Rot): MmRect | null {
+  if (spec.labels !== undefined) { // T248: a list bin's band is its first whole-side label's
+    const w = wholeLabels(spec)[0];
+    return w ? labelBand({ label: true, labelEdge: w.face, labelHeight: spec.labelHeight }, rect, rot) : null;
+  }
   if (!spec.label) return null;
   const rim = inset(outlineOf(rect), RIM_MM);
   return band(rim, rotatedEdge(spec.labelEdge, rot), Math.max(4, Math.min(spec.labelHeight, Math.min(rim.w, rim.h) / 2)));
@@ -257,8 +262,10 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
       s += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${t.bd}" stroke-width="${f(px(1.5))}"/>`;
 
     // label band on the rotated label edge, inside the rim
-    const edge = rotatedEdge(spec.labelEdge, rot);
+    const edge = rotatedEdge(wholeLabels(spec)[0]?.face ?? spec.labelEdge, rot);
     const lb = labelBand(spec, rect, rot);
+    const more = wholeLabels(spec).slice(1).map((w) => labelBand({ label: true, labelEdge: w.face, labelHeight: spec.labelHeight }, rect, rot)!);
+    for (const m of more) s += `<rect x="${f(m.x)}" y="${f(m.y)}" width="${f(m.w)}" height="${f(m.h)}" fill="${t.fr}" stroke="${t.bd}" stroke-width="${f(px(1))}"/>`;
     if (lb) {
       s += `<clipPath id="${id}-r"><path d="${rimPath}"/></clipPath>`;
       s += `<rect clip-path="url(#${id}-r)" x="${f(lb.x)}" y="${f(lb.y)}" width="${f(lb.w)}" height="${f(lb.h)}" fill="${t.fr}" stroke="${t.bd}" stroke-width="${f(px(1))}"/>`;

@@ -65,10 +65,12 @@ export const turnedToFit = (kind: CaseKind, spec: Foot, rot: Rot) =>
  * J-05 (G-02): the spec a placed copy is built from. A bin turned to fit keeps its label on the edge that is set, as
  * placed (hinge stays at the hinge), so its generator label edge turns the other way. Every other copy is the library spec.
  */
-export function placedSpec<S extends Foot & Pick<BinSpec, "labelEdge" | "labelTextFacing">>(kind: CaseKind, spec: S, rot: Rot): S {
+export function placedSpec<S extends Foot & Pick<BinSpec, "labelEdge" | "labelTextFacing" | "labels">>(kind: CaseKind, spec: S, rot: Rot): S {
   if (!turnedToFit(kind, spec, rot)) return spec;
   const back = ((360 - rot) % 360) as Rot;
-  return { ...spec, labelEdge: rotatedEdge(spec.labelEdge, back), labelTextFacing: spec.labelTextFacing === "auto" ? "auto" : rotatedEdge(spec.labelTextFacing, back) };
+  // T248: whole-side labels of a list turn as the edge label does; compartment labels stay, as holders always have.
+  const labels = spec.labels?.map((e) => (e.col === undefined ? { ...e, face: rotatedEdge(e.face, back) } : e));
+  return { ...spec, ...(labels ? { labels } : {}), labelEdge: rotatedEdge(spec.labelEdge, back), labelTextFacing: spec.labelTextFacing === "auto" ? "auto" : rotatedEdge(spec.labelTextFacing, back) };
 }
 
 /** The half-strip policy alone: false when a half-strip-across bin in a 120 is not at x 0 with its strip on the left. */

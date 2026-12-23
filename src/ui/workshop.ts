@@ -1,6 +1,7 @@
 // Bin workshop: edit one BinSpec, run the checks, render it with OpenSCAD
 // WASM and download the STL. Saves to the project library as a new bin or a
 // new version (W-01, W-02); placed bins update only if the person says so.
+import { hasCards, hasHolders, titleText } from "../model/labels.ts";
 import { followLimits, limitAttrs } from "./limit-inputs.ts";
 import { designBin, newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
 import { libCardsHtml, usedFilter, usedFilterHtml, wireUsedFilter } from "./lib-cards.ts";
@@ -108,7 +109,7 @@ export function openInWorkshop(binId: string, version?: number, placement?: { ca
   loose = null;
   spec = withDefaults(v.bin.spec);
   loaded = structuredClone(spec);
-  wsView = spec.dividerLabels.trim() ? "holders" : "3d";
+  wsView = hasHolders(spec) ? "holders" : "3d";
   dv = null;
 }
 
@@ -142,7 +143,7 @@ export function openLooseInWorkshop(caseId: string, id: string, opts?: { save?: 
   from = null;
   spec = withDefaults(q.bin?.spec);
   loose = { caseId, id, start: { spec: structuredClone(spec), x: q.x, y: q.y, rot: q.rot, name: q.bin?.name } };
-  wsView = spec.dividerLabels.trim() ? "holders" : "3d";
+  wsView = hasHolders(spec) ? "holders" : "3d";
   dv = null;
 }
 /** The open loose bin, while it is still placed. */
@@ -372,10 +373,10 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const applyDiv = (c: DivChange) => {
     if (c.zonesX !== undefined) (form.elements.namedItem("zonesX") as HTMLInputElement).value = c.zonesX;
     if (c.zonesY !== undefined) (form.elements.namedItem("zonesY") as HTMLInputElement).value = c.zonesY;
-    if (c.holders) { setLabels(c.holders.dividerLabels); spec = { ...spec, holderTexts: c.holders.holderTexts }; }
+    if (c.holders) { setLabels(c.holders.dividerLabels); spec = { ...spec, holderTexts: c.holders.holderTexts, ...(c.holders.labels ? { labels: c.holders.labels } : {}) }; }
     // N-07: say it once under the drawing when holders went with a divider.
     const d = c.holders?.dropped ?? 0;
-    $("dv-note").textContent = d ? `${d} card holder${d === 1 ? "" : "s"} went with the divider.` : "";
+    $("dv-note").textContent = d ? `${d} ${c.holders?.labels ? "label" : "card holder"}${d === 1 ? "" : "s"} went with the divider.` : "";
     read();
   };
   // N-05: drag a Custom divider in the Top drawing.
@@ -488,6 +489,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       depth: (spec.label && slot) || !!spec.dividerLabels.trim(), // they set the holder's fit too
       cards: (spec.label && slot) || !!spec.dividerLabels.trim(),
     };
+    if (spec.labels) applies.depth = applies.cards = hasCards(spec.labels); // T248: a list bin's card fields follow its list
     el.querySelectorAll<HTMLElement>("[data-needs]").forEach((e) => (e.hidden = !e.dataset.needs!.split(" ").every((k) => applies[k])));
     const { bedX, bedY } = store.project.settings;
     const fx = spec.footprintX * CELL_MM, fy = spec.footprintY * CELL_MM;
@@ -647,7 +649,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   /** The open saved bin as the library has it now. */
   const savedBin = (id = eb!.id) => store.project.library.find((x) => x.id === id) ?? eb!;
   const renamedNow = () => !!eb && nameIn.dataset.typed === "1" && defaultName() !== designBin(savedBin()).name;
-  const defaultName = () => nameIn.value.trim() || `${spec.footprintX}x${spec.footprintY}${spec.labelText ? " " + spec.labelText : ""}`;
+  const defaultName = () => nameIn.value.trim() || `${spec.footprintX}x${spec.footprintY}${(spec.labels ? titleText(spec) : spec.labelText) ? " " + (spec.labels ? titleText(spec) : spec.labelText) : ""}`;
   // K-06: the preview shows the tint the bin has in the library, or a new bin's tint from the name it will be saved under.
   const wsTint = () => { const L = looseNow(); return eb ? binTint(designBin(eb)) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.bin?.tint }) : tintFor(defaultName()); };
   // O-07: a loose bin's name changes at once.
@@ -998,7 +1000,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
       $("sv-title").textContent = "Save to library";
       { // O-6: what it adds, then the spec in one line
         const nx = zoneRatios(spec.zonesX).values.length, ny = zoneRatios(spec.zonesY).values.length, h = typeof spec.height === "number" ? `${spec.height} mm` : spec.height;
-        $("sv-summary").innerHTML = `<p>Adds this bin to the library at v1, so you can place it again.</p><p class="muted sv-spec">${spec.footprintX} × ${spec.footprintY} · ${h} · ${nx} column${nx === 1 ? "" : "s"}, ${ny} row${ny === 1 ? "" : "s"}${spec.label ? ` · label at the ${EDGE_LABEL[spec.labelEdge]}` : ""}</p>`;
+        $("sv-summary").innerHTML = `<p>Adds this bin to the library at v1, so you can place it again.</p><p class="muted sv-spec">${spec.footprintX} × ${spec.footprintY} · ${h} · ${nx} column${nx === 1 ? "" : "s"}, ${ny} row${ny === 1 ? "" : "s"}${spec.labels ? ` · ${spec.labels.length} label${spec.labels.length === 1 ? "" : "s"}` : spec.label ? ` · label at the ${EDGE_LABEL[spec.labelEdge]}` : ""}</p>`;
       }
       $("sv-warn").hidden = true;
       svGo.textContent = "Save to library";

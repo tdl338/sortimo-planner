@@ -4,6 +4,8 @@
 // into what the planner shows: holder verdicts, card counts and the generator's issues. Nothing here decides fit.
 import { CARD_LENGTHS, checkBin, EDGE_LABEL, heightMm, type CheckContext, LABEL_STYLE_NAME, withDefaults, type BinSpec, type CardLength, type CardNeed, type Edge, type Issue, holderCardText } from "./bin.ts";
 import { parseEntries, type Holder } from "./holders.ts";
+import { isWholeSide, wholeLabels } from "./labels.ts";
+import { placeName } from "./label-draft.ts";
 
 /** An OpenSCAD value as echo prints it: numbers, strings, booleans, undef (null) and lists. */
 export type ScadValue = number | string | boolean | null | ScadValue[];
@@ -204,6 +206,14 @@ export function cardsFromPlan(spec: BinSpec, plan: Plan): CardNeed[] {
     const hit = out.find((c) => c.text === text && c.length === length && c.source === source);
     if (hit) hit.count++; else out.push({ text, length, size: s.cardTextSize, count: 1, source });
   };
+  if (s.labels !== undefined) { // T248: one card per placed slot or vertical slot (never a Cullenect socket)
+    s.labels.forEach((e, k) => {
+      const r = plan.labels[k];
+      if (r?.ok && (e.kind === "slot" || e.kind === "vslot") && r.size > 0)
+        add(e.text?.trim() || s.cardText.trim() || "Label", r.size as CardLength, isWholeSide(e) ? "slot" : "holder");
+    });
+    return out;
+  }
   const slotLen = plan.slot ? plan.card[0] : plan.vslot ? plan.vcard[0] : 0;
   if (slotLen) add(s.labelText.trim() || s.cardText.trim() || "Label", slotLen as CardLength, "slot");
   for (const h of holdersOf(s, plan)) if (h.ok && h.cardLength) add(holderCardText(s, h.entry), h.cardLength as CardLength, "holder");
@@ -217,7 +227,7 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
  * ones while the next answer is out. T218: card-depth too (its planner copy is gone). Wall, divider and text facing are
  * not here: checkBin's LIMITS form checks say those at once.
  */
-export const PLAN_CODES: ReadonlySet<string> = new Set(["min-height", "slot-no-fit", "scoop-room", "divider-label", "divider-under-label", "card-depth", "generator"]);
+export const PLAN_CODES: ReadonlySet<string> = new Set(["min-height", "slot-no-fit", "scoop-room", "label-refused", "divider-label", "divider-under-label", "card-depth", "generator"]);
 
 /**
  * The generator's verdicts as planner issues, with the codes and levels checkBin has always used (T217 changes where
@@ -232,8 +242,14 @@ export function planIssues(spec: BinSpec, plan: Plan): Issue[] {
   const hmm = heightMm(s.height), min = Math.round(plan.minTotalHeight * 1e6) / 1e6;
   // OpenSCAD prints 6 digits: a minimum of 20.9000001 echoes as 20.9, so the generator's own WARNING line decides too.
   const said = (re: RegExp) => plan.messages.some((m) => re.test(m));
+  const list = s.labels, whole = wholeLabels(s);
   if (hmm < min || said(/^WARNING: bin height .* is below the minimum/))
-    block("min-height", `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.label && s.labelStyle !== "shelf" ? `, ${LABEL_STYLE_NAME[s.labelStyle].toLowerCase()}` : ""}${s.stackingLip ? " and stacking lip" : ""}.`);
+    if (list !== undefined) block("min-height", `Height ${hmm} mm is below the minimum ${min} mm for this floor${whole.length ? ", labels" : ""}${s.stackingLip ? " and stacking lip" : ""}.`);
+    else block("min-height", `Height ${hmm} mm is below the minimum ${min} mm for this floor${s.label ? ", label" : ""}${s.label && s.labelStyle !== "shelf" ? `, ${LABEL_STYLE_NAME[s.labelStyle].toLowerCase()}` : ""}${s.stackingLip ? " and stacking lip" : ""}.`);
+  list?.forEach((e, k) => { // T248: a refused label row, with the generator's reason
+    const r = plan.labels[k];
+    if (r && !r.ok) block("label-refused", `Label "${isWholeSide(e) ? `whole ${EDGE_LABEL[e.face]} side` : placeName(s, { i: e.col!, j: e.row!, f: e.face })}" can't be placed: ${r.reason}.`);
+  });
   if ((plan.wantSlot && !plan.slot) || (plan.wantVslot && !plan.vslot)) {
     const max = plan.wantVslot ? Math.floor(plan.vmax) : plan.cardMax;
     block("slot-no-fit", `No label card fits the ${EDGE_LABEL[edge]} edge: it leaves ${max} mm and the shortest card is ${Math.min(...CARD_LENGTHS)} mm. Put the label on a longer edge or use the shelf style.`);
@@ -242,10 +258,21 @@ export function planIssues(spec: BinSpec, plan: Plan): Issue[] {
   plan.scoops.forEach((sc, k) => {
     const e = edges[k]!;
     if (!(sc.r >= 3) || said(new RegExp(`^WARNING: no room for a scoop on the ${e} wall`)))
-      block("scoop-room", `No room for a scoop on the ${EDGE_LABEL[e]} wall: at this height its radius would be ${r1(sc.r) >= 3 ? "just under 3 mm" : `${r1(sc.r)} mm`} (3 mm is the least). Make the bin taller${s.label && e === edge ? ", move the label" : ""} or drop that scoop.`);
+      block("scoop-room", `No room for a scoop on the ${EDGE_LABEL[e]} wall: at this height its radius would be ${r1(sc.r) >= 3 ? "just under 3 mm" : `${r1(sc.r)} mm`} (3 mm is the least). Make the bin taller${(list === undefined ? s.label && e === edge : whole.some((l) => l.face === e)) ? ", move the label" : ""} or drop that scoop.`);
   });
-  for (const h of holdersOf(s, plan))
+  for (const h of list === undefined ? holdersOf(s, plan) : [])
     if (!h.ok) block("divider-label", `Divider label "${h.entry}" can't be placed: ${h.reason}.`);
+  if (list !== undefined) {
+    for (const m of plan.messages) {
+      const w = /^WARNING: divider at .* (stands in front of|sits under) the (back|front|left|right) label /.exec(m);
+      if (!w) continue;
+      const card = w[1] === "stands in front of", side = EDGE_LABEL[w[2] as Edge];
+      const message = card ? `A divider stands in front of the ${side} label card and can hide part of it; use fewer dividers on that side or change their spacing.`
+        : `A divider sits under the ${side} label shelf and leaves a sliver zone; use fewer dividers on that side or change their spacing.`;
+      if (!out.some((i) => i.message === message)) out.push({ level: "warn", code: "divider-under-label", message });
+    }
+    return out;
+  }
   const under = plan.messages.some((m) => /^WARNING: divider at .* (stands in front of|sits under) the /.test(m));
   if (under)
     out.push({ level: "warn", code: "divider-under-label", message: plan.vslot

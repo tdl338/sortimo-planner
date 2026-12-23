@@ -26,8 +26,9 @@ export function flipInside(s: BinSpec): BinSpec {
     const [c, r, f] = code.split(",").map((v) => v.trim());
     return `${nx - 1 - Number(c)},${ny - 1 - Number(r)},${HALF[f as Edge]}`;
   };
+  const labels = s.labels?.map((e) => (e.col === undefined ? e : { ...e, col: nx - 1 - e.col, row: ny - 1 - e.row!, face: HALF[e.face] }));
   return {
-    ...s, zonesX: flipList(s.zonesX), zonesY: flipList(s.zonesY),
+    ...s, ...(labels ? { labels } : {}), zonesX: flipList(s.zonesX), zonesY: flipList(s.zonesY),
     dividerLabels: s.dividerLabels.trim() ? s.dividerLabels.split(";").map((v) => v.trim()).filter(Boolean).map(face).join("; ") : "",
     holderTexts: s.holderTexts.map(([k, t]) => [face(k), t] as [string, string]).sort((a, b) => (a[0] < b[0] ? -1 : 1)),
     scoopFront: s.scoopBack, scoopBack: s.scoopFront, scoopLeft: s.scoopRight, scoopRight: s.scoopLeft,
@@ -53,6 +54,8 @@ export function shape(kind: CaseKind, spec: BinSpec, rot: Rot, r: Rect, others: 
     const inner = t === rot ? spec : flipInside(spec), next: BinSpec = { ...inner, ...foot };
     next.labelEdge = setEdge(kind, next, t, seen);
     if (facing) next.labelTextFacing = setEdge(kind, next, t, facing);
+    // T248: whole-side labels stay on the sides they are seen on, as the edge label does.
+    if (spec.labels) next.labels = next.labels!.map((e, k) => (e.col === undefined ? { ...e, face: setEdge(kind, next, t, seenEdge(kind, spec, rot, spec.labels![k]!.face)) } : e));
     return { spec: next, x: r.x, y: r.y, rot: t };
   }
   return null;
