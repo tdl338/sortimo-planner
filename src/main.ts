@@ -33,7 +33,7 @@ const client = new RenderClient();
 // T218 (lead): start the rules engine now, in its own worker, so the first check on any screen does not wait for the
 // worker, the WASM download and compile (the default bin's answer is kept for new bins).
 // T218 (Q64): new bins read the generator's FIT table for the saved defaults, forms its LIMITS; both from the rules worker.
-setRulesSource({ fit: fitNow, askFit: fitFor });
+setRulesSource({ fit: fitNow, askFit: fitFor, onLand: onPlan });
 setLimitsSource(limitsNow);
 if (!(window as { __sortimoNoPreload?: boolean }).__sortimoNoPreload) preloadRules(fitSpec()); // the flag: tests/t218-rules.spec.ts A/B
 onDefaults(() => preloadRules(fitSpec()));
