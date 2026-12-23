@@ -1086,7 +1086,7 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 #board-title { display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:13px; color:var(--muted); }
 #board-title b { color:var(--ink); font-weight:700; }
 /* T264 (A74): the case name is a box that looks like the title until it is hovered or focused, like the project name. */
-#board-title .case-name { box-sizing:content-box; min-width:5ch; max-width:min(28ch, 50vw); padding:2px 6px; margin:0 -6px 0 -7px; border:1px solid transparent; border-radius:var(--radius); background:transparent; font:inherit; font-weight:700; color:var(--ink); text-overflow:ellipsis; cursor:text; vertical-align:baseline; }
+#board-title .case-name { box-sizing:content-box; height:auto; min-width:5ch; max-width:min(28ch, 50vw); padding:0 6px; margin:-1px -6px -1px -7px; line-height:inherit; border:1px solid transparent; border-radius:var(--radius); background:transparent; font:inherit; font-weight:700; color:var(--ink); text-overflow:ellipsis; cursor:text; vertical-align:baseline; }
 #board-title .case-name:hover { border-color:var(--line); }
 #board-title .case-name:focus { border-color:var(--accent); background:var(--panel); outline:none; }
 #board-title .bt-left { min-width:0; }

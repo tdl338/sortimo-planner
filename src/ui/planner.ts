@@ -425,7 +425,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     tpl.innerHTML = `<span class="bt-left"><input id="case-name" class="case-name" maxlength="${CASE_NAME_MAX}" aria-label="Case name" title="Click to rename this case" spellcheck="false" autocomplete="off"><b> · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} · ${hClass}${outdated ? `<span class="bt-note">${esc(outdated)}</span>` : ""}</span>` +
       `<span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>`;
     const title = $("board-title");
-    if (typing && typing.dataset.case === inst.id) {
+    if (typing && typing.dataset.for === inst.id) {
       // The box being typed in stays where it is (moving it would drop its focus); only what is around it is replaced.
       const left = typing.parentElement!, fresh = tpl.content.querySelector(".bt-left")!;
       while (typing.nextSibling) typing.nextSibling.remove();
@@ -434,7 +434,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     } else {
       title.replaceChildren(...tpl.content.childNodes);
       const nameBox = $<HTMLInputElement>("case-name");
-      nameBox.value = caseLabel(p, inst); nameBox.dataset.case = inst.id;
+      nameBox.value = caseLabel(p, inst); nameBox.dataset.for = inst.id;
       sizeCaseBox(nameBox);
     }
     const distinct = [...new Map(inst.placements.map((pl) => [`${pl.ref?.id}@${pl.ref?.version}`, pl])).values()];
@@ -951,7 +951,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   el.addEventListener("input", (e) => { const b = e.target as HTMLInputElement; if (b.id === "case-name") sizeCaseBox(b); });
   const caseBox = () => el.querySelector<HTMLInputElement>("#case-name");
   const commitCaseName = (box: HTMLInputElement) => {
-    const id = box.dataset.case, p = store.project, c = p.cases.find((x) => x.id === id);
+    const id = box.dataset.for, p = store.project, c = p.cases.find((x) => x.id === id);
     if (!c) return;
     const was = caseLabel(p, c), next = box.value.trim().slice(0, CASE_NAME_MAX) || was;
     if (next !== was) store.update((pr) => {
