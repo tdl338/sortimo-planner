@@ -68,45 +68,72 @@ test("O-04b: panel − / + take the next size that fits", async () => {
 test("T206: a bin with a half in both axes has its half strips on one diagonal (right+back, or left+front when turned 180)", () => {
   const spec = bin(2, 2), ok = (x: number, y: number) => !!shape("320", spec, 0, { x, y, w: 2.5, h: 2.5 }, [], true);
   assert.deepEqual([ok(2, 2), ok(1.5, 1.5), ok(2, 1.5), ok(1.5, 2)], [true, true, false, false]); // corners right-back, left-front: yes; right-front, left-back: no
-  // T207: so for those two corners the bin lands shifted half a cell along that axis: the size still steps by half
+  // A70: the other two corners do not shift the bin (T207 did): the front stays at y 2, so the size stays 2.5 x 2
   const q = { x: 2, y: 2, rot: 0 as const, spec };
   const r = resize("320", resize("320", q, "right", 2.5 + 2, []), "front", 1.5, []), f = L.footprint(r.spec, r.rot);
-  assert.equal(`${f.w}x${f.h}`, "2.5x2.5");
+  assert.equal(`${f.w}x${f.h} at ${r.x},${r.y}`, "2.5x2 at 2,2");
 });
 
-test("T207: every side steps half a cell on whole bins and on bins already half in the other axis (shifted half a cell where the dragged edge cannot sit)", () => {
-  for (const [fx, fy, rot] of [[2, 2, 0], [2.5, 2, 0], [2.5, 2, 90], [2, 2.5, 0], [4, 2.5, 0], [2.5, 2.5, 180]] as const) {
-    const spec = bin(fx, fy), f0 = L.footprint(spec, rot as 0);
-    for (let y = 0; y + f0.h <= 6; y += 0.5) for (let x = 0; x + f0.w <= 8; x += 0.5) {
-      if (!L.landsOk("320", spec, rot as 0, x, y)) continue;
-      for (const e of ["left", "right", "front", "back"] as const) {
-        const nr = { left: { x: x - 0.5, y, w: f0.w + 0.5, h: f0.h }, right: { x, y, w: f0.w + 0.5, h: f0.h }, front: { x, y: y - 0.5, w: f0.w, h: f0.h + 0.5 }, back: { x, y, w: f0.w, h: f0.h + 0.5 } }[e];
-        if (!L.inside(nr, "320")) continue;
-        const out = e === "left" || e === "front" ? -0.5 : 0.5, base = { left: x, right: x + f0.w, front: y, back: y + f0.h }[e];
-        const r = resize("320", { x, y, rot: rot as 0, spec }, e, base + out, []), f = L.footprint(r.spec, r.rot);
-        assert.equal(e === "left" || e === "right" ? f.w - f0.w : f.h - f0.h, 0.5, `${fx}x${fy} rot ${rot} at ${x},${y} ${e}`);
-      }
+/** A70: the bins, turns and spots the sweeps below run over (whole and half sizes, all four turns, every landing). */
+function* placements(kind: "320" | "120" = "320") {
+  for (const [fx, fy] of [[2, 2], [2.5, 2], [2, 2.5], [1.5, 2.5], [2.5, 2.5], [1, 1], [3, 2]] as const)
+    for (const rot of [0, 90, 180, 270] as const) {
+      const spec = bin(fx, fy), f = L.footprint(spec, rot), c = kind === "320" ? { x: 8, y: 6 } : { x: 3.5, y: 5 };
+      for (let y = 0; y + f.h <= c.y; y += 0.5) for (let x = 0; x + f.w <= c.x; x += 0.5) if (L.landsOk(kind, spec, rot, x, y)) yield { spec, rot, x, y, f };
     }
-  }
-});
+}
+const E = (r: { x: number; y: number; w: number; h: number }, e: string) => ({ left: r.x, right: r.x + r.w, front: r.y, back: r.y + r.h } as Record<string, number>)[e]!;
+const RECT = (q: { spec: any; rot: any; x: number; y: number }) => ({ x: q.x, y: q.y, ...L.footprint(q.spec, q.rot) });
+const OPP = { left: "right", right: "left", front: "back", back: "front" } as const;
 
-test("A58: from 2.5x2 / 2x2.5 (any turn, any spot) a side or a corner drag reaches 2.5x2.5 wherever it fits, the bin shifted when the half-strip diagonal blocks the anchor", () => {
+test("A70: dragging a side keeps the opposite side where it was, for every bin, turn, spot and drag distance (T207's shift is gone)", () => {
   let n = 0;
-  for (const [fx, fy] of [[2.5, 2], [2, 2.5]] as const) for (const rot of [0, 90, 180, 270] as const) {
-    const spec = bin(fx, fy), f0 = L.footprint(spec, rot), growX = Math.abs(f0.w % 1) < 1e-6, want = growX ? { w: f0.w + 0.5, h: f0.h } : { w: f0.w, h: f0.h + 0.5 };
-    for (let y = 0; y + f0.h <= 6; y += 0.5) for (let x = 0; x + f0.w <= 8; x += 0.5) {
-      if (!L.landsOk("320", spec, rot, x, y)) continue;
-      const R = x + f0.w, T = y + f0.h, st = { x, y, rot, spec };
-      const pos = { left: x, right: R, front: y, back: T } as Record<string, number>, out = (e: string) => (e === "left" || e === "front" ? -0.5 : 0.5);
-      const sides = growX ? (["left", "right"] as const) : (["front", "back"] as const), stay = growX ? (["front", "back"] as const) : (["left", "right"] as const);
-      const fits = (() => { for (let yy = 0; yy + want.h <= 6; yy += 0.5) for (let xx = 0; xx + want.w <= 8; xx += 0.5) if (L.landsOk("320", { footprintX: rot % 180 ? want.h : want.w, footprintY: rot % 180 ? want.w : want.h }, rot, xx, yy)) return true; return false; })();
-      if (!fits) continue;
-      const is = (r: { spec: any; rot: any }) => { const f = L.footprint(r.spec, r.rot); return f.w === want.w && f.h === want.h; };
-      for (const e of sides) {
-        n++; assert.ok(is(resize("320", st, e, pos[e]! + out(e), [])), `${fx}x${fy} rot ${rot} at ${x},${y} side ${e}`);
-        for (const e2 of stay) { n++; assert.ok(is(resize("320", resize("320", st, e, pos[e]! + out(e), []), e2, pos[e2]!, [])), `${fx}x${fy} rot ${rot} at ${x},${y} corner ${e}-${e2}`); }
-      }
+  for (const kind of ["320", "120"] as const) for (const p of placements(kind)) {
+    const q = { x: p.x, y: p.y, rot: p.rot, spec: p.spec }, r0 = RECT(q);
+    for (const e of ["left", "right", "front", "back"] as const) for (let d = -2; d <= 2; d += 0.25) {
+      const r = RECT(resize(kind, q, e, E(r0, e) + d, [])); n++;
+      assert.equal(E(r, OPP[e]), E(r0, OPP[e]), `${kind} ${p.f.w}x${p.f.h} rot ${p.rot} at ${p.x},${p.y}: ${e} by ${d} moved the ${OPP[e]} side`);
     }
   }
-  assert.ok(n > 1000, `${n} cases`);
+  assert.ok(n > 10000, `${n} drags`);
+});
+
+test("A70: dragging a corner keeps the opposite corner where it was", () => {
+  let n = 0;
+  for (const p of placements("320")) {
+    const q = { x: p.x, y: p.y, rot: p.rot, spec: p.spec }, r0 = RECT(q);
+    for (const [h, v] of [["left", "back"], ["right", "back"], ["left", "front"], ["right", "front"]] as const) for (const [dx, dy] of [[0.5, 0.5], [-0.5, -0.5], [1, -1], [-1, 1], [0.5, -1.5], [2, 2]]) {
+      const r = RECT(resize("320", resize("320", q, h, E(r0, h) + dx, []), v, E(r0, v) + dy, [])); n++;
+      assert.equal(E(r, OPP[h]), E(r0, OPP[h]), `${p.f.w}x${p.f.h} rot ${p.rot} at ${p.x},${p.y}: corner ${h}-${v} moved the ${OPP[h]} side`);
+      assert.equal(E(r, OPP[v]), E(r0, OPP[v]), `${p.f.w}x${p.f.h} rot ${p.rot} at ${p.x},${p.y}: corner ${h}-${v} moved the ${OPP[v]} side`);
+    }
+  }
+  assert.ok(n > 5000, `${n} drags`);
+});
+
+test("T207 / A70: a side steps half a cell wherever the half lands with the opposite side fixed; otherwise it skips to a size that does", () => {
+  let half = 0;
+  for (const p of placements("320")) {
+    const q = { x: p.x, y: p.y, rot: p.rot, spec: p.spec }, r0 = RECT(q);
+    for (const e of ["left", "right", "front", "back"] as const) {
+      const out = e === "left" || e === "front" ? -0.5 : 0.5, nr = { left: { ...r0, x: r0.x - 0.5, w: r0.w + 0.5 }, right: { ...r0, w: r0.w + 0.5 }, front: { ...r0, y: r0.y - 0.5, h: r0.h + 0.5 }, back: { ...r0, h: r0.h + 0.5 } }[e];
+      if (!L.inside(nr, "320") || !shape("320", p.spec, p.rot, nr, [], true)) continue;
+      const r = RECT(resize("320", q, e, E(r0, e) + out, []));
+      assert.equal(E(r, e), E(r0, e) + out, `${p.f.w}x${p.f.h} rot ${p.rot} at ${p.x},${p.y}: ${e} +0.5 lands, so it steps`); half++;
+    }
+  }
+  assert.ok(half > 500, `${half} half steps`);
+  // The reported bin: 1.5 x 2.5 turned 180 at 2.5,1.5. A half step up cannot land with the front fixed; a whole one does.
+  const q = { x: 2.5, y: 1.5, rot: 180 as const, spec: bin(1.5, 2.5) };
+  assert.equal(`${L.footprint(resize("320", q, "back", 4.5, []).spec, 180).h}`, "3.5");
+  assert.equal(`${L.footprint(resize("320", q, "back", 3, []).spec, 180).h}`, "1.5");
+  assert.equal(resize("320", q, "back", 4.25, []).y, 1.5);
+});
+
+test("A58 / A70: a 2.5 x 2 bin on the back wall cannot grow by the back side, and the bin does not shift; the front side still reaches 2.5 x 3", () => {
+  const q = { x: 0, y: 4, rot: 0 as const, spec: bin(2.5, 2) };
+  const a = resize("320", q, "back", 6.5, []);
+  assert.deepEqual([a.x, a.y, a.spec.footprintX, a.spec.footprintY], [0, 4, 2.5, 2]);
+  const b = resize("320", q, "front", 3, []), f = L.footprint(b.spec, b.rot);
+  assert.equal(`${f.w}x${f.h} at ${b.x},${b.y}`, "2.5x3 at 0,3");
 });
