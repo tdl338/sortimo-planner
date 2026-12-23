@@ -8,7 +8,7 @@ test("N-10 Workshop phone: divider bar and Dividers group sit right under the dr
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("2");
   const across = form.locator('.dv-block[data-axis="x"]');
-  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
   await across.getByText("Custom", { exact: true }).click();
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   await expect(svg).toBeVisible();

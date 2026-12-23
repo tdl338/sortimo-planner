@@ -14,7 +14,7 @@ async function uncolorGenerator(page: Page) {
 
 async function zones(page: Page) {
   const form = page.locator("#bin-form");
-  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space more" }).click();
+  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one divider more" }).click();
   await expect(form.locator('input[name="zonesX"]')).toHaveValue("1,1");
 }
 

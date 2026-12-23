@@ -399,7 +399,7 @@ test("the Files panel reports magnets and the label cards the bins need", async 
     Object.assign(p.library[2].versions[0].bin.spec, { labelStyle: "slot", labelText: "M4" });
   }));
   await expect(page.locator("#gx-magnets")).toHaveText("Magnet holes: on for 2 of 3 bins");
-  await expect(page.locator("#gx-cards")).toContainText("Label cards: 1 for card slots, 0 for divider holders");
+  await expect(page.locator("#gx-cards")).toContainText("Label cards: 1 for card slots, 0 for card holders");
 });
 
 test("Done: open the canvas leaves for the Free canvas with the same project", async ({ page }) => {
@@ -459,8 +459,8 @@ test("GU-05 / O-12 step 3: one chip per placed bin (a repeated name adds size an
   await expect(g.locator('.bin-chip[data-case="c2"].current')).toHaveText(/^Small · 1 × 1/);
   await expect(g.locator(".gb-where figcaption")).toHaveText("Where it sits · 320 #1");
   // Change dividers and height; Save and next asks the three choices; Update v1 changes every Small.
-  await g.getByRole("button", { name: "Across: one space more" }).click(); // N-09: the Lane N control
-  await g.getByRole("button", { name: "Across: one space more" }).click();
+  await g.getByRole("button", { name: "Across: one divider more" }).click(); // N-09: the Lane N control
+  await g.getByRole("button", { name: "Across: one divider more" }).click();
   await g.locator(".seg label", { hasText: "H95" }).click();
   await expect(g.getByRole("radio", { name: "H95" })).toBeChecked();
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
@@ -490,9 +490,9 @@ test("O-12 step 3: a loose bin changes at once, the footer says Next bin, Save a
   await expect(g.locator(".gb-bin .chip.ver.loose")).toHaveText("not linked");
   await expect(g.locator("#gb-status")).toHaveText("Not linked. Changes apply to this bin at once.");
   await expect(next).toHaveText("Next bin");
-  await g.getByRole("button", { name: "Across: one space more" }).click();
+  await g.getByRole("button", { name: "Across: one divider more" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].bin.spec.zonesX)).toBe("1,1");
-  await expect(g.locator("#gdv-n-x")).toHaveText("2");
+  await expect(g.locator("#gdv-n-x")).toHaveText("1");
   // Next bin goes on without a dialog; the linked one is last.
   await next.click();
   await expect(page.locator("#gl-save")).toHaveCount(0);

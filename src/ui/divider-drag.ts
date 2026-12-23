@@ -76,7 +76,7 @@ export function wireTopDrag(box: HTMLElement, io: DragIO) {
     return { a, marked: edge === (a === "x" ? "back" : "left") };
   };
   const preview = (a: Axis, h: ReturnType<typeof addMm>, finger?: { x: number; y: number }) => {
-    const bubble = h.r ? `${mm(h.r.w[h.r.k]!)} · ${mm(h.r.w[h.r.k + 1]!)} mm${h.r.tag ? ` · ${h.r.tag}` : ""}` : "No room: each space needs 10 mm";
+    const bubble = h.r ? `${mm(h.r.w[h.r.k]!)} · ${mm(h.r.w[h.r.k + 1]!)} mm${h.r.tag ? ` · ${h.r.tag}` : ""}` : "No room: each compartment needs 10 mm";
     const mid = h.r ? faceAt(h.r.w, h.r.k, thickOf(h.spec)) + thickOf(h.spec) / 2 : h.at;
     io.draw(h.spec, { hover: { a, at: mid, ok: !!h.r, bubble, finger } });
     hovering = true;

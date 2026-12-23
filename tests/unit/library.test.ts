@@ -116,3 +116,10 @@ test("A60: Undo takes away the saved bin an action added", () => {
   assert.deepEqual(p.library.map((b) => b.id), ["b1"]);
   assert.deepEqual(p.cases[0]!.placements[0]!.ref, { id: "b1", version: 1 });
 });
+
+test("T265: a change in dividers is told as a divider count, not as ratios", () => {
+  const s = (zonesX: string, zonesY = "1") => ({ ...DEFAULT_BIN, zonesX, zonesY });
+  assert.deepEqual(specChanges(s("1"), s("1,1")), ["dividers across 0 → 1"]);
+  assert.deepEqual(specChanges(s("1", "1,1,1"), s("1", "1")), ["dividers front to back 2 → 0"]);
+  assert.deepEqual(specChanges(s("1,1"), s("1,2")), ["divider spacing across changed"]);
+});

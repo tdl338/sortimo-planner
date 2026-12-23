@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
-import { canStep, divCaption, narrowWarnings, openDivState, setDivMode, stepDivider } from "../../src/ui/divider-control.ts";
+import { canStep, divCaption, divSummary, narrowWarnings, openDivState, setDivMode, stepDivider } from "../../src/ui/divider-control.ts";
 
 const bin = (o: Partial<BinSpec>): BinSpec => ({ ...DEFAULT_BIN, footprintX: 2, footprintY: 3, ...o });
 
@@ -17,7 +17,7 @@ test("Equal + adds a space, − removes the last divider and its holders", () =>
   assert.equal(c.zonesX, "1");
   assert.equal(c.holders?.dividerLabels, "");
   assert.equal(c.holders?.dropped, 1);
-  assert.equal(divCaption(s, st, "x"), "each 48.3 mm");
+  assert.equal(divCaption(s, st, "x"), "2 columns: each 48.3 mm");
 });
 
 test("− is off at 1 space, Equal + is off at the most (4 for one cell)", () => {
@@ -31,7 +31,7 @@ test("Custom + splits the widest space, − with none selected removes the small
   assert.equal(st.mode.x, "custom");
   assert.equal(stepDivider(s, st, "x", 1)?.zonesX, "40,27,28");
   assert.equal(stepDivider(bin({ zonesX: "40,27,28" }), st, "x", -1)?.zonesX, "40,56.5");
-  assert.equal(divCaption(s, st, "x"), "40 · 56.5 mm");
+  assert.equal(divCaption(s, st, "x"), "2 columns: 40 · 56.5 mm");
 });
 
 test("flipping to Custom saves nothing; to Equal spreads evenly; back restores the last positions", () => {
@@ -53,4 +53,13 @@ test("N-08: too narrow: one line per narrow column; all-equal narrow columns say
   const many = narrowWarnings({ ...base, footprintX: 3, zonesX: "12,12,12,12,12,57.25" }).lines;
   assert.equal(many.length, 4);
   assert.equal(many[3], "+ 2 more");
+});
+
+test("T265: the total counts dividers and compartments over both directions", () => {
+  assert.equal(divSummary(bin({ zonesX: "1", zonesY: "1" })), "No dividers · 1 compartment");
+  assert.equal(divSummary(bin({ zonesX: "1,1", zonesY: "1" })), "1 divider · 2 compartments");
+  assert.equal(divSummary(bin({ zonesX: "1", zonesY: "1,1,1" })), "2 dividers · 3 compartments");
+  assert.equal(divSummary(bin({ zonesX: "1,2", zonesY: "1,1" })), "2 dividers · 4 compartments");
+  const one = bin({ zonesX: "1" });
+  assert.match(divCaption(one, openDivState(one), "x"), /^1 column: [\d.]+ mm$/);
 });

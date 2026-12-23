@@ -103,7 +103,7 @@ export function mountExportStep(el: HTMLElement, client: RenderClient) {
     $("gx-magnets").textContent = magnetsLine(todo);
     const cards = labelCards(todo);
     $("gx-cards").textContent = cards.checking ? "Label cards: checking…" : cards.slots + cards.dividers
-      ? `Label cards: ${cards.slots} for card slots, ${cards.dividers} for divider holders. Render them in the Workshop (Printed label card).`
+      ? `Label cards: ${cards.slots} for card slots, ${cards.dividers} for card holders. Render them in the Workshop (Printed label card).`
       : ""; // M-10: no line when no card is needed
   };
 
