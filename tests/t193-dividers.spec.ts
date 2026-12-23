@@ -96,7 +96,11 @@ test("keyboard: Tab to a +, Enter adds, then an arrow key moves the new divider"
   await svg.locator('[data-plus-a="x"]').focus();
   await page.keyboard.press("Enter");
   await expect(svg).toHaveAttribute("data-nx", "2");
-  await expect(page.locator('.dv-bar[data-dv-axis="x"][data-dv-k="0"]')).toBeFocused();
+  const bar = page.locator('.dv-bar[data-dv-axis="x"][data-dv-k="0"]');
+  await expect(bar).toBeFocused();
+  // T237: the late PLAN redraws the drawing; the divider keeps the keyboard focus through it.
+  await expect(page.locator("#dv-top-box")).toHaveAttribute("data-checking", "false");
+  await expect(bar).toBeFocused();
   const z0 = await form.locator('input[name="zonesX"]').inputValue();
   await page.keyboard.press("ArrowRight");
   await expect(form.locator('input[name="zonesX"]')).not.toHaveValue(z0);

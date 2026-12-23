@@ -359,6 +359,18 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   let topDown = false;
   $("dv-top-box").addEventListener("pointerdown", () => { topDown = true; }, true);
   for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, () => { topDown = false; }, true);
+  // T237: a redraw from a late PLAN must not take the keyboard focus off the divider or + that has it: the handle is
+  // looked up again by its tag, classes and data-* values.
+  function keepFocus(box: HTMLElement, redraw: () => void) {
+    const el = document.activeElement as (HTMLElement | SVGElement) | null;
+    let sel = "";
+    if (el && el !== box && box.contains(el)) {
+      sel = el.tagName.toLowerCase() + [...el.classList].map((c) => `.${CSS.escape(c)}`).join("")
+        + Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}="${CSS.escape(v ?? "")}"]`).join("");
+    }
+    redraw();
+    if (sel) box.querySelector<HTMLElement | SVGElement>(sel)?.focus();
+  }
   function drawTop(s: BinSpec = spec, o: Partial<TopOpts> = {}): number {
     const box = $("dv-top-box"), r = box.getBoundingClientRect();
     const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - (touchUi() ? 260 : 375))), modes: dv?.mode, sel: dvSel, ...o });
@@ -366,7 +378,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     box.dataset.checking = String(t.checking); // T236: "true" until the generator's PLAN is drawn in (specs wait for "false")
     // T218: scoops, holders and the warnings wait for the generator's PLAN; draw again once it lands (not mid-drag:
     // the release draws anyway).
-    if (t.checking && !o.drag && !topWait) topWait = onPlan(() => { topWait?.(); topWait = null; if (box.isConnected && wsView === "top" && !topDown) drawTop(); });
+    if (t.checking && !o.drag && !topWait) topWait = onPlan(() => { topWait?.(); topWait = null; if (box.isConnected && wsView === "top" && !topDown) keepFocus(box, () => drawTop()); });
     const bar = $("dv-dbar"), h = dividerBarHtml(s, dvSel);
     if (!o.drag) { // N-05b: the bar and the warnings change only on release
       bar.innerHTML = h; bar.hidden = !h;
