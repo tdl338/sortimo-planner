@@ -76,7 +76,7 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
   // lowered by the card frame for a slot). It is the generator's wedge: full depth at its top face, a sliver at the bottom.
   // T248: one per whole-side label (an old bin: its edge label), each from its own numbers at the bin's height.
   for (const v of edgeViews(s)) {
-    const vg = geometry({ ...v, height: geo.total });
+    const vg = s.labels === undefined ? geo : geometry({ ...v, height: geo.total });
     if (vg.vslot) {
       // label_style "vslot": no shelf, only the card holder, upright on the label wall.
       const along = v.labelEdge === "back" || v.labelEdge === "front";

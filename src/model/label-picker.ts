@@ -101,7 +101,7 @@ export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">, answe
       return [r ? { entry, ok: r.ok, reason: r.reason, cardLength: r.size || undefined, x: r.x, y: r.y }
         : refused ? { entry, ok: false, reason: refused } : { entry, ok: false, reason: "", checking: true }];
     });
-    const at = new Map<string, FaceStatus>(rows.map((p) => [p.entry, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y, ...(p.checking ? { checking: true } : {}) }]));
+    const at = new Map<string, FaceStatus>([...rows].reverse().map((p) => [p.entry, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y, ...(p.checking ? { checking: true } : {}) }]));
     return { results: rows, faces: at, checking: !answer };
   }
   const probes = answer?.probes;
