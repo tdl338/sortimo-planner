@@ -1457,5 +1457,6 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 .used-in { display:flex; align-items:center; gap:8px; margin:0; font-size:13px; color:var(--muted); white-space:nowrap; }
 .used-in[hidden] { display:none; }
 .used-in select { flex:1 1 auto; min-width:0; }
+.planner .used-in { flex-direction:row; margin:0; gap:8px; } /* T237: `.planner label` (a column) would stack it in the Plan drawer */
 .ws-lib .used-in { margin:8px 0; }
 /* ==== A60 "Used in" filter (T227): end ==== */

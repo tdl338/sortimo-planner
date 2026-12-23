@@ -45,6 +45,10 @@ test("saved bins are in every project, Used in narrows both lists, and a bin pla
 
   await expect(page.locator("#lib-title")).toHaveText("Library · 3 saved bins");
   await expect(page.locator("#lib-used option")).toHaveText(["All bins", "This project", "Service van", "Not used"]);
+  // T237: "Used in" and its select share one row in the Plan drawer, as in the Workshop (`.planner label` is a column).
+  const lab = await page.locator("label.used-in").boundingBox(), sel = await page.locator("#lib-used").boundingBox();
+  expect(sel!.x).toBeGreaterThan(lab!.x + 30);
+  expect(lab!.height).toBeLessThan(sel!.height + 8);
   expect(await listed(page, "#lib-list")).toEqual(["1x1", "2x1", "3x1"]);
   await expect(page.locator('#lib-list [data-del-bin="2x1"]')).toHaveCount(0); // placed in Service van
   await expect(page.locator('#lib-list [data-del-bin="1x1"]')).toHaveCount(0); // placed here
