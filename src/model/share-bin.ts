@@ -2,24 +2,30 @@
 // File and autosave stay JSON; only the link uses this. No backwards compatibility (Q47).
 //
 // Layout (all integers are unsigned LEB128 varints unless said otherwise):
-//   format byte (FORMAT)
+//   format byte (FORMAT, FORMAT_NAMED or FORMAT_LABELS)
 //   name: str · bedX, bedY: num
 //   types: count, then each { name: str, tint: opt str, versions: count, each { n, day, note: opt str, spec } }
-//   cases: count, then each { kind: str, name: opt str (FORMAT 4 only), lidSpots: opt list of (case index + 1, 0 = empty),
+//   cases: count, then each { kind: str, name: opt str (FORMAT 4 and 5), lidSpots: opt list of (case index + 1, 0 = empty),
 //          placements: count, each { head = rot/90 | loose << 2, x: num, y: num,
 //                                    linked: type index, version (T192: a ref; the layout is unchanged from FORMAT 3) · loose: name: opt str, tint: opt str, spec } }
 //   spec = mask of the fields that differ from DEFAULT_BIN (bit i = SPEC_KEYS[i]), then each set non-boolean
 //          field as a tagged value (a set boolean is simply the opposite of its default)
+//          FORMAT 5 only, after that: labels (0 = no list, else count + 1, then each { head = face | kind << 2 |
+//          compartment << 4, [col, row], text: opt str }) and cullenectWidth (0 = Auto, else 1 and num)
 //   num  = zigzag varint of value × 20, low bit 0; or low bit 1 and a float64 for anything finer than 0.05
 //   str  = byte length + UTF-8
 //   day  = days since 1970-01-01 (createdAt is kept to the day, O-02)
 import { DEFAULT_BIN, type BinSpec } from "./bin.ts";
+import { LABEL_KINDS, labelList } from "./labels.ts";
 import { SCHEMA_VERSION, designBin, type CaseInstance, type LibraryBin, type Placement, type Project, type Rot } from "./project.ts";
 import type { CaseKind } from "./cases.ts";
 
 export const FORMAT = 3;
 /** T264: FORMAT 4 adds a case name (opt str) after each case's kind. It is written only when a case has a name, so every other link stays byte for byte as before. */
 export const FORMAT_NAMED = 4;
+/** T248: FORMAT 5 is FORMAT 4 plus each spec's labels list. It is written only when a bin has one, so every other link stays as before. */
+export const FORMAT_LABELS = 5;
+const FACE_CODES = ["back", "front", "left", "right"] as const;
 /** Field order is DEFAULT_BIN's; add new fields at its end. */
 const SPEC_KEYS = Object.keys(DEFAULT_BIN) as (keyof BinSpec)[];
 const DAY = 86_400_000;
@@ -91,14 +97,41 @@ class In {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function writeSpec(o: Out, s: BinSpec) {
+function writeLabels(o: Out, s: BinSpec) {
+  if (s.labels === undefined) o.uint(0);
+  else {
+    const list = labelList(s.labels);
+    o.uint(list.length + 1);
+    for (const e of list) {
+      o.uint(FACE_CODES.indexOf(e.face) + LABEL_KINDS.indexOf(e.kind) * 4 + (e.col === undefined ? 0 : 16));
+      if (e.col !== undefined) { o.uint(e.col); o.uint(e.row!); }
+      o.opt(e.text);
+    }
+  }
+  if (s.cullenectWidth) { o.uint(1); o.num(s.cullenectWidth); } else o.uint(0);
+}
+
+function readLabels(r: In): Partial<BinSpec> {
+  const out: Partial<BinSpec> = {}, n = r.uint();
+  if (n) out.labels = labelList(Array.from({ length: n - 1 }, () => {
+    const head = r.uint();
+    if (head > 31) throw new Error("bad label");
+    const cell = head >= 16 ? { col: r.uint(), row: r.uint() } : {};
+    return { ...cell, face: FACE_CODES[head % 4], kind: LABEL_KINDS[Math.floor(head / 4) % 4], text: r.opt() };
+  }));
+  if (r.uint()) out.cullenectWidth = r.num();
+  return out;
+}
+
+function writeSpec(o: Out, s: BinSpec, listed: boolean) {
   let mask = 0;
   SPEC_KEYS.forEach((k, i) => { if (s[k] !== undefined && !same(s[k], DEFAULT_BIN[k])) mask += 2 ** i; });
   o.uint(mask);
   SPEC_KEYS.forEach((k, i) => { if (Math.floor(mask / 2 ** i) % 2 && typeof DEFAULT_BIN[k] !== "boolean") o.val(s[k]); });
+  if (listed) writeLabels(o, s);
 }
 
-function readSpec(r: In): BinSpec {
+function readSpec(r: In, listed: boolean): BinSpec {
   const mask = r.uint(), s: Record<string, unknown> = {};
   if (mask >= 2 ** SPEC_KEYS.length) throw new Error("bad spec");
   SPEC_KEYS.forEach((k, i) => {
@@ -106,7 +139,7 @@ function readSpec(r: In): BinSpec {
     const d = DEFAULT_BIN[k];
     s[k] = typeof d === "boolean" ? !d : r.val();
   });
-  return { ...DEFAULT_BIN, ...s } as BinSpec;
+  return { ...DEFAULT_BIN, ...s, ...(listed ? readLabels(r) : {}) } as BinSpec;
 }
 
 /** The project as link bytes (before deflate). */
@@ -114,8 +147,10 @@ export function toShareBytes(p: Project): Uint8Array {
   const o = new Out();
   const types = new Map(p.library.map((b, i) => [b.id, i]));
   const cases = new Map(p.cases.map((c, i) => [c.id, i]));
-  const named = p.cases.some((c) => !!c.name?.trim());
-  o.byte(named ? FORMAT_NAMED : FORMAT);
+  const specs = [...p.library.flatMap((b) => b.versions.map((v) => v.bin.spec)), ...p.cases.flatMap((c) => c.placements.flatMap((q) => (q.bin ? [q.bin.spec] : [])))];
+  const listed = specs.some((x) => x.labels !== undefined);
+  const named = listed || p.cases.some((c) => !!c.name?.trim());
+  o.byte(listed ? FORMAT_LABELS : named ? FORMAT_NAMED : FORMAT);
   o.str(p.name); o.num(p.settings.bedX); o.num(p.settings.bedY);
   o.uint(p.library.length);
   for (const b of p.library) {
@@ -126,7 +161,7 @@ export function toShareBytes(p: Project): Uint8Array {
       o.uint(v.n);
       const t = Date.parse(v.createdAt.slice(0, 10));
       o.uint(Number.isFinite(t) && t >= 0 ? Math.floor(t / DAY) : 0);
-      o.opt(v.note); writeSpec(o, v.bin.spec);
+      o.opt(v.note); writeSpec(o, v.bin.spec, listed);
     }
   }
   o.uint(p.cases.length);
@@ -139,7 +174,7 @@ export function toShareBytes(p: Project): Uint8Array {
     for (const q of c.placements) {
       o.uint(q.rot / 90 + (q.bin ? 4 : 0));
       o.num(q.x); o.num(q.y);
-      if (q.bin) { o.opt(q.bin.name || undefined); o.opt(q.bin.tint); writeSpec(o, q.bin.spec); }
+      if (q.bin) { o.opt(q.bin.name || undefined); o.opt(q.bin.tint); writeSpec(o, q.bin.spec, listed); }
       else { const t = types.get(q.ref.id); if (t === undefined) throw new Error("a placed bin whose type is missing"); o.uint(t); o.uint(q.ref.version); }
     }
   }
@@ -150,21 +185,22 @@ export function toShareBytes(p: Project): Uint8Array {
 export function fromShareBytes(u8: Uint8Array): Project {
   const r = new In(u8);
   const format = r.byte();
-  if (format !== FORMAT && format !== FORMAT_NAMED) throw new Error("unknown link format");
+  if (format !== FORMAT && format !== FORMAT_NAMED && format !== FORMAT_LABELS) throw new Error("unknown link format");
+  const listed = format === FORMAT_LABELS;
   const name = r.str(), bedX = r.num(), bedY = r.num();
   const library: LibraryBin[] = Array.from({ length: r.uint() }, (_, i) => {
     const b: LibraryBin = { id: String(i), versions: [] };
     const name = r.str(), tint = r.opt();
     b.versions = Array.from({ length: r.uint() }, () => {
       const n = r.uint(), createdAt = new Date(r.uint() * DAY).toISOString().slice(0, 10), note = r.opt();
-      return { n, ...(note !== undefined ? { note } : {}), createdAt, bin: { spec: readSpec(r), name, ...(tint !== undefined ? { tint } : {}) } };
+      return { n, ...(note !== undefined ? { note } : {}), createdAt, bin: { spec: readSpec(r, listed), name, ...(tint !== undefined ? { tint } : {}) } };
     });
     return b;
   });
   const nCases = r.uint();
   const cases: CaseInstance[] = Array.from({ length: nCases }, (_, i) => {
     const c: CaseInstance = { id: String(i), kind: r.str() as CaseKind, placements: [] };
-    if (format === FORMAT_NAMED) { const nm = r.opt(); if (nm) c.name = nm; }
+    if (format !== FORMAT) { const nm = r.opt(); if (nm) c.name = nm; }
     if (r.uint()) c.lidSpots = Array.from({ length: r.uint() }, () => { const s = r.uint(); return s === 0 ? null : String(s - 1); });
     c.placements = Array.from({ length: r.uint() }, (): Placement => {
       const head = r.uint();
@@ -172,7 +208,7 @@ export function fromShareBytes(u8: Uint8Array): Project {
       const rot = ((head % 4) * 90) as Rot, x = r.num(), y = r.num();
       if (head >= 4) {
         const nm = r.opt(), tint = r.opt();
-        return { id: "", x, y, rot, bin: { spec: readSpec(r), name: nm ?? "", ...(tint !== undefined ? { tint } : {}) } };
+        return { id: "", x, y, rot, bin: { spec: readSpec(r, listed), name: nm ?? "", ...(tint !== undefined ? { tint } : {}) } };
       }
       const t = r.uint();
       return { id: "", x, y, rot, ref: { id: String(t), version: r.uint() } };

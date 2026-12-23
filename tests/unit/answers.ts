@@ -54,7 +54,7 @@ export function fitOfSpec(spec: BinSpec): FitRow[] {
 setRulesSource({ fit: fitOfSpec });
 
 /** Answers for model functions that take them. */
-export const recordedAnswers: Answers = { plan: answerOf, probe: answerOf };
+export const recordedAnswers: Answers = { plan: answerOf, probe: answerOf, labels: answerOf };
 
 /** Puts the recorded answers for these specs in plan-client's memory, for UI code that reads plan-client's `answers`. */
 export function seed(...specs: BinSpec[]) {

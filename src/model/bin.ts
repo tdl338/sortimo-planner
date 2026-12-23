@@ -2,6 +2,7 @@
 // generator branch pinned in vendor/sortimo. See docs/architecture.md §3.
 import { CASES, CELL_MM, type CaseKind } from "./cases.ts";
 import type { LabelEntry, Limits } from "./plan.ts";
+import { labelsString } from "./labels.ts";
 
 export type Edge = "back" | "front" | "left" | "right";
 /** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
@@ -54,6 +55,8 @@ export interface BinSpec {
    * A bin converts when its labels are first edited (from the generator's `labels_map`, never a planner copy of the rule).
    */
   labels?: LabelEntry[];
+  /** T248: the width of every Cullenect label of a list bin, mm. Absent = Auto (the generator picks). */
+  cullenectWidth?: number;
 }
 
 export const DEFAULT_BIN: BinSpec = {
@@ -123,7 +126,13 @@ export const dividerHeightOf = (s: BinSpec): number =>
   zoneRatios(s.zonesX).values.length > 1 || zoneRatios(s.zonesY).values.length > 1 ? s.dividerHeight : 100;
 
 export function toDefines(spec: BinSpec): string[] {
-  const s = withDefaults(spec);
+  // T248: a list bin's old label fields are not labels; they are sent neutral, so a stale one changes neither the answer nor
+  // its cache key. An empty `labels` reads as old mode in the generator, so no labels is label off with no divider labels.
+  const list = withDefaults(spec).labels;
+  const s: BinSpec = list === undefined ? withDefaults(spec) : {
+    ...withDefaults(spec), label: list.length > 0, labelEdge: "back", labelText: "", labelStyle: "shelf", dividerLabels: "",
+    ...(list.length ? {} : { labelTextFacing: "auto" as const }),
+  };
   const h = s.height;
   const pairs: [string, string | number | boolean][] = [
     ["footprint_x", s.footprintX],
@@ -141,6 +150,8 @@ export function toDefines(spec: BinSpec): string[] {
     ["text_size", s.textSize],
     ["magnets", s.magnets],
     ...EXTRA_DEFINES.filter(([, k]) => s[k] !== DEFAULT_BIN[k]).map(([d, k, quote]) => [d, quote ? q(String(s[k])) : (s[k] as number | boolean)] as [string, string | number | boolean]),
+    ...(list?.length ? [["labels", q(labelsString(list))] as [string, string]] : []),
+    ...(list?.length && s.cullenectWidth ? [["cullenect_width", s.cullenectWidth] as [string, number]] : []),
   ];
   return pairs.flatMap(([k, v]) => ["-D", `${k}=${v}`]);
 }

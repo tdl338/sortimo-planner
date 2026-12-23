@@ -305,6 +305,8 @@ export interface Answers {
   /** Same, with the face probes (a longer run: only the label picker, the dialog and the Top drawing ask it). While
    *  the probes are asked this may be the answer without them (no `probes`): read the free faces as checking. */
   probe(spec: BinSpec): PlanAnswer | undefined;
+  /** T248: the answer with the label probes (plan.labelProbes); undefined while asked. Only the Add label dialog asks. */
+  labels(spec: BinSpec): PlanAnswer | undefined;
 }
 
 /**

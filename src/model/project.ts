@@ -1,6 +1,7 @@
 // Project document (S-01 save/share). schemaVersion first: share links and
 // saved files outlive the code, so every load goes through migrate() (schema 3 and 4, Q47).
 import { withDefaults, type BinSpec } from "./bin.ts";
+import { cleanLabelFields } from "./labels.ts";
 import type { CaseKind } from "./cases.ts";
 
 /**
@@ -117,7 +118,7 @@ export function withIds(p: Project): Project {
  * through migrate(), so the missing fields get the generator defaults here, once.
  */
 function fillSpecs(p: Project): Project {
-  const fill = (b: unknown) => { const x = b as Bin | undefined; if (x && typeof x === "object" && x.spec && typeof x.spec === "object") { x.spec = withDefaults(x.spec); if (typeof x.name !== "string") x.name = ""; } };
+  const fill = (b: unknown) => { const x = b as Bin | undefined; if (x && typeof x === "object" && x.spec && typeof x.spec === "object") { x.spec = cleanLabelFields(withDefaults(x.spec)); if (typeof x.name !== "string") x.name = ""; } };
   if (Array.isArray(p.library))
     for (const t of p.library)
       if (Array.isArray(t?.versions)) for (const v of t.versions) fill(v?.bin);
