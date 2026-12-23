@@ -108,10 +108,13 @@ const errorOf = (logs: string[]) =>
 const PROBE_DEFINES = ["-D", "probe_faces=true"];
 /** T218 (Q64): the card-fit table for new bins is asked with this one (the rules entry then echoes FIT). */
 const FIT_DEFINES = ["-D", "fit_table=true"];
-type Kind = "plan" | "probe" | "fit";
+/** T248: the label probes (every free place and kind) are asked with this one; their rows come inside PLAN (label_probes). */
+const LABEL_DEFINES = ["-D", "probe_labels=true"];
+type Kind = "plan" | "probe" | "fit" | "labels";
 const definesOf = (spec: BinSpec, kind: Kind | boolean) => {
   const k: Kind = kind === true ? "probe" : kind === false ? "plan" : kind;
-  return k === "probe" ? [...toDefines(spec), ...PROBE_DEFINES] : k === "fit" ? [...toDefines(spec), ...FIT_DEFINES] : toDefines(spec);
+  const extra = { plan: [], probe: PROBE_DEFINES, fit: FIT_DEFINES, labels: LABEL_DEFINES }[k];
+  return [...toDefines(spec), ...extra];
 };
 
 /** The answer if it is in memory now (no waiting); undefined while it is still being asked. */
@@ -126,6 +129,11 @@ export function probeNow(spec: BinSpec): PlanAnswer | undefined {
 /** T218 (Q64): the FIT table for this spec if it is in memory now; undefined until a fit run has answered. */
 export function fitNow(spec: BinSpec): FitRow[] | undefined {
   return generator ? memGet(memKey(generator, definesOf(spec, "fit")))?.fit : undefined;
+}
+
+/** T248: planNow with the label probes (plan.labelProbes). */
+export function labelsNow(spec: BinSpec): PlanAnswer | undefined {
+  return generator ? memGet(memKey(generator, definesOf(spec, "labels"))) : undefined;
 }
 
 // ---- LIMITS: one per generator commit, from any rules run (the entry echoes it on every run), kept in IndexedDB ----
@@ -159,7 +167,7 @@ export function limitsNow(): Limits | null {
 /** T218: what the lead asked to see: the first answer after load (ms from navigation start) and each run's time. */
 export const planStats = { firstAnswerAt: 0, runs: [] as { kind: Kind; ms: number; setupMs: number; wall: number }[] };
 
-const latestJob: Record<Kind, Job | null> = { plan: null, probe: null, fit: null };
+const latestJob: Record<Kind, Job | null> = { plan: null, probe: null, fit: null, labels: null };
 let busy = 0; // our runs not finished yet
 function ask(spec: BinSpec, latest: boolean, kind: Kind): Promise<PlanAnswer | undefined> {
   const defines = definesOf(spec, kind), probe = kind === "probe", fit = kind === "fit";
@@ -204,7 +212,7 @@ function ask(spec: BinSpec, latest: boolean, kind: Kind): Promise<PlanAnswer | u
       if (line) void store(gen, defines, probe && pline ? { line, probe: pline } : fit && fline ? { line, fit: fline } : { line });
       else if (!r.ok) void store(gen, defines, { error: a.error! });
       // A probe or fit run's PLAN (or refusal) is also the plain answer for this spec: the Workshop never asks it again.
-      if (probe || fit) {
+      if (probe || fit || kind === "labels") {
         const plain = definesOf(spec, false), pk = memKey(gen, plain);
         if (!mem.has(pk)) {
           if (a.plan) { memPut(pk, { plan: a.plan }); if (line) void store(gen, plain, { line }); }
@@ -231,6 +239,8 @@ export const planFor = (spec: BinSpec, latest = false) => ask(spec, latest, "pla
 export const probeFor = (spec: BinSpec, latest = false) => ask(spec, latest, "probe");
 /** T218 (Q64): planFor with the FIT table (new bins: does the saved card style fit this length?). */
 export const fitFor = (spec: BinSpec) => ask(spec, false, "fit");
+/** T248: planFor with the label probes (the Add label dialog; about 250 ms, so not asked on every change). */
+export const labelsFor = (spec: BinSpec, latest = false) => ask(spec, latest, "labels");
 
 /** planFor, but gives up waiting after `ms` (a dead engine never holds a Render or an Export start). */
 export const planSoon = (spec: BinSpec, ms = 15_000): Promise<PlanAnswer | undefined> =>
@@ -244,6 +254,7 @@ export const answers: Answers = {
   plan: (spec) => planNow(spec) ?? probeNow(spec) ?? (void planFor(spec).catch(() => undefined), undefined),
   // While the probes are asked, the plain answer (if any) already gives the placed holders; free faces show checking.
   probe: (spec) => probeNow(spec) ?? (void probeFor(spec).catch(() => undefined), planNow(spec)),
+  labels: (spec) => labelsNow(spec) ?? (void labelsFor(spec).catch(() => undefined), undefined),
 };
 
 /**
@@ -286,4 +297,5 @@ export function seedAnswer(spec: BinSpec, logs: readonly string[] | { error: str
   if (!plan) throw new Error("seedAnswer: no PLAN line");
   memPut(memKey(generator, definesOf(spec, false)), { plan });
   if (probes) memPut(memKey(generator, definesOf(spec, true)), { plan, probes });
+  if (plan.labelProbes.length) memPut(memKey(generator, definesOf(spec, "labels")), { plan });
 }
