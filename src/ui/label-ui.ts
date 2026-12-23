@@ -3,10 +3,10 @@
 // verdict is always a row of the generator's PLAN or probes. The one rule of the UI's own is the spec's occupancy
 // (A65 s2): a side with a label on one of its faces refuses the whole-side bar, which the generator would not.
 import { EDGE_LABEL, heightMm, withDefaults, type BinSpec, type Edge } from "../model/bin.ts";
-import { applyLabel, placeName } from "../model/label-draft.ts";
-import { placeKey } from "../model/labels.ts";
+import { applyLabel, labelPlaceName } from "../model/label-draft.ts";
+import { placeKey, probeOf } from "../model/labels.ts";
 import { FACES, planOf, type Face } from "../model/label-picker.ts";
-import type { Answers, LabelEntry, LabelKind, LabelRow, ScadValue } from "../model/plan.ts";
+import type { Answers, LabelEntry, LabelKind, LabelRow } from "../model/plan.ts";
 import { uiWords } from "./label-picker.ts";
 
 export const SIDES: readonly Edge[] = ["back", "front", "left", "right"];
@@ -37,8 +37,7 @@ export const isOuterFace = (g: Grid, p: Place) =>
 export const facePlaces = (spec: BinSpec): Place[] => planOf(spec).cells.flatMap((c) => FACES.map((f) => ({ col: c.i, row: c.j, face: f })));
 
 /** "Whole hinge side" / "Left column, hinge row · right divider". */
-export const placeLabel = (spec: BinSpec, p: Place) =>
-  isSide(p) ? `Whole ${EDGE_LABEL[p.face]} side` : placeName(spec, { i: p.col!, j: p.row!, f: p.face });
+export const placeLabel = (spec: BinSpec, p: Place) => labelPlaceName(spec, p);
 /** The entry's place exists on this bin (a stale one is listed, not drawn). */
 export const onBin = (spec: BinSpec, p: Place) => { const g = planOf(spec); return isSide(p) || (p.col! < g.nx && p.row! < g.ny); };
 
@@ -93,10 +92,6 @@ export function shortWhy(row: Pick<LabelRow, "code" | "reason">, p: Place, kind:
   }
 }
 
-/** A probe row's entry, [face, kind] or [col, row, face, kind], as "place|kind". */
-const probeId = (e: ScadValue) => (Array.isArray(e) ? `${e.slice(0, -1).join(",")}|${e[e.length - 1]}` : "");
-const idOf = (p: Place, kind: LabelKind) => `${placeKey(entryAt(p, kind))}|${kind}`;
-
 export type Shared = Partial<Pick<BinSpec, "labelHeight" | "cardDepth" | "cardThickness" | "labelTextFacing" | "textSize" | "cullenectWidth">>;
 
 /**
@@ -106,18 +101,18 @@ export type Shared = Partial<Pick<BinSpec, "labelHeight" | "cardDepth" | "cardTh
 export function placeStates(spec: BinSpec, list: readonly LabelEntry[], skip: number | null, fields: Shared, ans: Answers) {
   const base: BinSpec = { ...spec, ...fields, labels: list.filter((_, k) => k !== skip) };
   const got = ans.labels(base);
-  const rows = new Map((got?.plan?.labelProbes ?? []).map((r) => [probeId(r.entry), r]));
+  const rows = got?.plan?.labelProbes ?? [];
   return (p: Place, kind: LabelKind): PlaceState => {
     const taken = occupied(spec, list, p, skip);
     if (taken) return taken;
     if (got?.error !== undefined) return { state: "bad", code: "", reason: uiWords(`The generator refused this bin: ${got.error}`) };
-    const r = rows.get(idOf(p, kind));
+    const r = probeOf(rows, p, kind);
     if (!r) return { state: "checking", reason: "", code: "" };
     if (r.ok) return { state: "free", reason: "", code: "" };
     if (isSide(p) && r.minTotalHeight > heightMm(withDefaults(spec).height)) {
       const a = ans.plan(applyLabel(base, { entry: entryAt(p, kind) }, null));
       if (!a) return { state: "checking", reason: "", code: "" };
-      const own = a.plan?.labels.find((x) => probeId(x.entry) === idOf(p, kind));
+      const own = a.plan?.labels[base.labels!.length]; // the draft appends it
       if (own) return own.ok ? { state: "free", reason: "", code: "" } : { state: "bad", code: own.code, reason: shortWhy(own, p, kind) };
     }
     return { state: "bad", code: r.code, reason: shortWhy(r, p, kind) };

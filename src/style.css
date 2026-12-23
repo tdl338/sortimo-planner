@@ -1463,7 +1463,7 @@ dialog h3 { font-family:"Space Grotesk", Inter, system-ui, sans-serif; text-tran
 /* "WHOLE HANDLE SIDE" does not fit a short side: the side's name only. */
 @container (max-width: 150px) { .lb-bar:is([data-side="back"], [data-side="front"]) .lb-long { display:none; } .lb-bar:is([data-side="back"], [data-side="front"]) .lb-short { display:inline; } }
 @container (max-height: 150px) { .lb-bar:is([data-side="left"], [data-side="right"]) .lb-long { display:none; } .lb-bar:is([data-side="left"], [data-side="right"]) .lb-short { display:inline; } }
-.lb-bar.held { background:var(--ok); border-color:var(--ok); color:#fff; }
+.lb-bar.held { background:var(--ok); border-color:var(--ok); color:var(--on-accent); }
 .lb-bar.bad { border-color:var(--bad); background:repeating-linear-gradient(45deg, color-mix(in srgb, var(--bad) 30%, transparent) 0 3px, var(--panel) 3px 7px); }
 .lb-bar.checking { border:1px dashed var(--muted); background:transparent; color:var(--muted); animation:checking-pulse 1.2s ease-in-out infinite alternate; }
 .lb-bar.chosen { background:var(--ink); border-color:var(--ink); color:var(--panel); }

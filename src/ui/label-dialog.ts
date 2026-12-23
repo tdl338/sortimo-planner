@@ -9,6 +9,7 @@ import { listLabels, placeKey } from "../model/labels.ts";
 import { planOf } from "../model/label-picker.ts";
 import type { LabelKind } from "../model/plan.ts";
 import { answers, onPlan } from "../render/plan-client.ts";
+import { uiWords } from "./label-picker.ts";
 import { barHtml, entryAt, esc, facePlaces, isOuterFace, isSide, KINDS, onBin, occupied, pictureOf, placeLabel, placeOfKey,
   placeStates, shortWhy, SIDES, type Place, type PlaceState, type Shared } from "./label-ui.ts";
 
@@ -97,14 +98,12 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
     if (taken) return { ...none, reason: taken.reason || "A label is already on this side", code: taken.code };
     if (!onBin(spec, place)) return { ...none, reason: "No such compartment", code: "no_compartment" };
     const v = labelVerdict(spec, draft(), editing, answers);
-    const notes = [...v.notes];
-    if (v.breaks.length && !notes.some((n) => n.startsWith("This stops"))) notes.push(`This stops ${v.breaks.length} label${v.breaks.length === 1 ? "" : "s"} fitting: ${v.breaks.join("; ")}.`);
+    // The generator's own lines name entries as typed; the screen says it in words.
+    const notes = v.notes.map((n) => (/lip ledge/.test(n) ? "The lip is cut over the card so it drops in." : uiWords(n)));
     if (v.checking) return { ...none, checking: true, notes };
     if (v.ok) return { ok: true, checking: false, reason: "", code: "", notes };
-    const own = answers.plan(applyLabel(spec, draft(), editing, plan()))?.plan?.labels[editing ?? list()!.length];
-    const state = at(place, kind);
-    return { ok: false, checking: false, code: own?.code ?? state.code, notes,
-      reason: own && !own.ok ? shortWhy(own, place, kind) : state.reason || v.reason };
+    const reason = v.code === "face_taken" ? v.reason : v.code ? shortWhy(v, place, kind) : uiWords(v.reason);
+    return { ok: false, checking: false, code: v.code, notes, reason };
   }
 
   function drawPlan(at: StateOf, fit: ReturnType<typeof chosenFit>) {
