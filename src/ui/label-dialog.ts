@@ -101,6 +101,8 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
     // The generator's own lines name entries as typed; the screen says it in words.
     const notes = v.notes.map((n) => (/lip ledge/.test(n) ? "The lip is cut over the card so it drops in." : uiWords(n)));
     if (v.checking) return { ...none, checking: true, notes };
+    // A card on an outer wall under a stacking lip: the generator cuts the lip there without saying so.
+    if (v.ok && kind === "vslot" && spec.stackingLip && !isSide(place) && isOuterFace(planOf(spec), place) && !notes.some((n) => n.startsWith("The lip is cut"))) notes.push("The lip is cut over the card so it drops in.");
     if (v.ok) return { ok: true, checking: false, reason: "", code: "", notes };
     const reason = v.code === "face_taken" ? v.reason : v.code ? shortWhy(v, place, kind) : uiWords(v.reason);
     return { ok: false, checking: false, code: v.code, notes, reason };
