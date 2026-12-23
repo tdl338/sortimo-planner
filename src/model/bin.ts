@@ -1,7 +1,7 @@
 // BinSpec mirrors the customizer header of sortimo_bin_v1.3.scad on the
 // generator branch pinned in vendor/sortimo. See docs/architecture.md §3.
 import { CASES, CELL_MM, type CaseKind } from "./cases.ts";
-import type { Limits } from "./plan.ts";
+import type { LabelEntry, Limits } from "./plan.ts";
 
 export type Edge = "back" | "front" | "left" | "right";
 /** What the person sees for an edge (planner-grid-spec: hinge / handle / left / right). Stored values stay back/front. */
@@ -47,6 +47,13 @@ export interface BinSpec {
   cardText: string;          // card text of a holder that has none of its own
   cardTextSize: number;      // mm, 2..6
   cardsInExport: boolean;    // the cards this bin calls for are also in the Export queue
+  /**
+   * T248 (A65): the labels list. Absent = old mode: label, labelEdge, labelStyle, labelText, dividerLabels and holderTexts
+   * decide the labels and the bin sends the old params, so a saved bin's print does not change. Present (even empty) =
+   * new mode: this list is every label of the bin, the old label fields are ignored (an empty list means no labels).
+   * A bin converts when its labels are first edited (from the generator's `labels_map`, never a planner copy of the rule).
+   */
+  labels?: LabelEntry[];
 }
 
 export const DEFAULT_BIN: BinSpec = {
