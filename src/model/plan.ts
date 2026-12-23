@@ -195,8 +195,8 @@ export function planIssues(spec: BinSpec, plan: Plan): Issue[] {
   const under = plan.messages.some((m) => /^WARNING: divider at .* (stands in front of|sits under) the /.test(m));
   if (under)
     out.push({ level: "warn", code: "divider-under-label", message: plan.vslot
-      ? `A divider stands in front of the ${edge} label card and can hide part of it; use fewer or smaller zones on that side.`
-      : `A divider sits under the ${edge} label shelf and leaves a sliver zone; use fewer or smaller zones on that side.` });
+      ? `A divider stands in front of the ${edge} label card and can hide part of it; use fewer dividers on that side or change their spacing.`
+      : `A divider sits under the ${edge} label shelf and leaves a sliver zone; use fewer dividers on that side or change their spacing.` });
   return out;
 }
 

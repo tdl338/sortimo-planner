@@ -71,3 +71,17 @@ test("Guided step 3: the same counts; Plan's legend says dividers", async ({ pag
   await goHash(page, "#planner");
   await expect(page.locator("#legend")).toContainText("label bar  dividers");
 });
+
+test("Guided, a saved bin: the change line counts dividers", async ({ page }) => {
+  await goHash(page, "#guided/cases");
+  await page.evaluate(() => { const s = (window as any).sortimo; s.store.update((p: any) => {
+    const spec = { ...s.DEFAULT_BIN, footprintX: 2, footprintY: 2 };
+    p.library = [{ id: "b1", name: "Ferrules", versions: [{ n: 1, createdAt: "2026-01-01T00:00:00.000Z", spec }] }];
+    p.cases = [{ id: "c1", kind: "330", placements: [{ binId: "b1", version: 1, x: 0, y: 0, rot: 0 }] }];
+  }); s.store.flush(); });
+  await goHash(page, "#guided/bins");
+  await reloadFresh(page);
+  const g = page.locator("#guided .step-bins");
+  await g.getByRole("button", { name: "Across: one divider more" }).click();
+  await expect(g.locator("#gb-status")).toHaveText("Changed from v1: dividers across 0 → 1");
+});

@@ -29,8 +29,12 @@ export function specChanges(from: BinSpec, to: BinSpec): string[] {
   if (a.footprintX !== b.footprintX || a.footprintY !== b.footprintY)
     out.push(`footprint ${a.footprintX} × ${a.footprintY} → ${b.footprintX} × ${b.footprintY} cells`);
   if (heightMm(a.height) !== heightMm(b.height)) out.push(`height ${mm(heightMm(a.height))} → ${mm(heightMm(b.height))} mm`);
-  if (a.zonesX !== b.zonesX) out.push(`zones X ${q(a.zonesX)} → ${q(b.zonesX)}`);
-  if (a.zonesY !== b.zonesY) out.push(`zones Y ${q(a.zonesY)} → ${q(b.zonesY)}`);
+  // T265: counted as dividers (the ratios are one per compartment); the same number moved is a spacing change.
+  for (const [name, was, now] of [["across", a.zonesX, b.zonesX], ["front to back", a.zonesY, b.zonesY]] as const) {
+    if (was === now) continue;
+    const n = was.split(",").length - 1, m = now.split(",").length - 1;
+    out.push(n === m ? `divider spacing ${name} changed` : `dividers ${name} ${n} → ${m}`);
+  }
   if (a.dividerHeight !== b.dividerHeight) out.push(`divider height ${a.dividerHeight}% → ${b.dividerHeight}%`);
   if (a.dividerLabels !== b.dividerLabels) out.push(`divider labels ${q(a.dividerLabels)} → ${q(b.dividerLabels)}`);
   if (a.label !== b.label) out.push(`label ${yn(a.label)} → ${yn(b.label)}`);
