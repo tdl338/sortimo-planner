@@ -694,7 +694,11 @@ dialog .row { gap:10px; justify-content:flex-end; }
 /* T202: the gear and the Settings page. Below 1200 px the tabs and the two buttons give up the room the gear takes. */
 #settings-btn { flex:none; width:36px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
 @media (min-width: 1000px) and (max-width: 1199px) { #tabs button { padding:0 10px; } #lib-btn, #project-share { padding:0 9px; } }
-.settings { max-width:560px; margin:0 auto; }
+.settings { max-width:none; margin:0; } /* T258: full width like About, Plan and Workshop */
+.settings .set-look, .settings > .muted { max-width:75ch; }
+.settings form.bin.grouped { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:12px 20px; align-items:start; }
+.settings form.bin.grouped fieldset.grp { margin:0; min-width:0; }
+@media (min-width: 1000px) and (min-height: 600px) { .panel.settings { min-height:100%; box-sizing:border-box; padding:12px 28px; } }
 .set-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .set-head h2 { margin:0; }
 .settings form.bin.grouped legend { grid-column:1/-1; } /* the floated legend is a grid item: keep it on its own row */
@@ -1399,6 +1403,7 @@ dialog.gl-save h3 { margin:0 0 6px; }
 .settings { background:var(--panel); border:1px solid var(--frame-line); border-radius:var(--radius); box-shadow:6px 6px 0 var(--frame-shadow); }
 .settings h3 { margin:16px 0 6px; }
 .settings h3 + .muted { margin-top:0; }
+@media (min-width: 1000px) and (min-height: 600px) { .panel.settings { border:0; border-radius:0; box-shadow:none; } } /* T258: after the T224 card */
 /* T224: type. Headings in Space Grotesk; dimensions, counts and section captions in IBM Plex Mono. */
 h2, .brand, .ws-head .ws-title, #board-title b, #grid .bin-size, #lib-list .lib-empty b, .ws-lib .lib-empty b { font-family:"Space Grotesk", Inter, system-ui, sans-serif; }
 .ws-head .ws-title { font-size:24px; }
