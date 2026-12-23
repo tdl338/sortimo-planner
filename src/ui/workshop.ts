@@ -328,6 +328,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const box = $("dv-top-box"), r = box.getBoundingClientRect();
     const t = topSvg(s, wsTint(), { maxW: Math.max(280, r.width || 520), maxH: Math.max(280, Math.min(560, window.innerHeight - (touchUi() ? 260 : 375))), modes: dv?.mode, sel: dvSel, ...o });
     box.innerHTML = t.html;
+    box.dataset.checking = String(t.checking); // T236: "true" until the generator's PLAN is drawn in (specs wait for "false")
     // T218: scoops, holders and the warnings wait for the generator's PLAN; draw again once it lands (not mid-drag:
     // the release draws anyway).
     if (t.checking && !o.drag && !topWait) topWait = onPlan(() => { topWait?.(); topWait = null; if (box.isConnected && wsView === "top" && !topDown) drawTop(); });

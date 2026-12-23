@@ -68,9 +68,10 @@ test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts 
   await setZones(page, "40,56.5");
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   await expect(svg.locator('.dv-space[data-space="0,0"]')).toHaveAttribute("data-size", /^40 × /);
+  await expect(page.locator("#dv-top-box")).toHaveAttribute("data-checking", "false"); // T236: the PLAN redraw has landed
   // px per mm, from the drawn size and the viewBox.
   const pxmm = async () => svg.evaluate((s) => s.getBoundingClientRect().width / (s as SVGSVGElement).viewBox.baseVal.width);
-  const knob = async () => { const k = svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first(); await k.scrollIntoViewIfNeeded(); return (await k.boundingBox())!; };
+  const knob = async () => { await expect(page.locator("#dv-top-box")).toHaveAttribute("data-checking", "false"); const k = svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first(); await k.scrollIntoViewIfNeeded(); return (await k.boundingBox())!; };
   const drag = async (dmm: number, dyPx = 0, release: "up" | "esc" = "up") => {
     const b = await knob(), s = await pxmm(), x = b.x + b.width / 2, y = b.y + b.height / 2;
     await page.mouse.move(x, y);

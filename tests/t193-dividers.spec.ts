@@ -18,6 +18,7 @@ const openTop = async (page: Page, fx = "1", fy = "1") => {
   await page.getByRole("radio", { name: "Top" }).check({ force: true });
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   await expect(svg).toBeVisible();
+  await expect(page.locator("#dv-top-box")).toHaveAttribute("data-checking", "false"); // T236: the PLAN redraw has landed
   return { form, svg };
 };
 
@@ -49,6 +50,7 @@ test("Equal with 3 spaces: adding in the first keeps the other two", async ({ pa
   const { form, svg } = await openTop(page, "3");
   const more = form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space more" });
   await more.click(); await more.click();
+  await expect(page.locator("#dv-top-box")).toHaveAttribute("data-checking", "false"); // T236: wait for the PLAN redraw
   const before = (await page.locator("#bin-form").evaluate(() => 0), await svg.locator('[data-plus-a="x"]').count());
   expect(before).toBe(3);
   const w0 = await page.getByTestId("dv-cap-x").textContent();
