@@ -4,7 +4,7 @@
 // fixture in tests). While an answer is not in, the result says `checking`.
 import { CARD_LENGTHS, EDGE_LABEL, withDefaults, type BinSpec, type Edge, type LabelStyle } from "./bin.ts";
 import { holdersOf, issuesFrom, type Answers, type LabelEntry, type Plan } from "./plan.ts";
-import { cleanLabelFields, isWholeSide, labelEntry, labelRows, listLabels } from "./labels.ts";
+import { cleanLabelFields, labelEntry, labelRows, listLabels } from "./labels.ts";
 import { FACES, faceKey, planOf, type Face } from "./label-picker.ts";
 
 export type LabelKind = LabelStyle | "divider" | "wall";
@@ -216,11 +216,7 @@ export function labelVerdict(spec: BinSpec, d: ListDraft, editing: number | null
   if (!a) return wait;
   if (!a.plan) return no(`The generator refused this bin: ${a.error}`);
   const before = listLabels(s, a.plan)!;
-  // A whole side with a label on one of its own faces (the generator would refuse that face instead).
-  if (isWholeSide(d.entry)) {
-    const on = before.find((e, k) => k !== editing && !isWholeSide(e) && e.face === d.entry.face && faceKind(s, { i: e.col!, j: e.row!, f: e.face }) === "wall");
-    if (on) return no(`A label is already on this side: ${labelPlaceName(s, on)}`, "face_taken");
-  }
+  if (!labelEntry(d.entry)) return no("Choose a place");
   const after = applyLabel(s, d, editing, a.plan), b = ans.plan(after);
   if (!b) return wait;
   if (!b.plan) return no(`The generator refused this bin: ${b.error}`);

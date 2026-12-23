@@ -26,16 +26,16 @@ process.on("exit", () => {
 });
 
 /** The recorded record for a spec, or a throw naming it. */
-function recOf(spec: BinSpec): Rec {
-  const d = toDefines(withDefaults(spec)), r = recorded.get(d.join(" "));
+function recOf(spec: BinSpec, extra: string[] = []): Rec {
+  const d = [...toDefines(withDefaults(spec)), ...extra], r = recorded.get(d.join(" "));
   if (r) return r;
   missed.set(d.join(" "), d);
   throw new Error(`no recorded generator answer for ${d.join(" ")}: run RULES_ASKS=<dir> npm run test:unit, then RULES_ASKS=<dir> npm run golden -- --rules-only`);
 }
 
 /** The recorded answer, with its probes. */
-export function answerOf(spec: BinSpec): PlanAnswer {
-  const r = recOf(spec);
+export function answerOf(spec: BinSpec, extra: string[] = []): PlanAnswer {
+  const r = recOf(spec, extra);
   if ("error" in r) return { error: r.error };
   return { plan: planFromLogs([r.plan])!, probes: probesFromLogs([r.probe])! };
 }
@@ -54,7 +54,7 @@ export function fitOfSpec(spec: BinSpec): FitRow[] {
 setRulesSource({ fit: fitOfSpec });
 
 /** Answers for model functions that take them. */
-export const recordedAnswers: Answers = { plan: answerOf, probe: answerOf, labels: answerOf };
+export const recordedAnswers: Answers = { plan: (s) => answerOf(s), probe: (s) => answerOf(s), labels: (s) => answerOf(s, ["-D", "probe_labels=true"]) };
 
 /** Puts the recorded answers for these specs in plan-client's memory, for UI code that reads plan-client's `answers`. */
 export function seed(...specs: BinSpec[]) {

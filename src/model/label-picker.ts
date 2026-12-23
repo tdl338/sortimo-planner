@@ -93,7 +93,7 @@ export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">, answe
   const placed = new Map<string, EntryResult>();
   for (const r of results) if (!placed.has(r.entry)) placed.set(r.entry, r);
   // T248: a list bin's placed compartment labels come from its label rows; its free places come from the label probes
-  // (the Add label dialog), so no face here is "checking" for them.
+  // (the Add label dialog), so a free face here never makes the whole set "checking".
   if (s.labels !== undefined) {
     const rows: EntryResult[] = s.labels.flatMap((e, k) => {
       if (e.col === undefined) return [];
@@ -101,7 +101,10 @@ export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">, answe
       return [r ? { entry, ok: r.ok, reason: r.reason, cardLength: r.size || undefined, x: r.x, y: r.y }
         : refused ? { entry, ok: false, reason: refused } : { entry, ok: false, reason: "", checking: true }];
     });
-    const at = new Map<string, FaceStatus>(rows.map((p) => [p.entry, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y, ...(p.checking ? { checking: true } : {}) }]));
+    const at = new Map<string, FaceStatus>([...rows].reverse().map((p) => [p.entry, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y, ...(p.checking ? { checking: true } : {}) }]));
+    // Every face keeps a status (callers index them all); a free one is unknown here.
+    for (let j = 0; j < plan.ny; j++) for (let i = 0; i < plan.nx; i++) for (const f of FACES)
+      if (!at.has(faceKey(i, j, f))) at.set(faceKey(i, j, f), { placed: false, ok: false, reason: "", checking: true });
     return { results: rows, faces: at, checking: !answer };
   }
   const probes = answer?.probes;
