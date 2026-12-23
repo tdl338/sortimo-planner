@@ -1,30 +1,28 @@
-/* T224 (a61): Drafting Table tokens. theme.ts sets data-theme on <html> to light or dark; every other color in the
+/* T224 (a61), T245 (a67): tokens. Light is Cool Mist, dark is Graphite (the designer's T244 page). theme.ts sets data-theme on <html> to light or dark; every other color in the
    app comes from these. */
 :root { color-scheme:light; --radius:3px;
-  --bg:#eef4f4; --panel:#fbfdfd; --ink:#0f2a30; --muted:#46616a; --line:#c5d8da;
-  --accent:#0b6670; --accent-l:#dcefef; --ok:#1d6b45; --ok-l:#def1e6; --warn:#8f3f07;
-  --warn-l:#fdf0e4; --warn-line:#dba878; --bad:#b42318; --bad-l:#fde7e4; --neutral-l:#e6efef;
-  --on-accent:#ffffff; --on-accent-l:#084b53; --disabled-bg:#bcd5d8; --disabled-ink:#ffffff; --disabled-text:#a9b1be;
-  --on-bin-warn:#8f3f07; --on-bin-muted:#46616a; --shadow:rgba(15,42,48,.18); --scrim:rgba(15,42,48,.45); --frame-line:#5d8990;
-  --frame-shadow:#d5e6e7; --grid-board:#dbe8e9; --grid-view:#d3e5e7; --view-bg:#f4f9f9; --case-shell:#dbe9ea;
-  --case-edge:#5d8990; --case-grip:#3f6a71; --case-well:#f7fbfb; --case-lattice:#b9d3d6; --case-emboss:#ffffff;
-  --case-hatch:#5d8990; --case-text:#46616a; --lid-fill:#e6efef; --sel:#0b6670; --sel-halo:#f7fbfb;
-  --handle-fill:#ffffff; --bin-ink:#18202e; --bin-ink-band:#2a3140; --tag-bg:#0f2a30; --tag-ink:#ffffff;
-  --v3d-shell:#cfe0e2; --v3d-lid:#d5e4e6; --v3d-shell-edge:#9dbabf; --v3d-edge:#5d7d84; --v3d-handle:#44565b;
-  --v3d-bin-edge:#18202e;
+  --bg:#eeeff5; --panel:#fbfbfe; --ink:#171921; --muted:#545867; --line:#d1d3df; --accent:#272a36; --accent-l:#dddfea;
+  --on-accent:#ffffff; --on-accent-l:#171921; --ok:#356a1c; --ok-l:#e6f2de; --warn:#8f3f07; --warn-l:#fdefe4;
+  --warn-line:#dba878; --bad:#b42318; --bad-l:#fde5e5; --neutral-l:#e9eaf1; --disabled-bg:#c5c7d4;
+  --disabled-ink:#ffffff; --disabled-text:#a5a8b8; --frame-line:#777b90; --frame-shadow:#d8dae6; --grid-board:#e3e4ed;
+  --grid-view:#dddeea; --view-bg:#f5f6fa; --case-shell:#dfe0ea; --case-edge:#777b90; --case-grip:#535769;
+  --case-well:#fafaff; --case-lattice:#c7c9d8; --case-emboss:#ffffff; --sel:#171921; --sel-halo:#ffffff;
+  --v3d-shell:#d3d5e2; --v3d-lid:#dadce8; --v3d-shell-edge:#a4a8bd; --v3d-edge:#696d83; --v3d-handle:#494c5e;
+  --case-hatch:#777b90; --case-text:#545867; --lid-fill:#e9eaf1; --tag-bg:#171921; --tag-ink:#ffffff;
+  --handle-fill:#ffffff; --shadow:rgba(0,0,0,.18); --scrim:rgba(0,0,0,.45); --on-bin-warn:#8f3f07;
+  --on-bin-muted:#555555; --bin-ink:#18202e; --bin-ink-band:#2a3140; --v3d-bin-edge:#18202e;
   font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
 :root[data-theme="dark"] { color-scheme:dark;
-  --bg:#0a191d; --panel:#10252a; --ink:#e2f0f1; --muted:#97b7bb; --line:#2b4a50;
-  --accent:#6fd0d6; --accent-l:#163d43; --ok:#84d6a6; --ok-l:#14362a; --warn:#f5b478;
-  --warn-l:#38291b; --warn-line:#8f6038; --bad:#ff9f97; --bad-l:#3d2122; --neutral-l:#1a343a;
-  --on-accent:#05191c; --on-accent-l:#bdf0f2; --disabled-bg:#23424a; --disabled-ink:#7fa0a5; --disabled-text:#5f7c82;
-  --on-bin-warn:#8f3f07; --on-bin-muted:#46616a; --shadow:rgba(0,0,0,.55); --scrim:rgba(0,0,0,.62); --frame-line:#6a99a0;
-  --frame-shadow:#05100f; --grid-board:#142b30; --grid-view:#1b373d; --view-bg:#0d1f23; --case-shell:#1d3a40;
-  --case-edge:#6a99a0; --case-grip:#8fbcc2; --case-well:#0e2126; --case-lattice:#2b4d53; --case-emboss:#061215;
-  --case-hatch:#6a99a0; --case-text:#97b7bb; --lid-fill:#1a343a; --sel:#084b53; --sel-halo:#d5fbfd;
-  --handle-fill:#ffffff; --bin-ink:#18202e; --bin-ink-band:#2a3140; --tag-bg:#e2f0f1; --tag-ink:#0a191d;
-  --v3d-shell:#3d6269; --v3d-lid:#44686f; --v3d-shell-edge:#5f8b92; --v3d-edge:#9cc3c8; --v3d-handle:#6b868b;
-  --v3d-bin-edge:#18202e; }
+  --bg:#161616; --panel:#212121; --ink:#ececec; --muted:#a8a8a8; --line:#3a3a3a; --accent:#e4e4e4; --accent-l:#383838;
+  --on-accent:#161616; --on-accent-l:#ffffff; --ok:#9ccf84; --ok-l:#213119; --warn:#f0b866; --warn-l:#35291a;
+  --warn-line:#8c6a35; --bad:#ff9d94; --bad-l:#3d2321; --neutral-l:#2c2c2c; --disabled-bg:#343434;
+  --disabled-ink:#8a8a8a; --disabled-text:#6e6e6e; --frame-line:#808080; --frame-shadow:#0a0a0a; --grid-board:#202020;
+  --grid-view:#262626; --view-bg:#191919; --case-shell:#2c2c2c; --case-edge:#858585; --case-grip:#b5b5b5;
+  --case-well:#1b1b1b; --case-lattice:#383838; --case-emboss:#0d0d0d; --sel:#2b2b2b; --sel-halo:#f4f4f4;
+  --v3d-shell:#555555; --v3d-lid:#5e5e5e; --v3d-shell-edge:#7d7d7d; --v3d-edge:#b0b0b0; --v3d-handle:#7a7a7a;
+  --case-hatch:#858585; --case-text:#a8a8a8; --lid-fill:#2c2c2c; --tag-bg:#ececec; --tag-ink:#161616;
+  --handle-fill:#ffffff; --shadow:rgba(0,0,0,.55); --scrim:rgba(0,0,0,.64); --on-bin-warn:#8f3f07;
+  --on-bin-muted:#555555; --bin-ink:#18202e; --bin-ink-band:#2a3140; --v3d-bin-edge:#18202e; }
 * { box-sizing: border-box; }
 [hidden] { display:none !important; } /* M-01: icon buttons are inline-flex; hidden must still win */
 button, a, label, input, select, summary { touch-action:manipulation; } /* no double-tap zoom: two quick taps on nearby buttons are two clicks (T110) */
