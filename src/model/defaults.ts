@@ -14,7 +14,7 @@ type Rule = NumberRule | LimitRule | readonly string[] | "bool";
  * The generator's answers the defaults need (T218, Q64), set at start by the page (plan-client); none in Node tests
  * unless a test sets them. `fit`: the FIT table for a spec, undefined while it is asked. LIMITS: bin.ts currentLimits.
  */
-export interface RulesSource { fit(spec: BinSpec): FitRow[] | undefined; askFit?(spec: BinSpec): Promise<unknown> }
+export interface RulesSource { fit(spec: BinSpec): FitRow[] | undefined; askFit?(spec: BinSpec): Promise<unknown>; onLand?(fn: () => void): () => void }
 let rules: RulesSource = { fit: () => undefined };
 export function setRulesSource(r: RulesSource) { rules = r; }
 
@@ -156,5 +156,16 @@ export function newBinSpec(x: number = DEFAULT_BIN.footprintX, y: number = DEFAU
  */
 export function whenFitKnown(made: BinSpec, toShelf: (shelf: BinSpec) => void) {
   if (newBinFits(made) !== undefined || !rules.askFit) return;
-  void rules.askFit(fitSpec()).then(() => { if (newBinFits(made) === false) toShelf({ ...made, labelStyle: "shelf" }); }, () => undefined);
+  // T271: the ask in flight may be for an earlier saved style (Settings asks each change; a refused one, e.g. card depth
+  // 10 before the slot clamps it to 8.5, answers with an error). So this waits for a table that answers for the saved
+  // defaults now: every landing is checked until newBinFits is known, then the listener goes.
+  let off: (() => void) | undefined;
+  const check = () => {
+    const fits = newBinFits(made);
+    if (fits === undefined) return;
+    off?.();
+    if (fits === false) toShelf({ ...made, labelStyle: "shelf" });
+  };
+  off = rules.onLand?.(check);
+  void rules.askFit(fitSpec()).then(check, () => undefined);
 }
