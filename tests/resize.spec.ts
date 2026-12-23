@@ -214,15 +214,21 @@ test("T206: a corner or side drag by half a cell gives a half size; no square co
   expect([q.bin!.spec.footprintX, q.bin!.spec.footprintY]).toEqual([4, 2]);
 });
 
-for (const [size, w, h] of [["2x2", 2, 2], ["2.5x2", 2.5, 2], ["2x2.5", 2, 2.5]] as const) {
-  test(`T207: all four side handles step half a cell on a ${size} bin`, async ({ page }) => {
+// T207 / A70: a side steps half a cell where that half lands with the opposite side fixed; where it cannot (a half bin's strips
+// lie on one diagonal, a whole size starts on a node) the drag takes a whole step. The bin never shifts.
+for (const [size, w, h, steps] of [
+  ["2x2", 2, 2, [["right", 0.5, 0, "2.5x2"], ["left", -0.5, 0, "2.5x2"], ["back", 0, 0.5, "2x2.5"], ["front", 0, -0.5, "2x2.5"]]],
+  ["2.5x2", 2.5, 2, [["right", 0.5, 0, "3x2"], ["left", -1, 0, "3.5x2"], ["back", 0, 0.5, "2.5x2.5"], ["front", 0, -1, "2.5x3"]]],
+  ["2x2.5", 2, 2.5, [["right", 0.5, 0, "2.5x2.5"], ["left", -1, 0, "3x2.5"], ["back", 0, 0.5, "2x3"], ["front", 0, -1, "2x3.5"]]],
+] as const) {
+  test(`T207: the side handles step on a ${size} bin, the opposite side stays`, async ({ page }) => {
     await addTypes(page, [[w, h]]);
     await placeType(page, size);
-  await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { Object.assign(p.cases[0].placements[0], { x: 2, y: 2, rot: 0 }); }));
-    for (const [edge, dx, dy, gw, gh] of [["right", 0.5, 0, w + 0.5, h], ["left", -0.5, 0, w + 0.5, h], ["back", 0, 0.5, w, h + 0.5], ["front", 0, -0.5, w, h + 0.5]] as const) {
+    await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { Object.assign(p.cases[0].placements[0], { x: 2, y: 2, rot: 0 }); }));
+    for (const [edge, dx, dy, ghost] of steps) {
       await page.locator("#grid g.bin").nth(0).click();
       await grab(page, edge, dx, dy);
-      await expect(page.locator("#rz-ghost"), `${size} ${edge}`).toHaveAttribute("data-size", `${gw}x${gh}`);
+      await expect(page.locator("#rz-ghost"), `${size} ${edge}`).toHaveAttribute("data-size", ghost);
       await page.keyboard.press("Escape");
       await page.mouse.up();
     }
@@ -248,18 +254,18 @@ test("T208: the resize dialog's buttons grow to hold their text (no overlap); on
   await info.attach("resize-dialog", { body: await dlg.screenshot(), contentType: "image/png" });
 });
 
-test("A58: a 2.5x2 bin against the back wall still reaches 2.5x2.5 by the back side or a corner (the bin shifts)", async ({ page }) => {
+test("A58 / A70: a 2.5x2 bin against the back wall does not grow by the back side and does not shift; the front side reaches 2.5x3", async ({ page }) => {
   await addTypes(page, [[2.5, 2]]);
   await placeType(page, "2.5x2");
   await page.evaluate(() => (window as any).sortimo.store.update((p: any) => { Object.assign(p.cases[0].placements[0], { x: 0, y: 4, rot: 0 }); }));
   await page.locator("#grid g.bin").nth(0).click();
   await grab(page, "back", 0, 0.5);
-  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "2.5x2.5");
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "2.5x2");
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await page.locator("#grid g.bin").nth(0).click();
-  await grabCorner(page, "right-back", 0, 0.5);
-  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "2.5x2.5");
+  await grabCorner(page, "right-front", 0, -1);
+  await expect(page.locator("#rz-ghost")).toHaveAttribute("data-size", "2.5x3");
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });
