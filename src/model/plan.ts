@@ -69,6 +69,24 @@ export function parseScad(text: string): ScadValue {
 /** One divider label entry as the plan reports it (`dl`). */
 export interface PlanEntry { entry: ScadValue[]; ok: boolean; reason: string; x?: number; y?: number; angle?: number; top?: number; cardLength?: number; outer?: boolean; channel?: number }
 
+/**
+ * T248 (A65, generator T246): one row of PLAN `labels` or of LABEL_PROBES. Verdicts come from the generator only.
+ * `entry` is [face, kind] (a whole side) or [col, row, face, kind]; an unreadable entry is a string. `code` is one of
+ * Limits.labelCodes ("" when placed; old mode "fallback" for an edge label built as a text shelf). Numbers are
+ * echoed to 6 significant digits: compare with a tolerance. Probe rows carry only entry, ok, reason, code, size and
+ * minTotalHeight.
+ */
+export interface LabelRow {
+  entry: ScadValue; ok: boolean; reason: string; code: string; kind: string;
+  x: number; y: number; angle: number; top: number; size: number; outer: boolean; channel: number; clear: number;
+  /** whole sides: the least total height this kind needs; 0 for compartment faces */
+  minTotalHeight: number;
+}
+
+/** A label entry as the planner stores it: a whole side (`face`) or one compartment face (`col`,`row`,`face`), a kind and a text. */
+export type LabelKind = "shelf" | "slot" | "vslot" | "cullenect";
+export interface LabelEntry { col?: number; row?: number; face: Edge; kind: LabelKind; text?: string }
+
 /** The fields of PLAN the planner reads (the rest stay in `raw`). */
 export interface Plan {
   raw: Map<string, ScadValue>;
@@ -81,6 +99,20 @@ export interface Plan {
   card: number[];          // slot card [length, depth, thickness], zeros when no slot
   vcard: number[];
   dl: PlanEntry[];
+  /** T246: true when the run used the labels list (new mode); then the old label keys above are "no edge label, no divider labels". */
+  labelsOn: boolean;
+  /** T246: one row per label entry, in entry order (in old mode the same answers as rows: the edge label and each divider label). */
+  labels: LabelRow[];
+  /** T246: the entries an old link stands for (old mode); [] in new mode. Each is [face, kind] or [col, row, face, kind]. */
+  labelsMap: ScadValue[][];
+  /** T246: LABEL_PROBES rows echoed inside PLAN (`label_probes`); empty unless probe_labels was asked. */
+  labelProbes: LabelRow[];
+  /** T246: the top of each divider with a lowered height, in the generator's order. */
+  divTops2: number[];
+  /** T270 (A76): ring lines of the base in cells from the -X/-Y edge of the built bin, [u lines, v lines]. */
+  baseRings: [number[], number[]];
+  /** T270 (A76): extra node lines the bin needs to stand; [[], []] = none. */
+  baseSupport: [number[], number[]];
   /** per scoop, in the generator's order (front, back, left, right; only those asked for): radius before and after the T178 cap */
   scoops: { r0: number; r: number }[];
   messages: string[];
@@ -89,6 +121,22 @@ export interface Plan {
 const num = (v: ScadValue | undefined): number => (typeof v === "number" ? v : NaN);
 const bool = (v: ScadValue | undefined): boolean => v === true;
 const list = (v: ScadValue | undefined): ScadValue[] => (Array.isArray(v) ? v : []);
+const pair = (v: ScadValue | undefined): [number[], number[]] => { const p = list(v); return [list(p[0]).map(num), list(p[1]).map(num)]; };
+
+/** One `labels` / `label_probes` row; a row that is not a list reads as a refused one. */
+export function labelRowOf(r: ScadValue): LabelRow {
+  const e = list(r);
+  return {
+    entry: e[0] ?? null, ok: e[1] === true, reason: String(e[2] ?? ""), code: String(e[3] ?? ""), kind: String(e[4] ?? ""),
+    x: num(e[5]), y: num(e[6]), angle: num(e[7]), top: num(e[8]), size: num(e[9]), outer: e[10] === true, channel: num(e[11]), clear: num(e[12]),
+    minTotalHeight: num(e[13]),
+  };
+}
+/** A LABEL_PROBES row is [entry, ok, reason, code, size, min_total_height]. */
+export function probeRowOf(r: ScadValue): LabelRow {
+  const e = list(r);
+  return { ...labelRowOf([e[0] ?? null, e[1] ?? false, e[2] ?? "", e[3] ?? ""]), size: num(e[4]), minTotalHeight: num(e[5]) };
+}
 
 /** The PLAN line's value, or null when the logs have none. */
 export function planFromLogs(logs: readonly string[]): Plan | null {
@@ -113,6 +161,12 @@ export function planOf(v: ScadValue): Plan {
         ? { entry: list(e[0]), ok: true, reason: "", x: num(e[3]), y: num(e[4]), angle: num(e[5]), top: num(e[6]), cardLength: num(e[7]), outer: e[8] === true, channel: num(e[9]) }
         : { entry: list(e[0]), ok: false, reason: String(e[2] ?? "") };
     }),
+    labelsOn: bool(g("labels_on")),
+    labels: list(g("labels")).map(labelRowOf),
+    labelsMap: list(g("labels_map")).map(list),
+    labelProbes: list(g("label_probes")).map(probeRowOf),
+    divTops2: list(g("div_tops2")).map(num),
+    baseRings: pair(g("base_rings")), baseSupport: pair(g("base_support")),
     scoops: r0.map((r, k) => ({ r0: num(r), r: num(rs[k]) })),
     messages: list(g("messages")).map(String),
   };
@@ -290,6 +344,10 @@ export interface Limits {
   /** Per label edge: the text facings the generator takes ("auto" first). */
   textFacing: Map<Edge, string[]>;
   dividerLabelStyles: string[];
+  /** T246: the label kinds the labels list takes, in the generator's order (shelf, slot, vslot, cullenect); [] before T246. */
+  labelKinds: LabelKind[];
+  /** T246: every reason code a label row can carry. A code not in this list shows the row's text in full. */
+  labelCodes: string[];
 }
 
 export function limitsOf(v: ScadValue): Limits | null {
@@ -301,13 +359,20 @@ export function limitsOf(v: ScadValue): Limits | null {
   if (!wall || !divider || typeof margin !== "number") return null;
   const textFacing = new Map<Edge, string[]>();
   for (const e of list(m.get("text_facing") ?? null)) { const p = list(e); if (typeof p[0] === "string") textFacing.set(p[0] as Edge, strs(p[1])); }
-  return { wall, divider, cardDepthMargin: margin, labelEdges: strs(m.get("label_edges")) as Edge[], textFacing, dividerLabelStyles: strs(m.get("divider_label_styles")) };
+  return { wall, divider, cardDepthMargin: margin, labelEdges: strs(m.get("label_edges")) as Edge[], textFacing, dividerLabelStyles: strs(m.get("divider_label_styles")),
+    labelKinds: strs(m.get("label_kinds")) as LabelKind[], labelCodes: strs(m.get("label_codes")) };
 }
 
 /** The LIMITS line's value, or null when the logs have none (a generator before befc3ed). */
 export function limitsFromLogs(logs: readonly string[]): Limits | null {
   const line = logs.find((l) => l.startsWith("ECHO: LIMITS = "));
   return line ? limitsOf(parseScad(line.slice("ECHO: LIMITS = ".length))) : null;
+}
+
+/** T246: the LABEL_PROBES line (probe_labels=true): one row per place and kind that is not already an entry. */
+export function labelProbesFromLogs(logs: readonly string[]): LabelRow[] | null {
+  const line = logs.find((l) => l.startsWith("ECHO: LABEL_PROBES = "));
+  return line ? list(parseScad(line.slice("ECHO: LABEL_PROBES = ".length))).map(probeRowOf) : null;
 }
 
 /** One row of FIT: whether the bin's label style fits a bin this long along its label edge (in cells). */

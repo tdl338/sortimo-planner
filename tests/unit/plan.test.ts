@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardsFromPlan, holdersOf, issuesFrom, parseScad, planFromLogs, planIssues, probesFromLogs } from "../../src/model/plan.ts";
+import { cardsFromPlan, holdersOf, issuesFrom, labelProbesFromLogs, parseScad, planFromLogs, planIssues, planOf, probesFromLogs } from "../../src/model/plan.ts";
 import { withDefaults } from "../../src/model/bin.ts";
 
 const lines = readFileSync(new URL("./fixtures/plan-lines.echo", import.meta.url), "utf8").split("\n").filter(Boolean);
@@ -59,4 +59,29 @@ test("issuesFrom: null while unknown; app and form rules stay; a refusal blocks"
   assert.equal(cd.message, "A 9 mm deep card needs a label height of at least 10.3 mm (now 10 mm).");
   const odd = issuesFrom(withDefaults({}), {}, { error: "something new" })!;
   assert.deepEqual(odd.map((i) => i.code), ["generator"]);
+});
+
+// T248: the keys the generator appended at T246 (labels list) and T270 (base rings). Shape: spikes/scad/out/t246/notes.md, t270/shape.md.
+test("PLAN reads the labels rows, the probes echo, the base rings and the LIMITS kinds and codes", () => {
+  const line = '[["labels_on", true], ["div_tops2", [60.5]], ["labels", [[["back", "shelf"], true, "", "", "shelf", 0, 20, 0, 61.5, 28, true, 0, 30, 20], [["0", "0", "left", "vslot"], false, "too low: needs 16", "too_low", "", 0, 0, 90, 60, 0, false, 0, 22, 0]]], ["labels_map", []], ["label_probes", [[["front", "slot"], true, "", "", 30, 24.5]]], ["base_rings", [[0, 1], [0, 1, 2]]], ["base_support", [[], [1]]]]';
+  const p = planOf(parseScad(line));
+  assert.equal(p.labelsOn, true);
+  assert.equal(p.labels.length, 2);
+  assert.deepEqual([p.labels[0]!.ok, p.labels[0]!.kind, p.labels[0]!.size, p.labels[0]!.outer, p.labels[0]!.minTotalHeight], [true, "shelf", 28, true, 20]);
+  assert.deepEqual([p.labels[1]!.ok, p.labels[1]!.code, p.labels[1]!.reason], [false, "too_low", "too low: needs 16"]);
+  assert.deepEqual([p.labelProbes[0]!.ok, p.labelProbes[0]!.size, p.labelProbes[0]!.minTotalHeight], [true, 30, 24.5]);
+  assert.deepEqual(p.divTops2, [60.5]);
+  assert.deepEqual(p.baseRings, [[0, 1], [0, 1, 2]]);
+  assert.deepEqual(p.baseSupport, [[], [1]]);
+});
+
+test("an old PLAN without the new keys reads as old mode with no rows", () => {
+  const p = planOf(parseScad('[["height", 63]]'));
+  assert.deepEqual([p.labelsOn, p.labels.length, p.labelProbes.length, p.baseRings], [false, 0, 0, [[], []]]);
+});
+
+test("LABEL_PROBES line", () => {
+  const rows = labelProbesFromLogs(['ECHO: LABEL_PROBES = [[["back", "vslot"], false, "no card fits", "side_card", 0, 20]]']);
+  assert.deepEqual([rows![0]!.ok, rows![0]!.code, rows![0]!.minTotalHeight], [false, "side_card", 20]);
+  assert.equal(labelProbesFromLogs([]), null);
 });
