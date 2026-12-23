@@ -7,7 +7,7 @@ import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
 import { newBinSpec, whenFitKnown } from "../model/defaults.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
-import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
+import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingEither, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
 import { designBin, newPlacementId, type Bin, type CaseInstance, type LibraryBin, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
 import { keepBefore, latest, placementCount, putBack, renameDesign, tintDesign, tintOfDesign, type Before } from "../model/library.ts";
@@ -898,7 +898,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     withCase((c, p) => {
       const q = c.placements[drag!.i]!, s = specOf(p.library, q);
       // PL-01: snap to the nearest landing on the floor nodes (turned 180° when a half strip needs the 120's half column).
-      const n = s && nearestLandingTurned(c.kind, s, q.rot, nx, ny);
+      const n = s && nearestLandingEither(c.kind, s, q.rot, nx, ny);
       if (n) { q.x = n.x; q.y = n.y; q.rot = n.rot; }
     });
   });

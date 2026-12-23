@@ -115,6 +115,21 @@ export function nearestLandingTurned(kind: CaseKind, spec: Foot, rot: Rot, x: nu
 }
 
 /**
+ * T259 (A72): the nearest landing over both turns, the one it has and the one flipped 180°. A 1.5 / 2.5 bin lands its
+ * full cells on whole node lines, so as turned it sits on whole cells and flipped (strip on the other side) on half
+ * cells: only trying the flip when there is no landing left a half-size bin moving in whole cells. A tie keeps the
+ * current turn, so a bin that lands the same either way never flips. Used by the Plan drag; arrows and R keep
+ * nearestLandingTurned (one node step at a time).
+ */
+export function nearestLandingEither(kind: CaseKind, spec: Foot, rot: Rot, x: number, y: number): { x: number; y: number; rot: Rot } | null {
+  const a = nearestLanding(kind, spec, rot, x, y);
+  const flipped = ((rot + 180) % 360) as Rot, b = nearestLanding(kind, spec, flipped, x, y);
+  if (!b) return a && { ...a, rot };
+  if (!a) return { ...b, rot: flipped };
+  return Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) - EPS ? { ...b, rot: flipped } : { ...a, rot };
+}
+
+/**
  * The turns to try for a new bin, best first, in two tiers. In a 120 a bin that can put a half strip across x tries
  * those turns (0°/180° for a 1.5 x 3) first, so the strip goes to the half column when it can; else one tier.
  */
