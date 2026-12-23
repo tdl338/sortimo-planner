@@ -2,6 +2,7 @@
 // "col,row,face; ..." code. What fits is never decided here: every answer comes from the generator itself (T218:
 // its PLAN for the placed holders, its PROBE for the free faces; see plan.ts). planOf below is drawing geometry only
 // (cavity and divider centers, the drag copy kept under the golden fixtures).
+import { placeKey } from "./labels.ts";
 import { BIN_FLOOR_MM, dividerCenters, geometry, withDefaults, type BinSpec } from "./bin.ts";
 import type { Holder } from "./holders.ts";
 import { entryKeys, holdersOf, type PlanAnswer } from "./plan.ts";
@@ -91,6 +92,18 @@ export function faceStatuses(spec: BinSpec, plan: Pick<Plan, "nx" | "ny">, answe
     : entryKeys(s).map((entry) => (refused ? { entry, ok: false, reason: refused } : { entry, ok: false, reason: "", checking: true }));
   const placed = new Map<string, EntryResult>();
   for (const r of results) if (!placed.has(r.entry)) placed.set(r.entry, r);
+  // T248: a list bin's placed compartment labels come from its label rows; its free places come from the label probes
+  // (the Add label dialog), so no face here is "checking" for them.
+  if (s.labels !== undefined) {
+    const rows: EntryResult[] = s.labels.flatMap((e, k) => {
+      if (e.col === undefined) return [];
+      const r = answer?.plan?.labels[k], entry = placeKey(e);
+      return [r ? { entry, ok: r.ok, reason: r.reason, cardLength: r.size || undefined, x: r.x, y: r.y }
+        : refused ? { entry, ok: false, reason: refused } : { entry, ok: false, reason: "", checking: true }];
+    });
+    const at = new Map<string, FaceStatus>(rows.map((p) => [p.entry, { placed: true, ok: p.ok, reason: p.reason, cardLength: p.cardLength, x: p.x, y: p.y, ...(p.checking ? { checking: true } : {}) }]));
+    return { results: rows, faces: at, checking: !answer };
+  }
   const probes = answer?.probes;
   const faces = new Map<string, FaceStatus>();
   let checking = !answer;

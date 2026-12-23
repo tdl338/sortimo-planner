@@ -119,3 +119,8 @@ export const hasHolders = (s: Pick<BinSpec, "labels" | "dividerLabels">): boolea
 
 /** True when any label holds a card (old bins: a slot edge label or a holder). */
 export const hasCards = (list: readonly LabelEntry[]): boolean => list.some((e) => e.kind === "slot" || e.kind === "vslot");
+
+/** The LABEL_PROBES row for a place and kind, when that place and kind was probed (a place that holds it already has none). */
+export function probeOf(rows: readonly LabelRow[], place: Pick<LabelEntry, "col" | "row" | "face">, kind: LabelKind): LabelRow | undefined {
+  return rows.find((r) => { const e = entryOfScad(r.entry); return !!e && e.kind === kind && placeKey(e) === placeKey(place); });
+}
