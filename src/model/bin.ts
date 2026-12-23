@@ -330,7 +330,7 @@ function formChecks(s: BinSpec, lim: Limits | null): Issue[] {
     if (!(divider >= lim.divider.min && divider <= lim.divider.max))
       block("divider-thickness", `Divider thickness must be ${lim.divider.min} to ${lim.divider.max} mm (now ${divider} mm).`);
     const facings = lim.textFacing.get(s.labelEdge);
-    if (facings && !facings.includes(s.labelTextFacing)) {
+    if (s.labels === undefined && facings && !facings.includes(s.labelTextFacing)) { // T248: a list ignores the old edge
       const sides = facings.filter((f) => f !== "auto").sort((a, b) => Number(b === s.labelEdge) - Number(a === s.labelEdge)).map((f) => EDGE_LABEL[f as Edge]);
       block("text-facing", `Label text can't face the ${EDGE_LABEL[s.labelTextFacing as Edge] ?? s.labelTextFacing} side on a ${EDGE_LABEL[s.labelEdge]} label: choose auto, ${sides.join(" or ")}.`);
     }
