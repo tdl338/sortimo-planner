@@ -184,3 +184,29 @@ test("T142: a link from before (deflated JSON) says it is too old; a cut link is
   const good = await encodeShare(randomProject(7));
   await assert.rejects(decodeShare(good.slice(0, Math.floor(good.length / 2))), /broken or cut off/);
 });
+
+// T264 (A74): a case can have its own name. File, autosave and link keep it; a project without names is unchanged.
+test("T264 case names: file and link keep them, unnamed links stay the old format", async () => {
+  const p = sample();
+  const before = await encodeShare(p);
+  p.cases[0]!.name = "Garage ü";
+  const named = await decodeShare(await encodeShare(p));
+  assert.deepEqual(named.cases.map((c) => c.name), ["Garage ü", undefined]);
+  assert.deepEqual(parseProject(toFileText(p)).cases.map((c) => c.name), ["Garage ü", undefined]);
+  delete p.cases[0]!.name;
+  assert.equal(await encodeShare(p), before, "a project with no case names gives the same link as before");
+  p.cases[1]!.name = "   ";
+  assert.equal(await encodeShare(p), before, "a blank name counts as none");
+});
+
+test("T264 case names: a file with a bad or empty name opens with the default label", () => {
+  const p = sample() as unknown as { cases: { name?: unknown }[] };
+  p.cases[0]!.name = "  Shop  ";
+  p.cases[1]!.name = "";
+  const back = parseProject(JSON.stringify(p));
+  assert.deepEqual(back.cases.map((c) => c.name), ["Shop", undefined]);
+  p.cases[0]!.name = 5;
+  assert.equal(parseProject(JSON.stringify(p)).cases[0]!.name, undefined, "a name that is not text is dropped, the file still opens");
+  p.cases[0]!.name = "x".repeat(200);
+  assert.equal(parseProject(JSON.stringify(p)).cases[0]!.name!.length, 80);
+});

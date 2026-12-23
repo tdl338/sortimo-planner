@@ -421,11 +421,22 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const outdated = outdatedNote(p, inst);
     // T264 (A74): the case's name is a box in the title, renamed in place like the project name. A box being typed in stays.
     const typing = el.querySelector<HTMLInputElement>("#case-name:focus");
-    $("board-title").innerHTML = `<span class="bt-left"><input id="case-name" class="case-name" maxlength="${CASE_NAME_MAX}" aria-label="Case name" title="Click to rename this case" spellcheck="false" autocomplete="off"><b> · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} · ${hClass}${outdated ? `<span class="bt-note">${esc(outdated)}</span>` : ""}</span>` +
+    const tpl = document.createElement("template");
+    tpl.innerHTML = `<span class="bt-left"><input id="case-name" class="case-name" maxlength="${CASE_NAME_MAX}" aria-label="Case name" title="Click to rename this case" spellcheck="false" autocomplete="off"><b> · ${esc(c.name)}</b> · ${c.cellsX} × ${c.cellsY} · ${hClass}${outdated ? `<span class="bt-note">${esc(outdated)}</span>` : ""}</span>` +
       `<span id="fill">${+filled.toFixed(2)} of ${total} cells filled</span>`;
-    const nameBox = $<HTMLInputElement>("case-name");
-    if (typing && typing.dataset.case === inst.id) nameBox.replaceWith(typing);
-    else { nameBox.value = caseLabel(p, inst); nameBox.dataset.case = inst.id; }
+    const title = $("board-title");
+    if (typing && typing.dataset.case === inst.id) {
+      // The box being typed in stays where it is (moving it would drop its focus); only what is around it is replaced.
+      const left = typing.parentElement!, fresh = tpl.content.querySelector(".bt-left")!;
+      while (typing.nextSibling) typing.nextSibling.remove();
+      for (const n of [...fresh.childNodes].slice(1)) left.append(n);
+      title.querySelector("#fill")?.replaceWith(tpl.content.querySelector("#fill")!);
+    } else {
+      title.replaceChildren(...tpl.content.childNodes);
+      const nameBox = $<HTMLInputElement>("case-name");
+      nameBox.value = caseLabel(p, inst); nameBox.dataset.case = inst.id;
+      sizeCaseBox(nameBox);
+    }
     const distinct = [...new Map(inst.placements.map((pl) => [`${pl.ref?.id}@${pl.ref?.version}`, pl])).values()];
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
@@ -936,6 +947,8 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   };
   // T264 (A74): rename the case in place, like the project name: the first click selects the whole name, Enter or leaving
   // the box saves, Esc gives back the name it had, an emptied box gets the old name back.
+  function sizeCaseBox(b: HTMLInputElement) { b.size = Math.max(5, Math.min(28, b.value.length + 1)); }
+  el.addEventListener("input", (e) => { const b = e.target as HTMLInputElement; if (b.id === "case-name") sizeCaseBox(b); });
   const caseBox = () => el.querySelector<HTMLInputElement>("#case-name");
   const commitCaseName = (box: HTMLInputElement) => {
     const id = box.dataset.case, p = store.project, c = p.cases.find((x) => x.id === id);
@@ -947,6 +960,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       if (next === defaultCaseLabel(pr, t)) delete t.name; else t.name = next;
     });
     box.value = caseLabel(store.project, store.project.cases.find((x) => x.id === id) ?? c);
+    sizeCaseBox(box);
   };
   el.addEventListener("mousedown", (e) => {
     const b = (e.target as Element).closest<HTMLInputElement>("#case-name");

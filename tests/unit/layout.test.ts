@@ -206,3 +206,15 @@ test("T259: nearestLandingEither lands a half-size bin on half cells (the flippe
   assert.deepEqual(nearestLandingEither("320", half, 0, 10, 2), { x: 6.5, y: 2, rot: 180 }); // stays inside the case
   assert.deepEqual(nearestLandingEither("120", { footprintX: 1.5, footprintY: 3 }, 0, -0.5, 0), { x: 0, y: 0, rot: 180 }); // as before when only the flip lands
 });
+
+// T264 (A74): the label a case shows is its own name, else the default "320 #1".
+test("T264 caseLabel / caseTag: a name replaces the default label", async () => {
+  const { caseLabel, caseTag, defaultCaseLabel } = await import("../../src/model/layout.ts");
+  const { newProject } = await import("../../src/model/project.ts");
+  const p = newProject();
+  p.cases.push({ id: "a", kind: "320", placements: [] }, { id: "b", kind: "320", placements: [] });
+  assert.deepEqual([caseLabel(p, p.cases[1]!), caseTag(p, p.cases[1]!)], ["320 #2", "T-BOXX 320 #2"]);
+  p.cases[1]!.name = "Garage";
+  assert.deepEqual([caseLabel(p, p.cases[1]!), caseTag(p, p.cases[1]!), defaultCaseLabel(p, p.cases[1]!)], ["Garage", "Garage", "320 #2"]);
+  assert.equal(caseLabel(p, p.cases[0]!), "320 #1");
+});
