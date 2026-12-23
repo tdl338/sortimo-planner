@@ -183,10 +183,16 @@ for (const mode of ["light", "dark"] as const) {
     await expect(page.locator("#grid g.bin")).toHaveCount(2);
     for (const i of [0, 1]) await expect(page.locator("#grid g.bin").nth(i)).toBeVisible();
     // Read from the DOM in one go: WebKit gives no boundingBox() for these SVG groups right after a re-render.
-    const [a, b] = await page.locator("#grid g.bin").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    // T236: wait until the two rects stop changing (a late redraw moves them), then drag in more steps and nudge once on
+    // the target, so the drop is seen by WebKit's pointer handling before the assertion (flaked 2-3 in 20 on WebKit).
+    const rects = () => page.locator("#grid g.bin").evaluateAll((els) => els.map((e) => JSON.stringify(e.getBoundingClientRect().toJSON())));
+    let seen = await rects();
+    await expect.poll(async () => { const now = await rects(); const same = now.join() === seen.join(); seen = now; return same; }, { intervals: [150, 150, 150] }).toBe(true);
+    const [a, b] = seen.map((r) => JSON.parse(r) as DOMRect);
     await page.mouse.move(a!.x + a!.width / 2, a!.y + a!.height / 2);
     await page.mouse.down();
-    await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2, { steps: 5 });
+    await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2, { steps: 12 });
+    await page.mouse.move(b!.x + b!.width / 2 + 2, b!.y + b!.height / 2 + 2, { steps: 2 });
     await expect(page.locator("#grid g.bin.bad")).toHaveCount(1);
     await screen(page, info, `${mode}-15-error`);
     await page.mouse.up();

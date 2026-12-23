@@ -2,6 +2,7 @@
 // It keeps its own draft and writes nothing until the main button; Cancel and Esc change nothing. Every "does it fit" answer
 // comes from model/label-draft.ts, which reads the generator's answers (T218: PLAN, and PROBE for free faces); nothing
 // here decides fit. A place whose answer is still out shows "checking" and the dialog repaints when it lands.
+import { setHtml } from "./set-html.ts";
 import { EDGE_LABEL, withDefaults, type BinSpec, type Edge } from "../model/bin.ts";
 import { applyDraft, edgeFit, faceKind, holderFit, isEdgeKind, placeName, verdict, type Draft, type Editing, type LabelKind } from "../model/label-draft.ts";
 import { FACES, faceKey, planOf, type Face } from "../model/label-picker.ts";
@@ -77,12 +78,12 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
     const v = verdict(spec, d, editing, answers), plan = planOf(spec);
     el.querySelector("#ld-title")!.textContent = editing ? "Edit label" : "Add label";
     go.textContent = editing ? "Save" : isEdgeKind(d.kind) && spec.label ? "Change label" : "Add label"; rm.hidden = !editing;
-    part("tiles").innerHTML = KINDS.map(({ kind, name, pic }) => {
+    setHtml(part("tiles"), KINDS.map(({ kind, name, pic }) => {
       const t = tileOk(kind), locked = false; // Q78: Edit may change the type
       const off = !t.ok && d.kind !== kind;
       return `<button type="button" class="ld-tile${d.kind === kind ? " on" : ""}" role="radio" aria-checked="${d.kind === kind}" data-kind="${kind}"${off ? " disabled" : ""}>
         <img src="${import.meta.env.BASE_URL}label-types/${pic}.svg" alt="" width="64" height="40"><span><b>${name}</b>${locked ? "<small>Remove it and add the other kind</small>" : t.ok ? "" : `<small>${esc(t.why)}</small>`}</span></button>`;
-    }).join("");
+    }).join(""));
     // the place drawing: only the chosen kind's places are targets
     const P = 16, W = plan.w + 2 * P, H = plan.h + 2 * P, held = heldKeys();
     const strip = (x: number, y: number, w: number, h: number, cls: string, attrs: string, label: string, title: string) =>
@@ -105,20 +106,20 @@ export function openLabelDialog(io: DialogIo, preset: Preset = {}, opener?: Elem
         out += strip(x, y, w, h, `${isHeld ? "held" : fit.ok ? "free" : fit.checking ? "checking" : "bad"}${on ? " chosen" : ""}`, `data-face="${k}"`, `${placeName(spec, at)}${isHeld ? ", has a holder" : fit.ok ? "" : ": " + fit.reason}`, isHeld ? "Has a holder: click to edit it" : fit.ok ? placeName(spec, at) : fit.reason);
       }
     }
-    const svg = part("plan"); svg.setAttribute("viewBox", `${-W / 2} ${-H / 2} ${W} ${H}`); svg.innerHTML = out;
+    const svg = part("plan"); svg.setAttribute("viewBox", `${-W / 2} ${-H / 2} ${W} ${H}`); setHtml(svg, out);
     part("why").textContent = !placeable() || (!chosen && !editing) ? "Choose a place on the drawing." : v.ok ? "" : v.reason;
-    part("notes").innerHTML = (placeable() ? v.notes : []).map((n) => `<li>${esc(n)}</li>`).join("");
+    setHtml(part("notes"), (placeable() ? v.notes : []).map((n) => `<li>${esc(n)}</li>`).join(""));
     go.disabled = !(placeable() && (chosen || !!editing) && v.ok);
   }
   function paintFields() {
     const f = d.fields!, edge = isEdgeKind(d.kind), num = (n: string, label: string, val: number, a: string) => `<label>${label}<input data-f="${n}" type="number" ${a} value="${val}"></label>`;
     const facing = (["auto", ...(d.side ? [d.side, ({ back: "front", front: "back", left: "right", right: "left" } as const)[d.side]] : [])] as string[]).map((o) => `<option value="${o}"${f.labelTextFacing === o ? " selected" : ""}>${o === "auto" ? "Auto" : EDGE_LABEL[o as Edge]}</option>`).join("");
-    part("fields").innerHTML = (edge
+    setHtml(part("fields"), (edge
       ? `<label>Label text<input data-f="text" maxlength="40" value="${esc(d.text)}" placeholder="${d.kind === "shelf" ? "Nothing printed" : esc(spec.cardText || "Label")}"></label>`
       : `<label>Holder text<input data-f="text" maxlength="30" value="${esc(d.text)}" placeholder="${esc(spec.cardText || "Label")}"></label>`)
       + (d.kind === "shelf" ? num("textSize", "Text size", f.textSize!, `min="3" max="15" step="0.5"`) + `<label>Text faces<select data-f="labelTextFacing">${facing}</select></label>` : "")
       + (edge ? num("labelHeight", "Label height (mm)", f.labelHeight!, `min="7" max="15"`) : "")
-      + (d.kind !== "shelf" ? num("cardDepth", "Card depth (mm)", f.cardDepth!, `min="6" max="10" step="0.5"`) + num("cardThickness", "Card thickness (mm)", f.cardThickness!, `min="0.3" max="1" step="0.1"`) + `<small class="muted">Used by every card on this bin.</small>` : "");
+      + (d.kind !== "shelf" ? num("cardDepth", "Card depth (mm)", f.cardDepth!, `min="6" max="10" step="0.5"`) + num("cardThickness", "Card thickness (mm)", f.cardThickness!, `min="0.3" max="1" step="0.1"`) + `<small class="muted">Used by every card on this bin.</small>` : ""));
   }
   function repaint() { paint(); paintFields(); }
 

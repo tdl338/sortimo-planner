@@ -40,6 +40,14 @@ export async function openLabels(page: Page) {
   const view = page.locator('#ws-view input[value="holders"]');
   if (!(await view.isChecked())) await page.locator("#ws-view label", { hasText: "Labels" }).click();
   await expect(view).toBeChecked();
+  await answered(page);
+}
+
+/** T236: the generator's answer for the bin on screen is in (#issues carries data-checking until then). A late answer redraws the Labels view and the issue list, and a click that lands in the swap does nothing. */
+export async function answered(page: Page) {
+  // The page-start preload brings the generator's LIMITS; the forms redraw when it lands.
+  await page.waitForFunction(() => (window as unknown as { sortimo?: { plan: { limitsNow(): unknown } } }).sortimo?.plan.limitsNow() != null, null, { timeout: 30_000 });
+  await expect(page.locator("#issues")).toHaveAttribute("data-checking", "", { timeout: 15_000 });
 }
 
 /** Set the divider ratios of the open bin. They have no field (T188): the hidden inputs the divider control writes. */

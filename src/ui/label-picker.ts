@@ -11,6 +11,7 @@ import { tintColors, type Tint } from "./bin-draw.ts";
 import { FACES, faceKey, faceStatuses, planOf, removeEntry, type Cell, type Face, type FaceStatus, type Plan } from "../model/label-picker.ts";
 import { entryKeys, planIssues, refusalIssue, type Limits } from "../model/plan.ts";
 import { answers, onPlan } from "../render/plan-client.ts";
+import { setHtml } from "./set-html.ts";
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n1 = (x: number) => String(Math.round(x * 100) / 100);
@@ -217,7 +218,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
       radio.setAttribute("aria-disabled", String(noSide.has(e) && !(s.label && s.labelEdge === e)));
     }
     const lines = [...new Set(noSide.values())];
-    whyEl.innerHTML = [...(moved ? [`<p class="lp-moved">${esc(moved)}</p>`] : []), ...lines.map((l) => `<p class="lp-reason">${esc(uiWords(l))}</p>`)].join("");
+    setHtml(whyEl, [...(moved ? [`<p class="lp-moved">${esc(moved)}</p>`] : []), ...lines.map((l) => `<p class="lp-reason">${esc(uiWords(l))}</p>`)].join(""));
 
     const styleWhy: string[] = [];
     for (const l of host.querySelectorAll<HTMLElement>(".lp-style label")) {
@@ -310,7 +311,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     }
     stage.style.setProperty("--ar", String(vw / vh));
     svg.setAttribute("viewBox", `${n1(-vw / 2)} ${n1(-vh / 2)} ${n1(vw)} ${n1(vh)}`);
-    svg.innerHTML = out.join("");
+    setHtml(svg, out.join(""));
   }
 
   // --- the side column: the picked compartment and the holders ----------------------
@@ -319,7 +320,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
     if (!sel) { facesEl.innerHTML = ""; return; }
     const { i, j } = sel;
     q(".lp-picked-name").textContent = cellName(plan, i, j);
-    facesEl.innerHTML = FACES.map((f) => {
+    setHtml(facesEl, FACES.map((f) => {
       const key = faceKey(i, j, f), st = faces.get(key)!, name = faceName(plan, i, j, f);
       const state = stateOf(st);
       const what = state === "held" ? "Holder added" : state === "free" ? `a ${st.cardLength} mm card fits` : state === "checking" ? "checking with the generator…" : `no card fits: ${uiWords(st.reason)}`;
@@ -327,7 +328,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
         : state === "free" ? `<button type="button" class="primary" data-add="${key}" aria-label="Add a holder on the ${esc(name.toLowerCase())}">Add</button>` : "";
       const lip = s.stackingLip && st.ok && isOuter(plan, i, j, f) ? `<small class="lp-lip">The lip is cut over the card so it drops in.</small>` : "";
       return `<li class="lp-face-row ${state}" data-face-row="${key}" data-state="${state}"><span><strong>${esc(name)}</strong> · ${esc(what)}${lip}</span>${btn}</li>`;
-    }).join("");
+    }).join(""));
   }
 
   /** One list, "Labels · N": the edge label first, then every holder in the code (a stale one too, in red with a short reason). */
@@ -346,7 +347,7 @@ export function mountLabelPicker(host: HTMLElement, io: LabelPickerIo): LabelPic
         + (r.checking ? `<small>${esc(txt)} · checking…</small>` : r.ok ? `<small>${esc(txt)} · ${r.cardLength} mm card</small>` : `<small class="lp-bad-why">${esc(shortReason(r.reason))}</small>`) + `</span>`
         + `<button type="button" class="ghost" data-edit="${esc(r.entry)}" aria-label="Edit the holder: ${esc(where)}">Edit</button><button type="button" class="x" data-remove="${n}" aria-label="Remove the holder: ${esc(where)}" title="Remove holder">×</button></li>`);
     });
-    listEl.innerHTML = rows.join("") || `<li class="muted none">No labels yet.</li>`;
+    setHtml(listEl, rows.join("") || `<li class="muted none">No labels yet.</li>`);
     countEl.textContent = String(rows.filter((r) => !r.includes('class="muted none"')).length);
   }
 
