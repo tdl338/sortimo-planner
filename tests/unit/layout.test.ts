@@ -191,3 +191,18 @@ test("O-01 placed(): linked takes the type's name; loose its name, else label te
   assert.equal(placed({ library: lib }, { ...at, bin: { spec: { ...D, labelText: "Bits" }, name: "" } })?.name, "Bits");
   assert.equal(placed({ library: lib }, { ...at, bin: { spec: { ...D, labelText: "Bits" }, name: "Ferrules" } })?.name, "Ferrules");
 });
+
+test("T259: nearestLandingEither lands a half-size bin on half cells (the flipped turn), keeps the turn on a tie", async () => {
+  const { nearestLandingEither } = await import("../../src/model/layout.ts");
+  const half = { footprintX: 1.5, footprintY: 2 }, whole = { footprintX: 2, footprintY: 2 };
+  assert.deepEqual(nearestLandingEither("320", half, 0, 2.5, 2), { x: 2.5, y: 2, rot: 180 }); // the flip lands on the half cell
+  assert.deepEqual(nearestLandingEither("320", half, 0, 2, 2), { x: 2, y: 2, rot: 0 });
+  assert.deepEqual(nearestLandingEither("320", half, 180, 2.5, 2), { x: 2.5, y: 2, rot: 180 });
+  assert.deepEqual(nearestLandingEither("320", half, 180, 2, 2), { x: 2, y: 2, rot: 0 }); // flips back when that is nearer
+  assert.deepEqual(nearestLandingEither("320", whole, 0, 2.5, 2), { x: 2, y: 2, rot: 0 }); // a tie keeps the current turn
+  assert.deepEqual(nearestLandingEither("320", whole, 180, 2.5, 2), { x: 2, y: 2, rot: 180 });
+  assert.deepEqual(nearestLandingEither("320", { footprintX: 0.5, footprintY: 2 }, 0, 3.5, 0), { x: 3.5, y: 0, rot: 180 });
+  assert.deepEqual(nearestLandingEither("320", { footprintX: 2, footprintY: 2.5 }, 0, 0, 0.5), { x: 0, y: 0.5, rot: 180 });
+  assert.deepEqual(nearestLandingEither("320", half, 0, 10, 2), { x: 6.5, y: 2, rot: 180 }); // stays inside the case
+  assert.deepEqual(nearestLandingEither("120", { footprintX: 1.5, footprintY: 3 }, 0, -0.5, 0), { x: 0, y: 0, rot: 180 }); // as before when only the flip lands
+});
