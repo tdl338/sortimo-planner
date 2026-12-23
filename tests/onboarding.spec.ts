@@ -1,6 +1,6 @@
 // ON-01: first-visit onboarding.
 import { expect, test } from "./base";
-import { reloadFresh } from "./reload";
+import { reloadFresh, storedProject } from "./reload";
 
 test("first visit shows onboarding; a card dismisses it to the Planner", async ({ page }) => {
   await page.goto("./");
@@ -20,14 +20,15 @@ test("Design a bin first opens the workshop; a saved project skips onboarding", 
   await page.goto("./");
   await page.getByRole("button", { name: "Design a bin first" }).click();
   await expect(page).toHaveURL(/#workshop$/);
-  await page.evaluate(() => (window as any).sortimo.store.flush());
+  // A60: a project is stored from its first change.
+  await page.evaluate(() => { const s = (window as any).sortimo.store; s.update((p: any) => { p.name = "Garage kit"; }); s.flush(); });
   await page.goto("./");
   await reloadFresh(page);
   await expect(page.locator("#onboarding")).toHaveCount(0);
 });
 
 // ON-02: New returns to onboarding; Recent reopens the autosave.
-test("New confirms, then returns to onboarding; the Recent card reopens the project", async ({ page }) => {
+test("New goes to the start screen without asking; the Recent card reopens the project", async ({ page }) => {
   await page.goto("./");
   await page.getByRole("button", { name: "Open the canvas" }).click();
   await page.evaluate(() => (window as any).sortimo.store.update((p: any) => {
@@ -36,18 +37,14 @@ test("New confirms, then returns to onboarding; the Recent card reopens the proj
     p.cases.push({ id: "c2", kind: "320", placements: [] });
   }));
   await page.evaluate(() => (window as any).sortimo.store.flush());
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("sortimo-planner/project-3")!).edited)).toBeGreaterThan(0);
+  expect((await storedProject(page))!.edited).toBeGreaterThan(0);
 
   let asked = 0;
   page.on("dialog", (d) => { asked++; void d.dismiss(); });
   await page.click("#project-menu"); await page.locator("#project-new").click();
-  expect(asked).toBe(1);
-  await expect(page.locator("#onboarding")).toHaveCount(0);
-  page.removeAllListeners("dialog");
-  page.on("dialog", (d) => void d.accept());
-  await page.click("#project-menu"); await page.locator("#project-new").click();
   await expect(page.locator("#onboarding")).toBeVisible();
-  // I-17: the project New replaced is offered as Recent, in the row beside Design a bin / Open a file.
+  expect(asked).toBe(0);
+  // I-17: the newest project with work in it is offered as Recent, in the row beside Design a bin / Open a file.
   const card = page.locator("#onb-recent");
   await expect(card).toHaveText(/^\s*Recent\s+Garage kit\s+· 2 cases · edited (just now|\d+ min ago|today)\s*$/);
   await expect(page.locator("#onb-open + input + #onb-recent")).toBeVisible();

@@ -11,6 +11,7 @@ import { mountPlanner, selectCase } from "./planner.ts";
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 let currentId: string | null = null;
+store.onSwitch(() => { currentId = null; }); // A60: a duplicate has the same case ids
 
 const filled = (p: Project, c: CaseInstance) => c.placements.reduce((a, q) => { const r = rectOf(p.library, q); return a + (r ? r.w * r.h : 0); }, 0);
 /** Full when not even a 1 x 1 or a half-cell bin has a valid free spot left. */

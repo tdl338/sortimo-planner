@@ -151,8 +151,10 @@ test("update dialog lists each copy by case with place and fit; only checked cop
   await page.click("#save-open");
   await page.click("#sv-go");
   await expect(page.locator(".upd-copy")).toHaveCount(3);
+  const shown = await dlg.elementHandle();
   await page.click("#upd-no");
-  await expect(page.locator("#upd-dialog")).toBeHidden();
+  // The Workshop redraws once the dialog's close event has run, a frame later: typing before that can be lost.
+  await page.waitForFunction((d) => !d!.isConnected, shown);
   await expect.poll(versions).toEqual([[1, 1], [2]]);
 
   // Update all ignores the boxes.

@@ -1,6 +1,6 @@
 // WS-08/09/10 (G-05..G-07): print bed field, bed warning, 6 x 8 footprint cap.
 import { expect, test } from "./base";
-import { goHash } from "./reload";
+import { goHash, storedProject } from "./reload";
 
 test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async ({ page }) => {
   await goHash(page, "#workshop");
@@ -21,7 +21,7 @@ test("bed warning shows, the bed setting clears it, and 7x7 is blocked", async (
   await expect(page.locator("#issues")).not.toContainText("print bed");
 
   // Saved in the project (autosave), so file and share link carry it.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("sortimo-planner/project-3") ?? "null")?.settings?.bedX)).toBe(320);
+  await expect.poll(async () => (await storedProject(page))?.settings.bedX).toBe(320);
 
   await form.locator('input[name="footprintX"]').fill("7");
   await form.locator('input[name="footprintY"]').fill("7");

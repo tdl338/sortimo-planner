@@ -8,13 +8,14 @@ import { newBinSpec, whenFitKnown } from "../model/defaults.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { caseLabel, findFreeSpot, footprint, freeSpotFor, halfStripSides, inside, landsOk, rotatedEdge, moveStep, nearestLanding, nearestLandingTurned, nextTurn, overlaps, placedSpec, trimToFit, turnTiers, projectIssues, rectOf, snapHalf, specOf, type Rot } from "../model/layout.ts";
-import { designBin, newPlacementId, type Bin, type CaseInstance, type Placement, type Project } from "../model/project.ts";
+import { designBin, newPlacementId, type Bin, type CaseInstance, type LibraryBin, type Placement, type Project } from "../model/project.ts";
 import { newId, store } from "../state.ts";
-import { latest, placementCount, removeBin, renameDesign, tintDesign, tintOfDesign } from "../model/library.ts";
+import { keepBefore, latest, placementCount, putBack, renameDesign, tintDesign, tintOfDesign, type Before } from "../model/library.ts";
 import { newInWorkshop, openInWorkshop, openLooseInWorkshop } from "./workshop.ts";
 import { askThree } from "./three-choices.ts";
+import { askScope, binFor, nextCopyName } from "./ask-scope.ts";
 import { binTint, tintFor, isCustomTint, tintColors, TINT_NAMES, TINTS, binSvg, ghostSvg, labelBand, outlineOf, selectionSvg } from "./bin-draw.ts";
-import { libCardsHtml, wireLibSearch } from "./lib-cards.ts";
+import { libCardsHtml, usedFilter, usedFilterHtml, wireLibSearch, wireUsedFilter } from "./lib-cards.ts";
 import { placed, sizeName, tooTallFor } from "../model/layout.ts";
 import { resize, stepSize, stopAt, type SeenEdge, type Shaped } from "../model/resize.ts";
 import { caseGeom, caseLayersSvg, lidSpotsSvg, lodFor } from "./case-draw.ts";
@@ -47,24 +48,30 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** PL-03 preset sizes, in cells (design X-3). */
 export const SIZES: readonly [number, number][] = [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2], [3, 3], [4, 3], [1.5, 3], [1.5, 5]];
+/** A60: ", also in 1 other project" when other projects place this saved bin too. */
+const alsoIn = (binId: string) => { const k = store.otherUses(binId).length; return k ? `, also in ${k} other project${k === 1 ? "" : "s"}` : ""; };
 const setNote = (t: string) => { const e = document.getElementById("place-note"); if (e) e.textContent = t; };
+// A60: what is selected belongs to one project; after another tab's change an index may point at another bin.
+store.onSwitch(() => { selectedCase = null; selected = null; lidPick = null; bar = null; });
+store.onPrune((reloaded) => { if (reloaded) { selected = null; lidPick = null; } });
 // T128 (Q46): a trim makes a loose copy; the note offers Undo until the project changes again.
 let editGen = 0;
 store.subscribe(() => { editGen++; });
-function trimNote(text: string, before: Pick<Project, "library" | "cases">) {
+/** `before`: the cases before the trim (a trim never changes a saved bin). */
+function trimNote(text: string, before: CaseInstance[]) {
   const e = document.getElementById("place-note");
   if (!e) return;
   const gen = editGen;
   e.innerHTML = `${esc(text)} <button type="button" class="ghost link-btn" id="trim-undo">Undo</button>`;
   e.querySelector<HTMLButtonElement>("#trim-undo")!.onclick = () => {
     if (editGen !== gen) return setNote("Can't undo the trim: the layout changed since.");
-    store.update((p) => { p.library = before.library; p.cases = before.cases; });
+    store.update((p) => { p.cases = before; });
     setNote("Trim undone.");
   };
 }
 // O-05 / O-05a / O-05b: one bar under the plan where work would be lost, with one snapshot of one placement (size, place,
 // turn, link). It stays while only that bin is resized or moved, and goes on any other change, on × and on reload.
-type Bar = { text: string; caseId: string; at: number; snap: Placement | null; id: string; sig: string; proj?: Project };
+type Bar = { text: string; caseId: string; at: number; snap: Placement | null; id: string; sig: string; before?: Before };
 let bar: Bar | null = null;
 /** The project without the snapped bin's size, place and turn: any difference is "another change". */
 const barSig = (p: Project, id: string) => JSON.stringify({ l: p.library, c: p.cases.map((c) => ({ id: c.id, k: c.kind, l: c.lidSpots, q: c.placements.map((q) =>
@@ -80,10 +87,15 @@ function setBar(text: string, caseId: string, id: string, s: { at: number; snap:
   bar.sig = barSig(store.project, id);
 }
 /** O-05b from other panels (step 2's swap): show the bar after a change made with store.update. */
-export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }, proj?: Project) { setBar(text, caseId, id, sn); if (proj) bar!.proj = proj; rerender?.(); }
+export function offerUndo(text: string, caseId: string, id: string, sn: { at: number; snap: Placement | null }, before?: Before) { setBar(text, caseId, id, sn); if (before) bar!.before = before; rerender?.(); }
 function undoBar() {
   const b = bar; bar = null;
-  if (b?.proj) { store.replace(b.proj); return; } // a change to many bins at once: the whole project as it was
+  if (b?.before) { // a change to many bins at once
+    const before = b.before;
+    store.update((p) => putBack(p, before));
+    for (const id of before.added ?? []) store.deleteBin(id); // A60: the copy this project had taken
+    return;
+  }
   if (!b?.snap) return;
   store.update((p) => {
     const c = p.cases.find((x) => x.id === b.caseId);
@@ -167,6 +179,7 @@ export function mountPlanner(host: HTMLElement) {
         <section id="lib-drawer" class="lib-drawer" aria-label="Library"${libClosed ? " hidden" : ""}>
           <div class="lib-head"><h3 id="lib-title">Library</h3><button type="button" class="x" id="lib-close" aria-label="Close library">×</button></div>
           <input id="lib-search" type="search" placeholder="Search bins" aria-label="Search bins">
+          ${usedFilterHtml("lib-used")}
           <ul id="lib-list" class="lib-cards"></ul>
           <button class="ghost" id="lib-new">New bin in Workshop</button>
           <p class="muted lib-foot">Linked bins keep their version. A new version asks which bins move up.</p>
@@ -185,6 +198,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   const $ = <T extends Element>(id: string) => el.querySelector<T>("#" + id)!;
   const svg = $<SVGSVGElement>("grid");
   wireLibSearch($<HTMLInputElement>("lib-search"), $("lib-list"));
+  wireUsedFilter($<HTMLSelectElement>("lib-used"), () => render());
   $("lib-new").addEventListener("click", () => { newInWorkshop(); location.hash = "#workshop"; });
   $("lib-close").addEventListener("click", () => { libClosed = true; $<HTMLElement>("lib-drawer").hidden = true; document.getElementById("lib-btn")?.focus(); });
 
@@ -192,6 +206,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
 
   // A30: the plan follows the color picker while it is open; #sel is left alone then, as rebuilding it would close the picker.
   let keepSel = false;
+  let skipped = false; // a redraw held back while a bin name is typed
   const customSwatch = (t: ReturnType<typeof binTint>) => {
     const on = isCustomTint(t), c = tintColors(t);
     return `<label class="tint tint-custom${on ? " on" : ""}" title="Custom color"${on ? ` style="background:${c.bg};border-color:${c.bd}"` : ""}><input type="color" id="tint-custom" value="${(on ? t : c.bg).toLowerCase()}" aria-label="Custom color"></label>`;
@@ -231,7 +246,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     $("size-palette").innerHTML = paletteHtml(p.settings, (x, y) => !inst || !!freeSpotFor(p.library, inst, { footprintX: x, footprintY: y }));
     $("lib-title").textContent = p.library.length ? `Library · ${p.library.length} saved bin${p.library.length === 1 ? "" : "s"}` : "Library"; // O-06: counts types; O-10 empty: just Library
     $<HTMLInputElement>("lib-search").hidden = p.library.length === 0;
-    $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, removable: (b) => placementCount(p, b.id) === 0 }) +
+    // Guided step 2 has no filter: it already hides the bins that don't fit.
+    const used = $<HTMLSelectElement>("lib-used"), step2 = !!used.closest("#gl-planner");
+    used.parentElement!.hidden = step2 || p.library.length === 0;
+    const usedShown = step2 ? undefined : usedFilter(used, p);
+    // × only for a bin no project places.
+    const elsewhere = new Set(store.projects().flatMap((s) => (s.broken || s.id === store.id ? [] : [...s.uses])));
+    $("lib-list").innerHTML = libCardsHtml(p, { inst, actions: true, shown: usedShown, removable: (b) => placementCount(p, b.id) === 0 && !elsewhere.has(b.id) }) +
       (p.library.length ? `<li class="lib-none-fit muted">No saved bin fits the free cells.</li>` : ""); // M-04: shown on step 2 when every card is hidden
     $<HTMLInputElement>("lib-search").dispatchEvent(new Event("input")); // keep the filter across re-renders
 
@@ -272,34 +293,49 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         ${sizeRow}
         ${tooTall ? `<p class="warn" id="ver-tall">v${last!.n} is ${heightMm(last!.bin.spec.height)} mm tall; the ${esc(CASES[inst.kind].name)} takes ${maxH} mm.</p>` : ""}
         ${look ? `<div class="sel-look"><label>Name <input id="sel-name" value="${esc(look.name)}" aria-label="Bin name"></label>
-          <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(look) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(look) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(look))}</span>${b ? `<p class="muted sel-type-note" id="sel-type-note">Changes the saved bin and its ${placementCount(p, b.id)} linked bin${placementCount(p, b.id) === 1 ? "" : "s"}.</p>` : ""}</div>` : ""}
+          <span class="tints" role="radiogroup" aria-label="Tint">${TINT_NAMES.map((t) => `<button type="button" class="tint${binTint(look) === t ? " on" : ""}" data-tint="${t}" role="radio" aria-checked="${binTint(look) === t}" title="${t}" style="background:${TINTS[t].bg};border-color:${TINTS[t].bd}"></button>`).join("")}${customSwatch(binTint(look))}</span>${b ? `<p class="muted sel-type-note" id="sel-type-note">Changes the saved bin and its ${placementCount(p, b.id)} linked bin${placementCount(p, b.id) === 1 ? "" : "s"}${alsoIn(b.id)}.</p>` : ""}</div>` : ""}
         ${b && b.versions.length > 1 ? `<details id="ver-hist" open><summary>Versions · ${b.versions.length}</summary><ul class="hist">${hist}</ul></details>` : ""}
         <div class="row sel-actions">${behind ? `<button class="${tooTall ? "ghost" : "primary"}" id="upd">Update to v${last!.n}</button>` : ""}
         ${pl.bin?.spec ? `<button class="ghost" id="edit-loose">Edit in Workshop</button>` : `<button class="ghost" id="edit" aria-label="Open v${pl.ref?.version} in Workshop" title="Open v${pl.ref?.version} in Workshop">Edit v${pl.ref?.version}</button>`}<button class="ghost" id="rot">Rotate</button><button class="ghost" id="dup">Duplicate</button><button class="ghost" id="del">Remove</button></div>`;
       $("sel-close").addEventListener("click", () => { selected = null; render(); });
       $("rot").addEventListener("click", () => rotate());
-      // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it.
+      // PL-06: rename keeps the color (the tint is stamped before the name changes); a swatch sets it. A60 (Q72): a saved
+      // bin that other projects use asks first where the change goes; Cancel draws the panel again, as it was.
+      const shared = (title: string, here: string, renamed: boolean, change: (lb: LibraryBin) => void) => {
+        const binId = pl.ref!.id, copy = newId("bin");
+        askScope({ binId, title, here, others: store.otherUses(binId) }, (scope) => {
+          if (!scope) return render();
+          store.update((pr) => change(binFor(pr, binId, scope, copy, renamed)));
+        });
+      };
       el.querySelector<HTMLInputElement>("#sel-name")?.addEventListener("change", (ev) => {
-        const v = (ev.target as HTMLInputElement).value.trim();
-        if (v) store.update((pr) => {
+        const box = ev.target as HTMLInputElement, v = box.value.trim();
+        box.defaultValue = box.value; // committed: redraws go on
+        if (!v || v === look?.name) return void (skipped && render());
+        if (b) return shared(`Rename ${look!.name}`, "This project gets its own copy of the bin, with the new name.", true, (lb) => { tintDesign(lb, binTint(designBin(lb))); renameDesign(lb, v); });
+        store.update((pr) => {
           const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
-          if (q?.bin) { q.bin.tint = binTint({ name: placed(pr, q)!.name, tint: q.bin.tint }); q.bin.name = v; return; }
-          const lb = pr.library.find((x) => x.id === pl.ref?.id); if (lb) { tintDesign(lb, binTint(designBin(lb))); renameDesign(lb, v); }
+          if (q?.bin) { q.bin.tint = binTint({ name: placed(pr, q)!.name, tint: q.bin.tint }); q.bin.name = v; }
         });
       });
+      const recolor = (tint: string) => shared(`New color for ${look!.name}`, `This project gets its own copy, "${nextCopyName(look!.name)}", in the new color.`, false, (lb) => tintDesign(lb, tint));
       for (const t of el.querySelectorAll<HTMLElement>("#sel [data-tint]"))
-        t.addEventListener("click", () => store.update((pr) => {
-          const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
-          if (q?.bin) { q.bin.tint = t.dataset.tint; return; }
-          const lb = pr.library.find((x) => x.id === pl.ref?.id); if (lb) tintDesign(lb, t.dataset.tint);
-        }));
+        t.addEventListener("click", () => {
+          if (b) return binTint(look!) === t.dataset.tint ? undefined : recolor(t.dataset.tint!);
+          store.update((pr) => {
+            const q = pr.cases.flatMap((c) => c.placements).find((x) => x.id === pl.id);
+            if (q?.bin) q.bin.tint = t.dataset.tint;
+          });
+        });
       const pick = el.querySelector<HTMLInputElement>("#tint-custom");
       // T182: a loose bin keeps its color on the placement (q.tint), a linked one on its type (lb.tint).
-      const picked = () => {
+      const picked = (ev: Event) => {
         if (!pick) return;
         const all = store.project.cases.flatMap((c) => c.placements), q = all.find((x) => x === pl) ?? all.find((x) => x.id === pl.id);
         const lb = q?.bin ? undefined : store.project.library.find((x) => x.id === pl.ref?.id);
         if (!(q?.bin || lb) || (q?.bin ? q.bin.tint : tintOfDesign(lb!)) === pick.value) return;
+        // Other projects use the bin: nothing changes while the color is being picked, then it asks.
+        if (lb && store.otherUses(lb.id).length) { if (ev.type === "change") recolor(pick.value); return; }
         keepSel = true;
         try { store.update(() => { if (q?.bin) q.bin.tint = pick.value; else tintDesign(lb!, pick.value); }); } finally { keepSel = false; }
         for (const s of el.querySelectorAll<HTMLElement>("#sel .tint")) {
@@ -387,7 +423,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const distinct = [...new Map(inst.placements.map((pl) => [`${pl.ref?.id}@${pl.ref?.version}`, pl])).values()];
     const ms = distinct.reduce((t, pl) => { const sp = specOf(p.library, pl); return t + (sp ? estimateMs(sp) : 0); }, 0);
     if (bar && bar.sig !== barSig(p, bar.id)) bar = null;
-    const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap || bar.proj ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
+    const barHtml = bar ? `<div class="undo-bar" id="undo-bar" role="status">${bar.text.startsWith("Unlinked") ? LINK_OFF : ""}<span>${esc(bar.text)}</span>${bar.snap || bar.before ? '<button type="button" class="ghost link-btn" id="bar-undo">Undo</button>' : ""}<button type="button" class="x" id="bar-x" aria-label="Dismiss">×</button></div>` : "";
     $("board-foot").innerHTML = (barHtml || `<div class="legend" id="legend"><span class="lg-label"></span> label bar <span class="lg-div"></span> divider zones <span class="lg-link"></span> linked to a saved bin · no mark: not linked</div>`) +
       `<span class="bf-right" id="board-est">${n} bin${n === 1 ? "" : "s"}${n ? ` · export ${fmtApprox(ms)}` : ""}</span>`;
     const bad = new Set(issues.filter((i) => i.caseId === inst.id && i.placement !== undefined && i.level === "block").map((i) => i.placement));
@@ -564,7 +600,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
         });
     } else if (d.place) place(d.place);
     else if (d.edit) { openInWorkshop(d.edit); location.hash = "#workshop"; }
-    else if (d.delBin) store.update((p) => { removeBin(p, d.delBin!); });
+    else if (d.delBin && !store.deleteBin(d.delBin)) render(); // another tab placed it meanwhile
   });
 
   $<HTMLFormElement>("quick-add").addEventListener("submit", (ev) => {
@@ -694,7 +730,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (!at.valid) return setNote("No room there: drop on a green spot.");
     setNote("");
     if (at.trim && src.bin) {
-      const before = structuredClone({ library: store.project.library, cases: store.project.cases });
+      const before = structuredClone(store.project.cases);
       let name = "";
       withCase((c, p) => {
         const nb = trimmedLoose(p, { binId: src.bin! }, at.trim![0], at.trim![1]);
@@ -766,11 +802,13 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const sizeChanged = !!q0.ref && JSON.stringify(res.spec) !== JSON.stringify(specOf(store.project.library, q0));
     // T181: a linked bin with a new size asks what the Workshop asks: a new version, update this version for every bin on it, or only this bin.
     if (sizeChanged) {
-      const before = structuredClone(store.project), name = placed(store.project, q0)?.name ?? "";
-      askThree(inst0.id, id, res.spec, "Resize", (ch) => {
+      const before = keepBefore(store.project, [q0.ref!.id]), name = placed(store.project, q0)?.name ?? "", n = q0.ref!.version;
+      askThree(inst0.id, id, res.spec, "Resize", (ch, copy) => {
         if (!ch) { render(); return; }
+        if (copy) before.added = [copy.id];
         withCase((c) => { const q = c.placements.find((x) => x.id === id); if (q) Object.assign(q, { x: res.x, y: res.y, rot: res.rot }); selected = c.placements.findIndex((x) => x.id === id); });
-        const how = ch === "this" ? `Unlinked from ${name} v${q0.ref!.version}. Only this bin changed; the saved bin did not.` : ch === "new" ? `Resized ${name}: a new version, this bin moved to it.` : `Resized ${name}: v${q0.ref!.version} updated for every bin on it.`;
+        const how = ch === "this" ? `Unlinked from ${name} v${n}. Only this bin changed; the saved bin did not.` : ch === "new" ? `Resized ${name}: a new version, this bin moved to it.`
+          : copy ? `Resized ${name}: this project now uses its own copy, "${copy.name}".` : `Resized ${name}: v${n} updated for every bin on it.`;
         offerUndo(how, inst0.id, id, sn, before);
       });
       return;
@@ -873,7 +911,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     if (d.trim) {
       // T128 (Q46): the placed copy becomes a loose copy at the trimmed size; Undo puts it back.
       svg.querySelector("#drop-ghost")?.remove();
-      const t = d.trim, before = structuredClone({ library: store.project.library, cases: store.project.cases });
+      const t = d.trim, before = structuredClone(store.project.cases);
       let name = "";
       withCase((c, p) => {
         const q = c.placements[d.i];
@@ -922,6 +960,14 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
   });
   ro.observe(svg);
 
-  const unsub = store.subscribe(() => { if (!el.isConnected || !svg.isConnected) { ro.disconnect(); return unsub(); } render(); });
+  const drawnFor = store.id;
+  const unsub = store.subscribe(() => {
+    if (!el.isConnected || !svg.isConnected) { ro.disconnect(); return unsub(); }
+    // A60: a save in another tab doesn't wipe a bin name being typed; the panel catches up when the name is committed.
+    const i = document.activeElement;
+    if (i instanceof HTMLInputElement && i.id === "sel-name" && i.value !== i.defaultValue && store.id === drawnFor) return void (skipped = true);
+    skipped = false;
+    render();
+  });
   render();
 }

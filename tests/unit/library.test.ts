@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_BIN } from "../../src/model/bin.ts";
 import { newProject } from "../../src/model/project.ts";
 import { planPlace } from "../../src/model/cases.ts";
-import { addBin, addVersion, copiesBehind, copyName, specChanges, latest, placementsBehind, removeBin, sameSpec, updatePlacements } from "../../src/model/library.ts";
+import { addBin, addVersion, copiesBehind, copyName, keepBefore, specChanges, latest, nameOfDesign, ownCopy, placementsBehind, putBack, removeBin, renameDesign, sameSpec, updatePlacements } from "../../src/model/library.ts";
 
 test("versions auto-number with optional note (W-02)", () => {
   const p = newProject();
@@ -76,4 +76,43 @@ test("specChanges names what moved; copyName numbers separate bins (VR-01)", () 
   ]);
   assert.equal(copyName("Screws", ["Screws"]), "Screws (2)");
   assert.equal(copyName("Screws (2)", ["Screws", "Screws (2)"]), "Screws (3)");
+});
+
+test("Undo puts back the cases and only the saved bins the action changed", () => {
+  const p = newProject();
+  addBin(p, "a", "A", DEFAULT_BIN);
+  addBin(p, "b", "B", DEFAULT_BIN);
+  p.cases.push({ id: "c", kind: "320", placements: [{ ref: { id: "a", version: 1 }, x: 0, y: 0, rot: 0 }] });
+  const before = keepBefore(p, ["a"]);
+  const n = addVersion(p, "a", { ...DEFAULT_BIN, footprintX: 2 });
+  p.cases[0]!.placements[0]!.ref!.version = n;
+  renameDesign(p.library[1]!, "Renamed elsewhere"); // not the action's bin: stays
+  putBack(p, before);
+  const [a, b] = p.library;
+  assert.deepEqual([a!.versions.length, p.cases[0]!.placements[0]!.ref!.version, nameOfDesign(b!)], [1, 1, "Renamed elsewhere"]);
+});
+
+
+test("A60: a project's own copy keeps every version, repoints its placements and leaves the original alone", () => {
+  const p = newProject();
+  const b = addBin(p, "b1", "Screws", { ...DEFAULT_BIN });
+  addVersion(p, "b1", { ...DEFAULT_BIN, height: 40 });
+  p.cases.push({ id: "c1", kind: "320", placements: [{ id: "q1", ref: { id: "b1", version: 1 }, x: 0, y: 0, rot: 0 }, { id: "q2", ref: { id: "b1", version: 2 }, x: 2, y: 0, rot: 0 }] });
+  const copy = ownCopy(p, "b1", "b9");
+  renameDesign(copy, "Nails");
+  assert.deepEqual(copy.versions.map((v) => v.n), [1, 2]);
+  assert.deepEqual(p.cases[0]!.placements.map((q) => q.ref), [{ id: "b9", version: 1 }, { id: "b9", version: 2 }]);
+  assert.equal(nameOfDesign(copy), "Nails");
+  assert.equal(nameOfDesign(b), "Screws");
+});
+
+test("A60: Undo takes away the saved bin an action added", () => {
+  const p = newProject();
+  addBin(p, "b1", "Screws", { ...DEFAULT_BIN });
+  p.cases.push({ id: "c1", kind: "320", placements: [{ id: "q1", ref: { id: "b1", version: 1 }, x: 0, y: 0, rot: 0 }] });
+  const before = keepBefore(p, ["b1"]);
+  ownCopy(p, "b1", "b9");
+  putBack(p, { ...before, added: ["b9"] });
+  assert.deepEqual(p.library.map((b) => b.id), ["b1"]);
+  assert.deepEqual(p.cases[0]!.placements[0]!.ref, { id: "b1", version: 1 });
 });

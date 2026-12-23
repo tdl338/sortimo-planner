@@ -3,7 +3,8 @@
 // new version (W-01, W-02); placed bins update only if the person says so.
 import { followLimits, limitAttrs } from "./limit-inputs.ts";
 import { designBin, newPlacementId, type CaseInstance, type Placement } from "../model/project.ts";
-import { libCardsHtml } from "./lib-cards.ts";
+import { libCardsHtml, usedFilter, usedFilterHtml, wireUsedFilter } from "./lib-cards.ts";
+import { askScope, binFor, nextCopyName, type Scope } from "./ask-scope.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { exportThisBin } from "./export.ts";
 import { icon } from "./icons.ts";
@@ -15,7 +16,7 @@ import { caseLabel, footprint, freeSpotFor, overlaps, placed, rectOf, specOf, to
 import { fitFor, fitLinked, flipInside, type Shaped } from "../model/resize.ts";
 import { offerUndo } from "./planner.ts";
 import { planPlace } from "../model/cases.ts";
-import { addBin, addVersion, latest, copiesBehind, copyName, renameDesign, sameSpec, specChanges, tintDesign, updatePlacements } from "../model/library.ts";
+import { addBin, addVersion, keepBefore, latest, copiesBehind, copyName, renameDesign, sameSpec, specChanges, tintDesign, updatePlacements } from "../model/library.ts";
 import { newId, store } from "../state.ts";
 import { createBinPreview, type BinPreview, type PreviewView } from "./bin-preview.ts";
 import { createAutoRender, renderKey } from "./auto-render.ts";
@@ -68,6 +69,35 @@ let wsView: WsView = "3d";
 /** N-02: Equal · Custom per direction, screen state read from the ratios when a bin is opened. */
 let dv: DivState | null = null;
 
+// A60: another project: only a never-saved new bin's draft stays.
+store.onSwitch(() => {
+  if (editing || loose) spec = newBinSpec(); // else the last project's bin would show as a new draft
+  editing = loose = from = null;
+  dv = null;
+  saveOnMount = false;
+});
+// Another tab: a saved bin or bin placement that is gone there is let go here.
+store.onPrune(() => { followSaved(); if (loose && !looseNow()) loose = null; });
+
+/** The open version's spec when the form last matched it: the form is unsaved when it differs from this, not from what the Plan or another tab did to the version since. */
+let loaded: BinSpec | null = null;
+/** Brings the form up to the open version: it may have changed, or gone, since the form last matched it. Edits made here stay. */
+function followSaved() {
+  if (!editing) return;
+  const b = store.project.library.find((x) => x.id === editing!.binId);
+  if (!b) { editing = null; return; }
+  const clean = !!loaded && sameSpec(spec, loaded);
+  let v = b.versions.find((x) => x.n === editing!.version);
+  if (!v) { v = latest(b); editing = { binId: b.id, version: v.n }; }
+  if (clean && !sameSpec(spec, v.bin.spec)) { spec = withDefaults(v.bin.spec); dv = null; }
+  if (sameSpec(spec, v.bin.spec)) loaded = structuredClone(spec);
+}
+/** The saved bin whose form was changed and not saved (a switch asks before it drops that), or null. A typed name alone doesn't count. */
+export function workshopUnsaved(): string | null {
+  const b = editing && store.project.library.find((x) => x.id === editing!.binId);
+  return b && loaded && !sameSpec(spec, loaded) ? designBin(b).name : null;
+}
+
 /** Load a library bin version into the workshop (used by the planner). */
 export function openInWorkshop(binId: string, version?: number, placement?: { caseId: string; id: string }) {
   from = placement ?? null;
@@ -77,6 +107,7 @@ export function openInWorkshop(binId: string, version?: number, placement?: { ca
   editing = { binId, version: v.n };
   loose = null;
   spec = withDefaults(v.bin.spec);
+  loaded = structuredClone(spec);
   wsView = spec.dividerLabels.trim() ? "holders" : "3d";
   dv = null;
 }
@@ -148,9 +179,12 @@ const looseName = () => { const L = looseNow(); return L ? placed(store.project,
 
 export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const lib = store.project.library;
-  // O-07: a bin removed meanwhile: the Workshop keeps its settings as a new, unplaced bin.
-  if (loose && !looseNow()) loose = null;
-  if (editing && !lib.some((b) => b.id === editing!.binId)) editing = null;
+  // O-07: a bin removed meanwhile: the Workshop keeps its settings as a new, unplaced bin. A loose bin takes every
+  // change at once, so the form always starts from the placed bin; a saved one follows its version (followSaved).
+  const L = looseNow();
+  if (L) spec = withDefaults(L.q.bin!.spec);
+  else loose = null;
+  followSaved();
   settleDraft(); // the FIT table landed while the Workshop was closed
   const eb = editing ? lib.find((b) => b.id === editing!.binId)! : null;
   const custom = typeof spec.height === "number";
@@ -192,7 +226,8 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     </form></dialog>
     <div class="ws-cols"><aside class="ws-lib" aria-label="Library">
       <button class="ghost" id="ws-new">New bin</button>
-      <ul class="lib-cards" id="ws-lib-list">${libCardsHtml(store.project, { actions: false, activeId: eb?.id })}</ul>
+      ${usedFilterHtml("ws-used")}
+      <ul class="lib-cards" id="ws-lib-list"></ul>
     </aside><div class="ws-main">
       <div class="ws-head">
         <h2 class="sr-h2">Workshop</h2>
@@ -623,6 +658,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     libStateEl.textContent = changed ? `Changed from v${opened.n}, not saved.` : opened.n === top.n ? `Same as v${opened.n}.` : `Showing v${opened.n} of ${top.n}.`;
   }
   nameIn.oninput = libState;
+  // A rename made elsewhere is never undone: the name counts only if the person changed the box.
+  nameIn.addEventListener("input", () => { nameIn.dataset.typed = "1"; });
+  /** The open saved bin as the library has it now. */
+  const savedBin = (id = eb!.id) => store.project.library.find((x) => x.id === id) ?? eb!;
+  const renamedNow = () => !!eb && nameIn.dataset.typed === "1" && defaultName() !== designBin(savedBin()).name;
   const defaultName = () => nameIn.value.trim() || `${spec.footprintX}x${spec.footprintY}${spec.labelText ? " " + spec.labelText : ""}`;
   // K-06: the preview shows the tint the bin has in the library, or a new bin's tint from the name it will be saved under.
   const wsTint = () => { const L = looseNow(); return eb ? binTint(designBin(eb)) : L ? binTint({ name: placed(store.project, L.q)?.name ?? "", tint: L.q.bin?.tint }) : tintFor(defaultName()); };
@@ -645,6 +685,15 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   const remount = () => mountWorkshop(el, client);
 
   // WS-04: a card opens that bin; New bin starts from the defaults.
+  const used = $<HTMLSelectElement>("ws-used");
+  const listBins = () => {
+    used.parentElement!.hidden = store.project.library.length === 0;
+    $("ws-lib-list").innerHTML = libCardsHtml(store.project, { actions: false, activeId: eb?.id, shown: usedFilter(used, store.project) });
+  };
+  listBins();
+  wireUsedFilter(used, listBins);
+  // A project made, renamed or deleted from the panel, or another tab's change, while this view is open.
+  const offBins = store.subscribe(() => { if (!used.isConnected) offBins(); else listBins(); });
   $("ws-lib-list").addEventListener("click", (ev) => {
     const li = (ev.target as Element).closest<HTMLElement>("li.lib-card");
     if (li?.dataset.bin) { openInWorkshop(li.dataset.bin); remount(); }
@@ -672,35 +721,39 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   };
 
   // Saves the form as the next version of the open bin, then offers the per-copy update dialog (VR-02).
-  const saveNewVersion = async (note: string) => {
-    if (!eb) return;
+  const saveNewVersion = async (note: string, scope: Scope, rename: boolean) => {
+    if (!eb || !editing) return;
     read();
     let n = 0;
     // O-10: the bin it was opened from moves to the new version (where its size needs it); the others stay.
     const fp = fromNow(), at = fp && refit(fp.c.id, fp.q.id, spec);
+    // A60: "this project only" saves to the project's own copy of the bin, which the form goes on with.
+    const id = scope === "here" ? newId("bin") : eb.id, name = defaultName(), open = editing.version;
     store.update((p) => {
-      const b = p.library.find((x) => x.id === eb.id)!;
-      renameDesign(b, defaultName());
+      const b = binFor(p, eb.id, scope, id, rename);
+      if (rename) renameDesign(b, name);
       if (!sameSpec(spec, latest(b).bin.spec)) n = addVersion(p, b.id, spec, note || undefined);
       const q = n && fp && at ? p.cases.find((c) => c.id === fp.c.id)?.placements.find((x) => x.id === fp.q.id) : undefined;
       if (q && at) { if (q.ref) q.ref.version = n; Object.assign(q, { x: at.x, y: at.y, rot: at.rot }); }
     });
+    if (n || id !== eb.id) editing = { binId: id, version: n || open };
     if (n) {
-      editing = { binId: eb.id, version: n };
-      const copies = copiesBehind(store.project, eb.id, n);
+      const copies = copiesBehind(store.project, id, n), saved = savedBin(id), project = store.id;
       if (copies.length) {
         const dlg = $<HTMLDialogElement>("upd-dialog"), list = $("upd-list");
         const boxes = () => [...list.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
         // L-10: a green ✓ and "Ferrules v4 saved" as the title; rows with the bin's swatch, name, place and v2 → v4.
-        $("upd-title").innerHTML = `<span class="upd-ok" aria-hidden="true">${icon("check")}</span>${escH(designBin(eb).name)} v${n} saved`;
-        const sw = tintColors(binTint(designBin(eb)));
-        $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${designBin(eb).name}. Choose which to update to v${n}.`;
+        $("upd-title").innerHTML = `<span class="upd-ok" aria-hidden="true">${icon("check")}</span>${escH(designBin(saved).name)} v${n} saved`;
+        const sw = tintColors(binTint(designBin(saved)));
+        $("upd-text").textContent = `${copies.length} placed ${copies.length === 1 ? "copy uses" : "copies use"} an older version of ${designBin(saved).name}. Choose which to update to v${n}.`;
+        const elsewhere = store.otherUses(id).length;
+        if (elsewhere) $("upd-text").append(` Also used in ${elsewhere} other project${elsewhere === 1 ? "; it keeps its" : "s; they keep their"} version.`);
         list.innerHTML = [...new Set(copies.map((c) => c.caseId))].map((id) => {
           const c = store.project.cases.find((x) => x.id === id)!;
           return `<fieldset class="upd-case"><legend>${escH(caseLabel(store.project, c))} · ${CASES[c.kind].name}</legend>` +
             copies.filter((x) => x.caseId === id).map((x) =>
               // L-10: a copy that is too tall here starts unticked.
-              `<label class="upd-copy"><input type="checkbox" data-key="${escH(x.key)}"${x.fits ? " checked" : ""}> <span class="swatch" style="background:${sw.bg};border-color:${sw.bd}"></span><span class="upd-name">${escH(designBin(eb).name)}</span> <span class="upd-place">${x.place}</span> <span class="muted upd-ver">v${x.version} → v${n}</span>` +
+              `<label class="upd-copy"><input type="checkbox" data-key="${escH(x.key)}"${x.fits ? " checked" : ""}> <span class="swatch" style="background:${sw.bg};border-color:${sw.bd}"></span><span class="upd-name">${escH(designBin(saved).name)}</span> <span class="upd-place">${x.place}</span> <span class="muted upd-ver">v${x.version} → v${n}</span>` +
               `<span class="chip ${x.fits ? "ok" : "warn"}">${x.fits ? `fits · max ${x.maxMm}` : "too tall here"}</span></label>`).join("") +
             `</fieldset>`;
         }).join("");
@@ -738,11 +791,11 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
         dlg.showModal();
         await new Promise((res) => dlg.addEventListener("close", res, { once: true }));
         if (dlg.returnValue === "all") setAll(true);
-        if (dlg.returnValue === "all" || dlg.returnValue === "selected") {
+        if (store.id === project && (dlg.returnValue === "all" || dlg.returnValue === "selected")) {
           const keys = boxes().filter((b) => b.checked).map((b) => b.dataset.key!), at = plan(keys);
           store.update((p) => {
             for (const k of keys) { const [cid, i] = [k.slice(0, k.lastIndexOf(":")), Number(k.slice(k.lastIndexOf(":") + 1))], r = at.get(k); const q = p.cases.find((c) => c.id === cid)?.placements[i]; if (q && r) Object.assign(q, r); }
-            updatePlacements(p, eb.id, n, new Set(keys));
+            updatePlacements(p, id, n, new Set(keys));
           });
         }
       }
@@ -751,22 +804,25 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   };
 
   // O-10 "Update vN for all n bins": vN is overwritten in place, same number; its bins move where the size needs it.
-  const overwriteVersion = () => {
+  const overwriteVersion = (scope: Scope, rename: boolean) => {
     if (!eb || !editing) return;
     read();
-    const n = editing.version, plan = planUpdate(n), before = structuredClone(store.project);
+    const n = editing.version, plan = planUpdate(n), before = keepBefore(store.project, [eb.id]);
+    const id = scope === "here" ? newId("bin") : eb.id, name = defaultName();
     store.update((p) => {
       // First the bins with no room: loose copies of what they are now (name, color and spec), in place.
       for (const l of plan.loose) {
         const c = p.cases.find((x) => x.id === l.caseId)!, q = c.placements[l.i]!, r = placed(p, q)!;
         c.placements[l.i] = { id: q.id, bin: { spec: structuredClone(r.spec), name: r.name, ...(r.tint !== undefined ? { tint: r.tint } : {}) }, x: q.x, y: q.y, rot: q.rot };
       }
-      const b = p.library.find((x) => x.id === eb.id)!, v = b.versions.find((x) => x.n === n)!;
+      const b = binFor(p, eb.id, scope, id, rename), v = b.versions.find((x) => x.n === n)!;
       v.bin.spec = structuredClone(spec);
-      renameDesign(b, defaultName());
+      if (rename) renameDesign(b, name);
       for (const m of plan.moves) Object.assign(p.cases.find((c) => c.id === m.caseId)!.placements[m.i]!, m.at);
     });
-    if (plan.loose.length) offerUndo(`Updated ${designBin(eb).name} v${n}. ${plan.loose.length} bin${plan.loose.length === 1 ? "" : "s"} ${plan.loose.length === 1 ? "is" : "are"} no longer linked.`, plan.loose[0]!.caseId, "", { at: -1, snap: null }, before);
+    editing = { binId: id, version: n };
+    if (scope === "here") before.added = [id];
+    if (plan.loose.length) offerUndo(`Updated ${designBin(savedBin(id)).name} v${n}. ${plan.loose.length} bin${plan.loose.length === 1 ? "" : "s"} ${plan.loose.length === 1 ? "is" : "are"} no longer linked.`, plan.loose[0]!.caseId, "", { at: -1, snap: null }, before);
     remount();
   };
   // O-10 "Only this bin": it becomes loose with the changes; the type and its other bins stay.
@@ -833,7 +889,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const opened = eb && editing ? eb.versions.find((v) => v.n === editing!.version) : null;
     const mode = eb ? svMode() : "new";
     const next = eb ? latest(eb).n + 1 : 1;
-    const renamed = !!eb && defaultName() !== designBin(eb).name;
+    const renamed = renamedNow();
     const changes = opened ? specChanges(opened.bin.spec, spec) : [];
     const sum = $("sv-summary");
     if (!eb) sum.innerHTML = `<p>New bin <strong>${escH(defaultName())}</strong>, ${spec.footprintX} × ${spec.footprintY} cells, ${heightMm(spec.height)} mm tall.</p>`;
@@ -982,9 +1038,25 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
     const mode = eb ? svMode() : "new";
     svDlg.close();
     if (mode === "new") saveNewBin(eb ? copyName(defaultName(), libNames()) : defaultName(), note);
-    else if (mode === "update") overwriteVersion();
     else if (mode === "this") onlyThisBin();
-    else void saveNewVersion(note);
+    else askWhere(mode === "update", note);
+  };
+  // A60 (Q72): a save that reaches other projects asks first where it goes. A new version doesn't (they keep theirs),
+  // but a new name does, and so does overwriting a version they place.
+  const askWhere = (update: boolean, note: string) => {
+    if (!eb || !editing) return;
+    const n = editing.version, rename = renamedNow(), name = designBin(savedBin()).name;
+    const reached = [...(update ? store.otherUses(eb.id, n) : []), ...(rename ? store.otherUses(eb.id) : [])];
+    askScope({
+      binId: eb.id, others: [...new Map(reached.map((s) => [s.id, s])).values()],
+      title: update ? `Update v${n} of ${name}` : `Rename ${name}`,
+      here: !update ? "This project gets its own copy of the bin, with the new name."
+        : rename ? "This project gets its own copy of the bin, with the new name and the change."
+        : `This project gets its own copy, "${nextCopyName(name)}", with the change.`,
+    }, (scope) => {
+      if (!scope) return;
+      if (update) overwriteVersion(scope, rename); else void saveNewVersion(note, scope, rename);
+    });
   };
   form.oninput = read;
   form.addEventListener("click", (e) => {

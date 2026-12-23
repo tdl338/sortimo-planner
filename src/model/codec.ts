@@ -122,5 +122,5 @@ export async function decodeShare(code: string): Promise<Project> {
   return checkProject(doc);
 }
 
-/** True when a project has nothing in it worth asking about before replacing. */
-export const isEmpty = (p: Project) => !p.library.length && !p.cases.length;
+/** True when a project has no work in it. Saved bins alone don't count: every project lists all of them. */
+export const isEmpty = (p: Project) => !p.cases.length;

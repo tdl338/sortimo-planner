@@ -1,41 +1,13 @@
 // ON-01: first-visit onboarding. Shown only with no saved project and no #hash.
 import { store } from "../state.ts";
-import { isEmpty, parseProject } from "../model/codec.ts";
-import { migrate, type Project } from "../model/project.ts";
+import { parseProject } from "../model/codec.ts";
 import { GUIDED_HASH } from "./guided.ts";
 import { HOWTO_HASH } from "./howto.ts";
 import { TINTS, chamferPath, type TintName } from "./bin-draw.ts";
+import { addProject, goTo, openProject, planHash } from "./switching.ts";
 
-const KEY = "sortimo-planner/project-3"; // same as state.ts
-/** I-17: the project New or Open replaced, so onboarding can still offer it as Recent. */
-const RECENT_KEY = "sortimo-planner/recent-3";
 /** `#start` always shows this screen ("New" lands here). */
 export const START_HASH = "start";
-
-function load(key: string): Project | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const p = migrate(JSON.parse(raw));
-    return isEmpty(p) ? null : p;
-  } catch { return null; }
-}
-
-/** The project New or Open last replaced (the project switcher's "Switch to"), or null. */
-export function lastReplaced(): Project | null {
-  return load(RECENT_KEY);
-}
-
-/** The autosaved project if it has work in it, else the last one New or Open replaced, else null. */
-function recentProject(): Project | null {
-  return load(KEY) ?? load(RECENT_KEY);
-}
-
-/** Keeps a project that is about to be replaced as Recent (only one; an empty project is not kept). */
-export function rememberRecent(p: Project) {
-  if (isEmpty(p)) return;
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(p)); } catch { /* storage full or off: no Recent */ }
-}
 
 export function when(ms: number | undefined, now = Date.now()): string {
   if (!ms) return "earlier";
@@ -48,14 +20,15 @@ export function when(ms: number | undefined, now = Date.now()): string {
   return `${Math.floor(min / 1440)} d ago`;
 }
 
-/** True on a first visit: nothing saved in this browser yet. */
+/** True on a first visit: no project saved in this browser yet (and none that could not be saved). */
 export function isFirstVisit(): boolean {
-  try { return localStorage.getItem(KEY) === null; } catch { return true; }
+  return !store.failed && !store.projects().length;
 }
 
 export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
-  const recent = recentProject();
-  const n = recent?.cases.length ?? 0;
+  // The newest project with work in it (the list is newest first).
+  const recent = store.projects().flatMap((p) => (!p.broken && p.cases ? [p] : []))[0];
+  const n = recent?.cases ?? 0;
   document.body.classList.add("is-onboarding");
   // K-07: a centered column; two cards (Guided is the primary one); the file row and the notes sit under them.
   // L-02: four numbered steps (only the first filled) with their names under them.
@@ -93,7 +66,7 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
   const $ = <T extends HTMLElement>(id: string) => el.querySelector<T>("#" + id)!;
   if (recent) {
     $("onb-recent-name").textContent = recent.name;
-    $("onb-recent").onclick = () => { store.replace(recent); go("planner"); };
+    $("onb-recent").onclick = () => { if (openProject(recent.id)) goTo(planHash()); };
   }
   $("onb-guided").onclick = () => { store.setUi({ step: "cases" }); go(GUIDED_HASH); };
   $("onb-free").onclick = () => go("planner");
@@ -104,12 +77,14 @@ export function mountOnboarding(el: HTMLElement, go: (hash: string) => void) {
     const f = file.files?.[0];
     file.value = "";
     if (!f) return;
+    let incoming;
     try {
-      store.replace(parseProject(await f.text()));
-      go("planner");
+      incoming = parseProject(await f.text());
     } catch (e) {
       $("onb-msg").textContent = `Could not open ${f.name}: ${(e as Error).message}`;
+      return;
     }
+    if (addProject(incoming, "file", f.name)) goTo(planHash());
   };
 }
 
