@@ -3,6 +3,7 @@
 // our own plain open boxes (A11: no Sortimo geometry), bins are boxes with a
 // darker strip on the label edge. The bin being edited is shown in the Bin
 // workshop's own viewer (src/ui/stl-viewer.ts).
+import { edgeViews } from "../model/labels.ts";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { newId, store } from "../state.ts";
@@ -73,33 +74,37 @@ function buildBin(spec: BinSpec, rot: number, tint: TintMats, mats: Mats): THREE
   }
   // Label shelf, from the generator's own numbers (geometry(): depth = label_height, top face 1 mm under the rim,
   // lowered by the card frame for a slot). It is the generator's wedge: full depth at its top face, a sliver at the bottom.
-  if (s.label && geo.vslot) {
-    // label_style "vslot": no shelf, only the card holder, upright on the label wall.
-    const along = s.labelEdge === "back" || s.labelEdge === "front";
-    const depth = s.cardThickness + 1.1, top = geo.body - 3, low = geo.body - 2 - s.cardDepth - 0.3;
-    const len = Math.max(...[30, 20].filter((l) => l <= geo.cardMax)) + 3;
-    const off = ((along ? d0 : w0) / 2 - T - depth / 2) * (s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1);
-    if (along) part("label-face", len, depth, top - low, 0, off, low, tint.shelf);
-    else part("label-face", depth, len, top - low, off, 0, low, tint.shelf);
-  } else if (s.label) {
-    const along = s.labelEdge === "back" || s.labelEdge === "front";
-    const depth = geo.shelfDepth, top = geo.shelfTop;
-    const len = (along ? w0 : d0) - 2 * T;
-    const wall = (along ? d0 : w0) / 2 - T;                 // the label wall's inner face, measured from the bin center
-    // Profile in (inward distance, z), extruded along the edge, then laid out for the back edge (+y) and turned to its edge.
-    const prof = new THREE.Shape([new THREE.Vector2(0, top - depth), new THREE.Vector2(0, top), new THREE.Vector2(-depth, top)]);
-    const wedge = new THREE.ExtrudeGeometry(prof, { depth: len, bevelEnabled: false });
-    wedge.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -len / 2, 1, 0, 0, wall, 0, 1, 0, 0, 0, 0, 0, 1));
-    const sh = new THREE.Mesh(wedge, tint.shelf);
-    sh.name = "shelf";
-    sh.rotation.z = (({ back: 0, left: 90, front: 180, right: 270 } as const)[s.labelEdge] * Math.PI) / 180;
-    sh.userData.edge = s.labelEdge;
-    sh.userData.depth = depth; sh.userData.top = top;
-    g.add(sh);
-    // the dark card face on the wall side of the shelf
-    const face = 0.8, fo = (wall - face / 2) * (s.labelEdge === "back" || s.labelEdge === "right" ? 1 : -1);
-    if (along) part("label-face", len, face, depth + 2, 0, fo, top - depth - 2, tint.shelf);
-    else part("label-face", face, len, depth + 2, fo, 0, top - depth - 2, tint.shelf);
+  // T248: one per whole-side label (an old bin: its edge label), each from its own numbers at the bin's height.
+  for (const v of edgeViews(s)) {
+    const vg = geometry({ ...v, height: geo.total });
+    if (vg.vslot) {
+      // label_style "vslot": no shelf, only the card holder, upright on the label wall.
+      const along = v.labelEdge === "back" || v.labelEdge === "front";
+      const depth = v.cardThickness + 1.1, top = vg.body - 3, low = vg.body - 2 - v.cardDepth - 0.3;
+      const len = Math.max(...[30, 20].filter((l) => l <= vg.cardMax)) + 3;
+      const off = ((along ? d0 : w0) / 2 - T - depth / 2) * (v.labelEdge === "back" || v.labelEdge === "right" ? 1 : -1);
+      if (along) part("label-face", len, depth, top - low, 0, off, low, tint.shelf);
+      else part("label-face", depth, len, top - low, off, 0, low, tint.shelf);
+    } else {
+      const along = v.labelEdge === "back" || v.labelEdge === "front";
+      const depth = vg.shelfDepth, top = vg.shelfTop;
+      const len = (along ? w0 : d0) - 2 * T;
+      const wall = (along ? d0 : w0) / 2 - T;                 // the label wall's inner face, measured from the bin center
+      // Profile in (inward distance, z), extruded along the edge, then laid out for the back edge (+y) and turned to its edge.
+      const prof = new THREE.Shape([new THREE.Vector2(0, top - depth), new THREE.Vector2(0, top), new THREE.Vector2(-depth, top)]);
+      const wedge = new THREE.ExtrudeGeometry(prof, { depth: len, bevelEnabled: false });
+      wedge.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -len / 2, 1, 0, 0, wall, 0, 1, 0, 0, 0, 0, 0, 1));
+      const sh = new THREE.Mesh(wedge, tint.shelf);
+      sh.name = "shelf";
+      sh.rotation.z = (({ back: 0, left: 90, front: 180, right: 270 } as const)[v.labelEdge] * Math.PI) / 180;
+      sh.userData.edge = v.labelEdge;
+      sh.userData.depth = depth; sh.userData.top = top;
+      g.add(sh);
+      // the dark card face on the wall side of the shelf
+      const face = 0.8, fo = (wall - face / 2) * (v.labelEdge === "back" || v.labelEdge === "right" ? 1 : -1);
+      if (along) part("label-face", len, face, depth + 2, 0, fo, top - depth - 2, tint.shelf);
+      else part("label-face", face, len, depth + 2, fo, 0, top - depth - 2, tint.shelf);
+    }
   }
   g.rotation.z = (rot * Math.PI) / 180;
   g.userData.tint = tint.name;

@@ -2,11 +2,13 @@
 // "Across" (zonesX) and "Front to back" (zonesY): an Equal · Custom switch and a stepper that counts dividers
 // (T265: 0 is one compartment), a total line for both directions, plus the flat Top drawing from planOf(). Nothing here keeps state of its own: the caller holds a DivState
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
+import { edgeViews } from "../model/labels.ts";
+import type { LabelEntry } from "../model/plan.ts";
 import { holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { FACES, faceStatuses, planOf } from "../model/label-picker.ts";
 import { scoopRadiusOf, shelfOverlap, type PlanAnswer } from "../model/plan.ts";
 import { answers, planNow, probeNow } from "../render/plan-client.ts";
-import { FINGER, add, cavityOf, faceAt, fractions, thickOf, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode } from "../model/dividers.ts";
+import { FINGER, add, cavityOf, faceAt, fractions, thickOf, isEqual, maxOf, minusPick, mm, modeOf, plus, remove, renumberHolders, toRatios, widthsOf, zonesKey, type Axis, type Mode, opening } from "../model/dividers.ts";
 import { tintColors, type Tint } from "./bin-draw.ts";
 
 export interface DivState {
@@ -19,7 +21,7 @@ export interface DivState {
 export interface DivChange {
   zonesX?: string;
   zonesY?: string;
-  holders?: { dividerLabels: string; holderTexts: BinSpec["holderTexts"]; dropped: number };
+  holders?: { dividerLabels: string; holderTexts: BinSpec["holderTexts"]; labels?: LabelEntry[]; dropped: number };
 }
 
 export const AXES: readonly Axis[] = ["x", "y"];
@@ -229,22 +231,26 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   }
   // The label shelf, over the spaces at its real depth, fr at 75%. A vertical slot has no shelf: only its thin
   // holder on the label wall, as long as its card + 3.
-  if (s.label && gp?.vslot) {
-    // The vertical slot's holder: its card (the generator's vcard) + 3, card thickness + 1.1 deep (drawing only).
-    const e = s.labelEdge, sd = s.cardThickness + 1.1, len = gp.vcard[0]! + 3;
-    const along = e === "back" || e === "front", wall = (along ? plan.h : plan.w) / 2;
-    const near = e === "back" || e === "right" ? wall - sd : -wall;
-    const [x0, y0, x1, y1] = along ? [-len / 2, near, len / 2, near + sd] : [near, -len / 2, near + sd, len / 2];
-    out.push(`<rect class="dv-shelf" data-edge="${e}" ${rect(x0, y0, x1, y1)} style="fill:${c.fr}" fill-opacity=".75"/>`);
-  } else if (s.label && (gp || s.labelStyle !== "vslot")) { // a vslot that does not fit falls back to the shelf
-    const sd = s.labelHeight, hw = plan.w / 2, hh = plan.h / 2;
-    const e = s.labelEdge;
-    const [x0, y0, x1, y1] = e === "back" ? [-hw, hh - sd, hw, hh] : e === "front" ? [-hw, -hh, hw, -hh + sd] : e === "left" ? [-hw, -hh, -hw + sd, hh] : [hw - sd, -hh, hw, hh];
-    out.push(`<rect class="dv-shelf" data-edge="${e}" ${rect(x0, y0, x1, y1)} style="fill:${c.fr}" fill-opacity=".75"/>`);
-    const t = s.labelText.trim();
-    if (t) {
-      const along = e === "back" || e === "front", fs = Math.min(11 * k, sd * 0.7), cx = (x0 + x1) / 2, cy = Y((y0 + y1) / 2);
-      if (t.length * fs * CHAR_EM < (along ? x1 - x0 : y1 - y0) * 0.95) out.push(`<text class="dv-shelf-t" x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}"${along ? "" : ` transform="rotate(${e === "left" ? -90 : 90} ${n2(cx)} ${n2(cy)})"`} style="fill:${c.frInk}">${esc(t)}</text>`);
+  // T248: every whole-side label of a list bin (an old bin: its edge label).
+  for (const v of edgeViews(s)) {
+    const vslot = s.labels ? v.labelStyle === "vslot" : !!gp?.vslot;
+    if (vslot && gp) {
+      // The vertical slot's holder: its card (the generator's vcard) + 3, card thickness + 1.1 deep (drawing only).
+      const e = v.labelEdge, sd = v.cardThickness + 1.1, len = (s.labels ? 30 : gp.vcard[0]!) + 3;
+      const along = e === "back" || e === "front", wall = (along ? plan.h : plan.w) / 2;
+      const near = e === "back" || e === "right" ? wall - sd : -wall;
+      const [x0, y0, x1, y1] = along ? [-len / 2, near, len / 2, near + sd] : [near, -len / 2, near + sd, len / 2];
+      out.push(`<rect class="dv-shelf" data-edge="${e}" ${rect(x0, y0, x1, y1)} style="fill:${c.fr}" fill-opacity=".75"/>`);
+    } else if (gp || v.labelStyle !== "vslot") { // a vslot that does not fit falls back to the shelf
+      const sd = v.labelHeight, hw = plan.w / 2, hh = plan.h / 2;
+      const e = v.labelEdge;
+      const [x0, y0, x1, y1] = e === "back" ? [-hw, hh - sd, hw, hh] : e === "front" ? [-hw, -hh, hw, -hh + sd] : e === "left" ? [-hw, -hh, -hw + sd, hh] : [hw - sd, -hh, hw, hh];
+      out.push(`<rect class="dv-shelf" data-edge="${e}" ${rect(x0, y0, x1, y1)} style="fill:${c.fr}" fill-opacity=".75"/>`);
+      const t = v.labelText.trim();
+      if (t) {
+        const along = e === "back" || e === "front", fs = Math.min(11 * k, sd * 0.7), cx = (x0 + x1) / 2, cy = Y((y0 + y1) / 2);
+        if (t.length * fs * CHAR_EM < (along ? x1 - x0 : y1 - y0) * 0.95) out.push(`<text class="dv-shelf-t" x="${n2(cx)}" y="${n2(cy)}" font-size="${n2(fs)}"${along ? "" : ` transform="rotate(${e === "left" ? -90 : 90} ${n2(cx)} ${n2(cy)})"`} style="fill:${c.frInk}">${esc(t)}</text>`);
+      }
     }
   }
   // N-04a: card holders at their real place, shown only.
@@ -415,7 +421,9 @@ export function narrowWarnings(spec: BinSpec, ans: PlanAnswer | undefined = answ
       const n = a.length, edge = k === 0 ? lo : k === n - 1 ? hi : null;
       if (edge && scoopOn[edge] && gp) { const r = scoopRadiusOf(s, gp, edge); if (w < r) return { line: `${name(k, n)} is ${mm(w)} mm ${word}: the ${mm(r)} mm scoop fills it, with no flat floor.`, finger: false }; }
       // Under the label shelf: the part the shelf leaves open (a vertical slot has no shelf). Unknown until the answer.
-      const atLabel = !!s.label && edge === s.labelEdge && !!gp && !gp.vslot, op = atLabel ? w - shelfOverlap(gp, edge === "left" || edge === "right" ? plan.w : plan.h) : w;
+      const shelf = edgeViews(s).find((v) => v.labelEdge === edge && v.labelStyle !== "vslot"); // T248: a list bin's shelf on this side
+      const atLabel = !!gp && (s.labels ? !!shelf : !!s.label && edge === s.labelEdge && !gp.vslot);
+      const op = !atLabel ? w : s.labels ? opening(w, true, shelf!.labelHeight) : w - shelfOverlap(gp!, edge === "left" || edge === "right" ? plan.w : plan.h);
       if (op < FINGER) return { line: atLabel ? `${name(k, n)} opens ${mm(op)} mm under the label shelf. A finger needs about 20 mm.` : `${name(k, n)} is ${mm(w)} mm ${word}. A finger needs about 20 mm.`, finger: true };
       return null;
     });
