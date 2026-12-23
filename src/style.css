@@ -1171,6 +1171,7 @@ dialog .row > button { height:40px; }
 
 /* Lane N (T122): the divider control and the flat Top drawing */
 .dv-blocks { display:grid; gap:14px; }
+.dv-total { grid-column:1 / -1; margin:0; font-size:13px; color:var(--muted); }
 .dv-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
 .dv-name { font-size:13px; font-weight:600; }
 .dv-line { display:flex; align-items:center; gap:12px; }

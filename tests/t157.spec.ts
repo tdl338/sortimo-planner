@@ -72,7 +72,7 @@ test("n-8 phone: the divider bar reads '− 1 mm'", async ({ page }, info) => {
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("2");
   const across = form.locator('.dv-block[data-axis="x"]');
-  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
   await across.getByText("Custom", { exact: true }).click();
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   const knob = svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first();

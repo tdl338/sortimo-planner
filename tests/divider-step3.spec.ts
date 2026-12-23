@@ -18,9 +18,9 @@ test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose b
   await seed(page, true);
   const g = page.locator("#guided .step-bins"), across = g.locator('.dv-block[data-axis="x"]');
   const zx = () => page.evaluate(() => (window as any).sortimo.store.project.cases[0].placements[0].bin.spec.zonesX);
-  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
   await expect.poll(zx).toBe("1,1");
-  await expect(page.getByTestId("dv-cap-x")).toHaveText("each 48.3 mm");
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("2 columns: each 48.3 mm");
   const svg = page.getByTestId("dv-top").locator("svg.dv-top-svg");
   await expect(svg).toHaveAttribute("data-nx", "2");
   await across.getByText("Custom", { exact: true }).click();
@@ -44,7 +44,7 @@ test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose b
   await expect(svg.locator(".dv-bubble")).toBeVisible();
   await page.mouse.up();
   await expect.poll(zx).toBe("64.83,31.67"); // 63.45 is within 1.5 mm of 2/3: it snaps (frame N-5);
-  await expect(page.getByTestId("dv-cap-x")).toHaveText("64.8 · 31.7 mm");
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("2 columns: 64.8 · 31.7 mm");
   await expect(g.locator("#gb-status")).toHaveText("Not linked. Changes apply to this bin at once.");
   // The divider bar is under the Dividers group, on the right.
   await svg.locator('.dv-knob[data-dv-axis="x"][data-dv-k="0"]').first().click();
@@ -57,8 +57,8 @@ test("N-09: step 3 Custom widens the card, a drag moves the divider of a loose b
 test("N-09: a linked bin's divider change is a draft until Save and next bin", async ({ page }) => {
   await seed(page, false);
   const g = page.locator("#guided .step-bins"), across = g.locator('.dv-block[data-axis="x"]');
-  await across.getByRole("button", { name: "Across: one space more" }).click();
-  await expect(g.locator("#gdv-n-x")).toHaveText("2");
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
+  await expect(g.locator("#gdv-n-x")).toHaveText("1");
   await expect(g.locator("#gb-status")).toContainText("Changed from v1");
   const lib = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec.zonesX);
   expect(lib).toBe("1");

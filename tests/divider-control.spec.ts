@@ -8,11 +8,11 @@ test("Across: + / − save equal ratios; Custom shows Top, + splits the widest s
   await form.locator('input[name="footprintX"]').fill("2");
   const across = form.locator('.dv-block[data-axis="x"]');
   const zx = form.locator('input[name="zonesX"]');
-  await expect(across.getByRole("button", { name: "Across: one space less" })).toBeDisabled();
-  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await expect(across.getByRole("button", { name: "Across: one divider less" })).toBeDisabled();
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
   await expect(zx).toHaveValue("1,1");
-  await expect(page.getByTestId("dv-cap-x")).toHaveText("each 48.3 mm");
-  await expect(across.locator(".dv-n")).toHaveText("2");
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("2 columns: each 48.3 mm");
+  await expect(across.locator(".dv-n")).toHaveText("1");
 
   // To Custom: nothing saved, the centre shows Top.
   await across.getByText("Custom", { exact: true }).click();
@@ -24,10 +24,10 @@ test("Across: + / − save equal ratios; Custom shows Top, + splits the widest s
 
   // Worked example: 40,56.5 then + gives 40,27,28.
   await setZones(page, "40,56.5");
-  await expect(page.getByTestId("dv-cap-x")).toHaveText("40 · 56.5 mm");
-  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("2 columns: 40 · 56.5 mm");
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
   await expect(zx).toHaveValue("40,27,28");
-  await expect(page.getByTestId("dv-cap-x")).toHaveText("40 · 27 · 28 mm");
+  await expect(page.getByTestId("dv-cap-x")).toHaveText("3 columns: 40 · 27 · 28 mm");
   await expect(svg).toHaveAttribute("data-nx", "3");
   await expect(svg.locator('.dv-space[data-space="0,0"]')).toHaveAttribute("data-size", /^40 × /);
 
@@ -51,7 +51,7 @@ test("Top draws the label shelf at its edge and a card holder; − takes the hol
   // The hinge (back) shelf is drawn at the top: its y is above the cells' middle.
   const shelf = await svg.locator(".dv-shelf").boundingBox(), cell = await svg.locator(".dv-cell").first().boundingBox();
   expect(shelf!.y).toBeLessThan(cell!.y + cell!.height / 2);
-  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space less" }).click();
+  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one divider less" }).click();
   await expect(form.locator('input[name="zonesX"]')).toHaveValue("1");
   await expect(svg.locator(".dv-holder")).toHaveCount(0);
   await expect(page.getByTestId("dv-note")).toHaveText("1 card holder went with the divider.");
@@ -62,7 +62,7 @@ test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts 
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("2");
   const across = form.locator('.dv-block[data-axis="x"]');
-  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
   await across.getByText("Custom", { exact: true }).click();
   const zx = form.locator('input[name="zonesX"]');
   await setZones(page, "40,56.5");
@@ -135,7 +135,7 @@ test("N-08: a narrow column is filled and warned about under the drawing; saving
   const form = page.locator("#bin-form");
   await form.locator('input[name="footprintX"]').fill("2");
   const across = form.locator('.dv-block[data-axis="x"]');
-  await across.getByRole("button", { name: "Across: one space more" }).click();
+  await across.getByRole("button", { name: "Across: one divider more" }).click();
   await across.getByText("Custom", { exact: true }).click();
   const sl = form.locator('input[name="scoopLeft"]');
   if ((await sl.count()) && (await sl.isChecked())) await sl.evaluate((i) => (i as HTMLInputElement).click());

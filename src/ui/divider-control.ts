@@ -1,6 +1,6 @@
 // Lane N (T122): the divider control, shared by the Workshop and guided step 3. One block per direction,
-// "Across" (zonesX) and "Front to back" (zonesY): an Equal · Custom switch and a stepper that counts spaces,
-// plus the flat Top drawing from planOf(). Nothing here keeps state of its own: the caller holds a DivState
+// "Across" (zonesX) and "Front to back" (zonesY): an Equal · Custom switch and a stepper that counts dividers
+// (T265: 0 is one compartment), a total line for both directions, plus the flat Top drawing from planOf(). Nothing here keeps state of its own: the caller holds a DivState
 // (screen state, read from the ratios only when a bin is opened, N-02) and applies the changes it is given.
 import { holderTextOf, withDefaults, type BinSpec } from "../model/bin.ts";
 import { FACES, faceStatuses, planOf } from "../model/label-picker.ts";
@@ -70,21 +70,30 @@ export function setDivMode(spec: BinSpec, st: DivState, a: Axis, mode: Mode): Di
   return null;
 }
 
-/** The caption beside the stepper: Equal "each 48.3 mm", Custom "40 · 56.5 mm". */
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** T265: the total over both directions: "No dividers · 1 compartment", "2 dividers · 4 compartments". */
+export function divSummary(spec: BinSpec): string {
+  const s = withDefaults(spec), nx = widthsOf(s, "x").length, ny = widthsOf(s, "y").length, d = nx - 1 + (ny - 1);
+  return `${d ? count(d, "divider") : "No dividers"} · ${count(nx * ny, "compartment")}`;
+}
+
+/** The caption beside the stepper: "1 column: 98 mm", Equal "2 columns: each 48.3 mm", Custom "2 rows: 40 · 56.5 mm". */
 export function divCaption(spec: BinSpec, st: DivState, a: Axis): string {
   const w = widthsOf(withDefaults(spec), a);
-  if (w.length === 1) return `${mm(w[0]!)} mm`;
-  return st.mode[a] === "equal" ? `each ${mm(w[0]!)} mm` : `${w.map(mm).join(" · ")} mm`;
+  const n = count(w.length, a === "x" ? "column" : "row");
+  if (w.length === 1) return `${n}: ${mm(w[0]!)} mm`;
+  return `${n}: ${st.mode[a] === "equal" ? `each ${mm(w[0]!)}` : w.map(mm).join(" · ")} mm`;
 }
 
 /** N-03: the two blocks for the Dividers group. Wire them with wireDividerBlocks(). */
 export function dividerBlocksHtml(spec: BinSpec, st: DivState, idp = "dv"): string {
-  return AXES.map((a) => {
+  return `<p class="dv-total" data-testid="dv-total" aria-live="polite">${divSummary(spec)}</p>` + AXES.map((a) => {
     const n = widthsOf(withDefaults(spec), a).length, can = canStep(spec, st, a), name = AXIS_NAME[a];
     const seg = (["equal", "custom"] as const).map((m) => `<label><input type="radio" name="${idp}-mode-${a}" value="${m}" data-dv-mode="${a}"${st.mode[a] === m ? " checked" : ""}><span>${m === "equal" ? "Equal" : "Custom"}</span></label>`).join("");
     return `<div class="dv-block wide" data-axis="${a}" data-mode="${st.mode[a]}">
       <div class="dv-head"><span class="dv-name" id="${idp}-name-${a}">${name}</span><div class="seg dv-mode" role="radiogroup" aria-label="${name}: spacing">${seg}</div></div>
-      <div class="dv-line"><div class="step-row dv-step"><button type="button" class="ghost" data-dv-step="${a}" data-d="-1" aria-label="${name}: one space less"${can.minus ? "" : " disabled"}>−</button><output class="dv-n" id="${idp}-n-${a}" aria-labelledby="${idp}-name-${a}">${n}</output><button type="button" class="ghost" data-dv-step="${a}" data-d="1" aria-label="${name}: one space more"${can.plus ? "" : " disabled"}>+</button></div>
+      <div class="dv-line"><div class="step-row dv-step"><button type="button" class="ghost" data-dv-step="${a}" data-d="-1" aria-label="${name}: one divider less"${can.minus ? "" : " disabled"}>−</button><output class="dv-n" id="${idp}-n-${a}" aria-label="${name}: dividers">${n - 1}</output><button type="button" class="ghost" data-dv-step="${a}" data-d="1" aria-label="${name}: one divider more"${can.plus ? "" : " disabled"}>+</button></div>
       <span class="dv-cap muted" id="${idp}-cap-${a}" data-testid="dv-cap-${a}">${divCaption(spec, st, a)}</span></div>
     </div>`;
   }).join("");
@@ -92,12 +101,14 @@ export function dividerBlocksHtml(spec: BinSpec, st: DivState, idp = "dv"): stri
 
 /** Update the blocks in place (no rebuild, so focus stays on the button that was pressed). */
 export function updateDividerBlocks(root: ParentNode, spec: BinSpec, st: DivState) {
+  const total = root.querySelector<HTMLElement>(".dv-total");
+  if (total) total.textContent = divSummary(spec);
   for (const a of AXES) {
     const b = root.querySelector<HTMLElement>(`.dv-block[data-axis="${a}"]`);
     if (!b) continue;
     const can = canStep(spec, st, a);
     b.dataset.mode = st.mode[a];
-    b.querySelector<HTMLOutputElement>(".dv-n")!.textContent = String(widthsOf(withDefaults(spec), a).length);
+    b.querySelector<HTMLOutputElement>(".dv-n")!.textContent = String(widthsOf(withDefaults(spec), a).length - 1);
     b.querySelector<HTMLElement>(".dv-cap")!.textContent = divCaption(spec, st, a);
     b.querySelector<HTMLButtonElement>('[data-d="-1"]')!.disabled = !can.minus;
     b.querySelector<HTMLButtonElement>('[data-d="1"]')!.disabled = !can.plus;
@@ -287,7 +298,7 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
     if (!o.hover && !dr) for (const a of AXES) for (const m of plusMarks(s, a)) {
       if (m.px * scale < (touch ? 68 : 42)) continue; // too narrow on screen: clear of the knobs; the strip still works
       const r = (touch ? 12 : 10) * k, [x, y] = a === "x" ? [m.at - plan.w / 2, -oh / 2 - sw / 2] : [-ow / 2 - sw / 2, Y(m.at - plan.h / 2)];
-      const name = `Add a divider ${a === "x" ? "across" : "front to back"}, in the middle of space ${m.k + 1} of ${m.n}, ${mm(m.px)} mm`;
+      const name = `Add a divider ${a === "x" ? "across" : "front to back"}, in the middle of ${a === "x" ? "column" : "row"} ${m.k + 1} of ${m.n}, ${mm(m.px)} mm`;
       out.push(`<g class="dv-plus-btn" data-testid="dv-plus" data-plus-a="${a}" data-plus-k="${m.k}" tabindex="0" role="button" aria-label="${name}">${touch ? `<circle class="dv-plus-hit" cx="${n2(x)}" cy="${n2(y)}" r="${n2(22 * k)}"/>` : ""}<circle class="dv-plus-c" cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}" stroke-width="${n2(1.5 * k)}"/>${cross(x, y, k)}</g>`);
     }
     const hv = o.hover;
@@ -340,15 +351,15 @@ export function topSvg(spec: BinSpec, tint: Tint, o: TopOpts = {}): { html: stri
   const cap = (x: number, y: number, t: string, rot = 0) => `<text class="dv-edge" x="${n2(x)}" y="${n2(y)}" font-size="${n2(11 * k)}" letter-spacing="${n2(1.54 * k)}"${rot ? ` transform="rotate(${rot} ${n2(x)} ${n2(y)})"` : ""}>${t}</text>`;
   const g2 = (stripPx + 9) * k; // T193: the name's middle, in a 16px band outside the add strip
   out.push(cap(0, -oh / 2 - g2, "HINGE"), cap(0, oh / 2 + g2, "HANDLE"), cap(-ow / 2 - g2, 0, "LEFT", -90), cap(ow / 2 + g2, 0, "RIGHT", 90));
-  const html = `<svg class="dv-top-svg" style="--dv-ink:${c.ink}" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${plan.nx} × ${plan.ny} spaces" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
+  const html = `<svg class="dv-top-svg" style="--dv-ink:${c.ink}" viewBox="${n2(-vw / 2)} ${n2(-vh / 2)} ${n2(vw)} ${n2(vh)}" width="${Math.round(vw * scale)}" height="${Math.round(vh * scale)}" role="img" aria-label="Top view: ${divSummary(s)}" data-nx="${plan.nx}" data-ny="${plan.ny}">${out.join("")}</svg>`;
   return { html: (o.modes ? `<p class="dv-hint" data-testid="dv-hint">${topHint(s, touch)}</p>` : "") + html, scale, checking: !ans };
 }
 
 /** T193: the one-line hint above the Top drawing. */
 export function topHint(spec: BinSpec, touch: boolean): string {
   const s = withDefaults(spec);
-  if (AXES.every((a) => !plus(widthsOf(s, a), thickOf(s)))) return "No room for another divider: each space needs 10 mm.";
-  return touch ? "Tap + to split a space. Slide along an edge to place it." : "Click + to split a space, or anywhere along an edge to place a divider.";
+  if (AXES.every((a) => !plus(widthsOf(s, a), thickOf(s)))) return "No room for another divider: each compartment needs 10 mm.";
+  return touch ? "Tap + to split a compartment. Slide along an edge to place it." : "Click + to split a compartment, or anywhere along an edge to place a divider.";
 }
 
 /** T193: the + marks: one per space that can split (21.5 mm or more, fewer than 8 spaces); `at` is where the new divider's middle goes. */

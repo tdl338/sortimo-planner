@@ -24,7 +24,7 @@ const openTop = async (page: Page, fx = "1", fy = "1") => {
 
 test("new 1 × 1 bin on Equal: a + shows on the hinge and left edges; clicking the hinge one splits it and switches to Custom", async ({ page }) => {
   const { form, svg } = await openTop(page);
-  await expect(page.getByTestId("dv-hint")).toHaveText(/\+ to split a space/);
+  await expect(page.getByTestId("dv-hint")).toHaveText(/\+ to split a compartment/);
   await expect(svg.locator('[data-plus-a="x"]')).toHaveCount(1);
   await expect(svg.locator('[data-plus-a="y"]')).toHaveCount(1);
   await expect(form.locator('input[name="dv-mode-x"][value="equal"]')).toBeChecked();
@@ -38,7 +38,7 @@ test("new 1 × 1 bin on Equal: a + shows on the hinge and left edges; clicking t
 
 test("Equal with 2 spaces: select the divider, + 1 mm switches to Custom", async ({ page }) => {
   const { form, svg } = await openTop(page, "2");
-  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space more" }).click();
+  await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one divider more" }).click();
   await expect(form.locator('input[name="dv-mode-x"][value="equal"]')).toBeChecked();
   await svg.locator('.dv-knob[data-dv-axis="x"]').first().click();
   await expect(form.locator('input[name="dv-mode-x"][value="equal"]')).toBeChecked(); // selecting alone switches nothing
@@ -48,7 +48,7 @@ test("Equal with 2 spaces: select the divider, + 1 mm switches to Custom", async
 
 test("Equal with 3 spaces: adding in the first keeps the other two", async ({ page }) => {
   const { form, svg } = await openTop(page, "3");
-  const more = form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one space more" });
+  const more = form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one divider more" });
   await more.click(); await more.click();
   await expect(page.locator("#dv-top-box")).toHaveAttribute("data-checking", "false"); // T236: wait for the PLAN redraw
   const before = (await page.locator("#bin-form").evaluate(() => 0), await svg.locator('[data-plus-a="x"]').count());
@@ -59,7 +59,7 @@ test("Equal with 3 spaces: adding in the first keeps the other two", async ({ pa
   const each = Number(/each ([\d.]+) mm/.exec(w0!)![1]);
   const z = (await form.locator('input[name="zonesX"]').inputValue()).split(",").map(Number);
   const tot = z.reduce((a, b) => a + b, 0), cap = (await page.getByTestId("dv-cap-x").textContent())!;
-  const mmv = cap.replace(" mm", "").split(" · ").map(Number);
+  const mmv = cap.replace(/^.*: /, "").replace(" mm", "").split(" · ").map(Number);
   expect(z.length).toBe(4); expect(tot).toBeGreaterThan(0);
   expect(Math.abs(mmv[2]! - each)).toBeLessThan(0.11);
   expect(Math.abs(mmv[3]! - each)).toBeLessThan(0.11);
@@ -79,7 +79,7 @@ test("HANDLE is fully visible at 1440 × 900 with a 2 × 3 bin", async ({ page }
 for (const [fx, fy] of [["1", "1"], ["2", "3"], ["6", "8"]] as const) {
   test(`no side name overlaps an add zone, + or knob at ${fx} × ${fy}`, async ({ page }) => {
     const { form, svg } = await openTop(page, fx, fy);
-    for (const a of ["x", "y"]) await form.locator(`.dv-block[data-axis="${a}"]`).getByRole("button", { name: /one space more/ }).click();
+    for (const a of ["x", "y"]) await form.locator(`.dv-block[data-axis="${a}"]`).getByRole("button", { name: /one divider more/ }).click();
     const boxes = (sel: string) => svg.locator(sel).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
     const names = await boxes(".dv-edge");
     expect(names.length).toBe(4);
