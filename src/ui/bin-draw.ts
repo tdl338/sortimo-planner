@@ -131,31 +131,11 @@ function turn(u: number, v: number, w: number, h: number, rot: Rot): [number, nu
 }
 
 // ---- base rings and the half strip (spec layer 6) -----------------------------------------------
-const frac = (n: number) => n - Math.floor(n + 0.001);
-
-/**
- * Where the base rings of a bin sit, as offsets in mm from the top-left of its cell rect (screen,
- * after rotating). Mirrors base_cutout in sortimo_bin.scad: floor(size) + 1 ring columns/rows,
- * starting at the full-cell part's edge. A half cell is always on +X / +Y of the unrotated bin,
- * i.e. on the right (X) and the back = top of the screen (Y), and carries no ring column.
- */
-export function landingRings(spec: Pick<BinSpec, "footprintX" | "footprintY">, rot: Rot): { x: number; y: number }[] {
-  const fx = spec.footprintX, fy = spec.footprintY;
-  const w0 = fx * CELL_MM, h0 = fy * CELL_MM;
-  const nx = Math.floor(fx + 0.001) + 1, ny = Math.floor(fy + 0.001) + 1;
-  const v0 = frac(fy) * CELL_MM; // the half strip along the back (top) takes the first v0 mm
-  const out: { x: number; y: number }[] = [];
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const [x, y] = turn(i * CELL_MM, v0 + j * CELL_MM, w0, h0, rot);
-    out.push({ x: +x.toFixed(3), y: +y.toFixed(3) });
-  }
-  return out.sort((a, b) => a.y - b.y || a.x - b.x);
-}
 
 /**
  * T270 (A76): the same rings from the generator's PLAN `base_rings` ([u lines, v lines] in cells from the
  * -X / -Y edge of the built bin; the half strip of a .5 size is on +X / +Y). Y is up in the built bin, down on
- * screen, so a v line sits (footprintY - v) cells below the top before turning. Same list as landingRings.
+ * screen, so a v line sits (footprintY - v) cells below the top before turning.
  */
 export function ringsFromPlan(baseRings: readonly [readonly number[], readonly number[]], spec: Pick<BinSpec, "footprintX" | "footprintY">, rot: Rot): { x: number; y: number }[] {
   const w0 = spec.footprintX * CELL_MM, h0 = spec.footprintY * CELL_MM;
@@ -336,7 +316,7 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
  * Drag ghost: the bin outline dashed 6/4 px, 2 px wide. Valid = green on a light green fill, with the
  * base rings it will sit on drawn green. Blocked = red with a red hatch and no rings.
  */
-export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect: MmRect, rot: Rot, valid: boolean, pxPerMm = 1.6, baseRings?: readonly [readonly number[], readonly number[]]): string {
+export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect: MmRect, rot: Rot, valid: boolean, pxPerMm = 1.6, baseRings: readonly [readonly number[], readonly number[]] = [[], []]): string {
   const px = (n: number) => n / pxPerMm, o = outlineOf(rect);
   const d = chamferPath(o.x, o.y, o.w, o.h), color = valid ? GREEN : RED;
   let s = `<g class="bin-ghost ${valid ? "valid" : "blocked"}">`;
@@ -344,7 +324,7 @@ export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect:
   const id = `ghost-${Math.round(rect.x * 10)}-${Math.round(rect.y * 10)}`;
   if (valid) { // K-22: thin, faint rings, clipped to the ghost so they stay off the walls and the neighbors
     s += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})" opacity="0.4">`;
-    for (const r of baseRings ? ringsFromPlan(baseRings, spec, rot) : landingRings(spec, rot)) s += ringEl(rect.x + r.x, rect.y + r.y, GREEN, px(1.5));
+    for (const r of ringsFromPlan(baseRings, spec, rot)) s += ringEl(rect.x + r.x, rect.y + r.y, GREEN, px(1.5));
     s += `</g>`;
   } else {
     s += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${hatch(o.x, o.y, o.w, o.h, RED, 0.45, px(1.5))}</g>`;

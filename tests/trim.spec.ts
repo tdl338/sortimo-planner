@@ -41,6 +41,8 @@ test("a 1 x 1 dropped on the 120's half column lands as 0.5 x 1 at x 0; the ghos
   await dragHold(page, '#size-palette [data-size="1x1"]', h.x + h.width / 2, h.y + h.height / 2);
   await expect(page.locator("#drop-ghost.trim")).toHaveAttribute("data-size", "0.5x1");
   await expect(page.locator("#drop-ghost")).toContainText("Trims to 0.5 × 1");
+  // T278: the rings come from the generator's PLAN once it answers: a 0.5 x 1 has one ring column and two rows
+  await expect(page.locator("#drop-ghost.trim rect[fill=none]")).toHaveCount(2, { timeout: 30_000 });
   await drop(page);
   const p = await project(page), q = p.cases[0]!.placements[0]!;
   expect([sizeOf(p, q), q.x]).toEqual(["0.5x1", 0]);

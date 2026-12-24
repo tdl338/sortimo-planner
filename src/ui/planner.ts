@@ -6,7 +6,7 @@ import { icon } from "./icons.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
 import { newBinSpec, whenFitKnown } from "../model/defaults.ts";
-import { planNow } from "../render/plan-client.ts";
+import { planFor, planNow } from "../render/plan-client.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { CASE_NAME_MAX } from "../model/project.ts";
@@ -725,7 +725,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const sp: NonNullable<typeof dropAt> = tall ? { ...dropSpot(ev, spec), valid: false, trim: undefined, tall: true } : dropSpot(ev, spec);
     if (dropAt && dropAt.x === sp.x && dropAt.y === sp.y && dropAt.rot === sp.rot && dropAt.valid === sp.valid && String(dropAt.trim) === String(sp.trim)) return;
     dropAt = sp;
-    drawGhost(sp.trim ? { footprintX: sp.trim[0], footprintY: sp.trim[1] } : spec, sp);
+    drawGhost(sp.trim ? { ...spec, footprintX: sp.trim[0], footprintY: sp.trim[1] } : spec, sp);
   });
   /** The drop ghost: green "Fits", green "Trims to 0.5 × 1" (T128) or red "No room here". */
   function drawGhost(spec: { footprintX: number; footprintY: number }, sp: { x: number; y: number; rot: Rot; valid: boolean; trim?: [number, number]; tall?: boolean }) {
@@ -736,8 +736,12 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
     const o = outlineOf(rect), ppm = drawnPpm;
     const label = sp.tall ? "Too tall for this case" : !sp.valid ? "No room here" : sp.trim ? `Trims to ${f.w} × ${f.h}` : "Fits · drop here";
     const tag = `<text x="${o.x + o.w / 2}" y="${o.y + 14 / ppm}" font-size="${12 / ppm}" font-weight="700" fill="${sp.valid ? "#1d6b45" : "#b42318"}" stroke="#fff" stroke-width="${3 / ppm}" paint-order="stroke" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+    // T278: the rings come from the generator's PLAN for this size (a real spec: the dragged library bin, or the new-bin defaults).
+    const full = { ...("height" in spec ? (spec as BinSpec) : newBinSpec(spec.footprintX, spec.footprintY)), footprintX: spec.footprintX, footprintY: spec.footprintY };
+    const rings = planNow(full)?.plan?.baseRings;
+    if (!rings && sp.valid) void planFor(full).then(() => { if (dropAt === sp) drawGhost(spec, sp); });
     svg.querySelector("#drop-ghost")?.remove();
-    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}${sp.trim ? " trim" : ""}" data-size="${f.w}x${f.h}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm)}${tag}</g>`);
+    svg.querySelector("g.bins")?.insertAdjacentHTML("beforeend", `<g id="drop-ghost" class="${sp.valid ? "valid" : "blocked"}${sp.trim ? " trim" : ""}" data-size="${f.w}x${f.h}">${ghostSvg(spec, rect, sp.rot, sp.valid, ppm, rings)}${tag}</g>`);
   }
   svg.addEventListener("dragleave", (ev) => { if (!svg.contains(ev.relatedTarget as Node)) clearDrop(); });
   svg.addEventListener("drop", (ev) => {

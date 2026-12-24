@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BIN, type BinSpec } from "../../src/model/bin.ts";
 import { rotatedEdge, type Rot } from "../../src/model/layout.ts";
-import { binSvg, chamferPath, ghostSvg, halfStripSides, landingRings, outlineOf, selectionSvg } from "../../src/ui/bin-draw.ts";
+import { binSvg, chamferPath, ghostSvg, halfStripSides, outlineOf, ringsFromPlan, selectionSvg } from "../../src/ui/bin-draw.ts";
 
 const spec = (s: Partial<BinSpec>): BinSpec => ({ ...DEFAULT_BIN, ...s });
 const rects = (rs: { x: number; y: number }[]) => rs.map((r) => `${r.x},${r.y}`);
@@ -31,6 +31,10 @@ test("half strip side per rotation (half cell is on +X right and +Y back at 0 de
   // agrees with the label edge rotation used for the band
   assert.equal(rotatedEdge("right", 180), "left");
 });
+
+/** The generator's base_rings for a size (T270): ring lines 0..floor(size) on each axis. */
+const lines = (fx: number, fy: number): [number[], number[]] => [Array.from({ length: Math.floor(fx + 0.001) + 1 }, (_, i) => i), Array.from({ length: Math.floor(fy + 0.001) + 1 }, (_, i) => i)];
+const landingRings = (b: { footprintX: number; footprintY: number }, rot: Rot) => ringsFromPlan(lines(b.footprintX, b.footprintY), b, rot);
 
 test("landing rings of whole-cell bins are every corner of every cell", () => {
   assert.deepEqual(rects(landingRings({ footprintX: 1, footprintY: 1 }, 0)), ["0,0", "52,0", "0,52", "52,52"]);
@@ -107,8 +111,9 @@ test("binSvg: half hatch on 1.5 bins and dividers from zone ratios", () => {
 test("ghost: valid draws green rings, blocked is red with a hatch and no rings", () => {
   const b = { footprintX: 1.5, footprintY: 1 };
   const rect = { x: 26, y: 0, w: 78, h: 52 };
-  const ok = ghostSvg(b, rect, 180, true);
+  const ok = ghostSvg(b, rect, 180, true, 1.6, lines(1.5, 1));
   assert.ok(ok.includes("#2E7D4F") && ok.includes("stroke-dasharray=\"3.75 2.5\""));
+  assert.equal((ghostSvg(b, rect, 180, true).match(/<rect /g) ?? []).length, 0); // no PLAN yet: the outline only, no copy of the rule
   assert.equal((ok.match(/<rect /g) ?? []).length, 4);
   const bad = ghostSvg(b, rect, 180, false);
   assert.ok(bad.includes("#B42318") && bad.includes("clip-path") && !bad.includes("<rect "));
@@ -118,15 +123,4 @@ test("selection: grown path, no square corner marks (T206)", () => {
   const svg = selectionSvg({ x: 0, y: 0, w: 52, h: 52 }, 2);
   assert.ok(svg.includes("var(--sel)") && svg.includes("var(--sel-halo)"));
   assert.equal((svg.match(/<rect /g) ?? []).length, 0);
-});
-
-test("T270: rings from the generator's base_rings equal the planner's own copy for the recorded sizes and every turn", async () => {
-  const { ringsFromPlan } = await import("../../src/ui/bin-draw.ts");
-  const cases: [number, number, number[], number[]][] = [
-    [1, 1, [0, 1], [0, 1]], [1.5, 2, [0, 1], [0, 1, 2]], [0.5, 2, [0], [0, 1, 2]], [2.5, 1.5, [0, 1, 2], [0, 1]], [0.5, 0.5, [0], [0]], [3, 2, [0, 1, 2, 3], [0, 1, 2]],
-  ];
-  for (const [fx, fy, u, v] of cases) for (const rot of [0, 90, 180, 270] as Rot[]) {
-    const b = { footprintX: fx, footprintY: fy };
-    assert.deepEqual(ringsFromPlan([u, v], b, rot), landingRings(b, rot), `${fx}x${fy} rot ${rot}`);
-  }
 });
