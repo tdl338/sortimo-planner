@@ -301,3 +301,18 @@ test("one compartment: four walls, add on one, the shelf's wall is taken, the li
   await row(page, "0,0,left").locator("[data-edit-n]").click();
   await expect(dlg(page).locator(".ld-notes")).toContainText("The lip is cut over the card so it drops in.");
 });
+
+test("T276: the Checking line takes no room: nothing below it moves when it comes or goes", async ({ page }) => {
+  await open(page);
+  const top = () => page.evaluate(() => Math.round(document.querySelector("#pane-holders")!.getBoundingClientRect().top));
+  const before = await top();
+  // The line the Workshop draws while the generator's answer is on its way (the same markup as showIssues).
+  await page.evaluate(() => {
+    const li = Object.assign(document.createElement("li"), { className: "checking", textContent: "Checking with the generator…" });
+    document.querySelector("#issues")!.append(li);
+  });
+  await expect(page.locator("#issues li.checking")).toBeVisible();
+  expect(await top()).toBe(before);
+  await page.evaluate(() => document.querySelector("#issues li.checking")!.remove());
+  expect(await top()).toBe(before);
+});

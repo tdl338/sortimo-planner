@@ -1018,7 +1018,10 @@ body > main { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:co
 .ws-side .seg[aria-label="Height"] label span { display:block; text-align:center; }
 .ws-side label.range-line .range-head { display:flex; justify-content:space-between; }
 .ws-side .grp .size-line { margin:6px 0 0; }
-.ws-main > #issues:empty { margin:0; } /* L-07: no 14px strip above the preview when there are no issues */
+.ws-main > #issues:not(:has(li:not(.checking))) { margin:0; } /* L-07: no 14px strip above the preview when there are no issues (a lone "Checking" line is out of flow, so it does not count) */
+/* T276: the "Checking with the generator…" line takes no room, so nothing below it moves when the answer lands and a click in progress still hits its target. */
+.ws-main > #issues { position:relative; }
+.ws-main > #issues li.checking { position:absolute; left:20px; top:100%; margin-top:4px; z-index:2; pointer-events:none; padding:0 8px; border-radius:var(--radius); background:color-mix(in srgb, var(--panel) 85%, transparent); }
 .ws-side form.bin.grouped fieldset.grp:first-child { border-top:0; padding-top:0; } /* the fits line moved under Footprint: no rule left at the top */
 
 /* L-08 By case / Small first: the normal .seg look (as the Workshop view switch): no border around single buttons,
