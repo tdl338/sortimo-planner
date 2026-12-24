@@ -52,8 +52,8 @@ export interface PlaceState {
 }
 
 /**
- * Who has this place: the entry on it, or for a face on an outer wall the whole-side label of that wall. A side with
- * a label on one of its faces is refused (A65 s2). `skip`: the entry being edited.
+ * Who has this place: the entry on it, or for a face on an outer wall the whole-side label of that wall. A whole side
+ * over a face label is the generator's call (T279: face_taken, the earlier entry wins), read from its probe. `skip`: the entry being edited.
  */
 export function occupied(spec: BinSpec, list: readonly LabelEntry[], p: Place, skip: number | null = null): PlaceState | null {
   const g = planOf(spec), key = placeKey(entryAt(p, "shelf"));
@@ -61,10 +61,6 @@ export function occupied(spec: BinSpec, list: readonly LabelEntry[], p: Place, s
   let n = list.findIndex((e, k) => at(k) && placeKey(e) === key);
   if (n < 0 && !isSide(p) && isOuterFace(g, p)) n = list.findIndex((e, k) => at(k) && e.col === undefined && e.face === p.face);
   if (n >= 0) return { state: "held", reason: "", code: "", index: n };
-  if (isSide(p)) {
-    const inner = list.find((e, k) => at(k) && e.col !== undefined && e.face === p.face && isOuterFace(g, e));
-    if (inner) return { state: "bad", code: "face_taken", reason: `A label is already on this side: ${placeLabel(spec, inner)}` };
-  }
   return null;
 }
 
