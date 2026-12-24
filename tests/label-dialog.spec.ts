@@ -11,7 +11,7 @@ const face = (p: Page, key: string) => dlg(p).locator(`.ld-spot[data-face="${key
 const tile = (p: Page, kind: string) => dlg(p).locator(`.ld-tile[data-kind="${kind}"]`);
 const text = (p: Page) => dlg(p).locator('[data-f="text"]');
 const KINDS = ["shelf", "slot", "vslot", "cullenect"];
-const go = async (p: Page) => { await clickGo(dlg(p)); await expect(dlg(p)).toBeHidden(); };
+const go = async (p: Page) => { await clickGo(dlg(p)); await expect(dlg(p)).toBeHidden(); await answered(p); };
 const cancel = async (p: Page) => { await dlg(p).locator("#ld-cancel").click(); await expect(dlg(p)).toBeHidden(); };
 const size = async (p: Page, x: string, y: string) => {
   await p.locator('#bin-form input[name="footprintX"]').fill(x);

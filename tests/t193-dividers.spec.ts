@@ -1,6 +1,6 @@
 // T193 (A50): adding dividers in the Top view is obvious: add zones and + marks in both modes (a change made on
 // the drawing switches that direction to Custom), side names outside the strips, a hint, touch press-slide-release.
-import { expect, test, type Page } from "./base";
+import { answered, expect, test, type Page } from "./base";
 import { goHash } from "./reload";
 
 // A real pointer: hovering a + redraws the drawing (the resting marks hide while the preview shows), so click by position.
@@ -80,6 +80,7 @@ for (const [fx, fy] of [["1", "1"], ["2", "3"], ["6", "8"]] as const) {
   test(`no side name overlaps an add zone, + or knob at ${fx} × ${fy}`, async ({ page }) => {
     const { form, svg } = await openTop(page, fx, fy);
     for (const a of ["x", "y"]) await form.locator(`.dv-block[data-axis="${a}"]`).getByRole("button", { name: /one divider more/ }).click();
+    await answered(page); // the "Checking" line leaving between two box reads shifts one set by 34 px (T276)
     const boxes = (sel: string) => svg.locator(sel).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
     const names = await boxes(".dv-edge");
     expect(names.length).toBe(4);
