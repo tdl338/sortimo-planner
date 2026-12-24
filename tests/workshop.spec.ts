@@ -1,6 +1,6 @@
 // Lane I (T81): the Bin workshop's three columns and header chip (I-13), per-holder card text (I-14)
 // and the control styles (I-15).
-import { clickGo, expect, test, type Locator, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
+import { clickGo, expect, test, type Locator, openLabels, setZones, addHolder, setEdgeLabel, SIDE_ROWS } from "./base";
 import { reloadFresh, goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -78,16 +78,16 @@ test.describe("I-15 control styles", () => {
     await expect(form.locator("legend", { hasText: "Size" })).toContainText("up to 6 × 8");
     // No select or plain checkbox row for these any more.
     await expect(form.locator('select[name="labelStyle"]')).toHaveCount(0);
-    await page.locator("#label-picker [data-edit-edge]").click();
+    await page.locator(SIDE_ROWS).locator("[data-edit-n]").click();
     const dlg = page.locator("#label-dialog"), tile = (k: string) => dlg.locator(`.ld-tile[data-kind="${k}"]`);
-    await expect(dlg.locator(".ld-tile b")).toContainText(["shelf", "horizontal slot", "vertical slot"]);
+    await expect(dlg.locator(".ld-tile b")).toContainText(["Shelf", "Horizontal slot", "Vertical slot", "Cullenect"]);
     await expect(tile("shelf")).toHaveAttribute("aria-checked", "true");
     await expect(dlg.locator('[data-f="cardDepth"]')).toHaveCount(0);
     await tile("slot").click();
     await expect(tile("slot")).toHaveAttribute("aria-checked", "true");
     await expect(dlg.locator('[data-f="cardDepth"]')).toBeVisible();
     await clickGo(dlg);
-    await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
+    await expect(page.locator(SIDE_ROWS)).toHaveAttribute("data-kind", "slot");
 
     const chips = form.locator('[aria-label="Scoop walls"] label.chip-check');
     await expect(chips).toHaveText(["Handle", "Hinge", "Left", "Right"]);
@@ -170,7 +170,7 @@ test.describe("I-14 per-holder card text", () => {
     const row = (key: string) => p.locator(`li[data-entry="${key}"]`), rows = p.locator("li.ok[data-entry]");
     await addHolder(page, "0,0,right", "M5 nuts");
     await addHolder(page, "1,0,right");
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(3); // the two faces and the new bin's hinge shelf
     await expect(row("0,0,right")).toContainText("M5 nuts · 30 mm card");
     await expect(row("1,0,right")).toContainText("Label · 30 mm card");
 
@@ -179,14 +179,14 @@ test.describe("I-14 per-holder card text", () => {
     await page.click("#save-open");
     await page.click("#sv-go");
     const spec = await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions[0].bin.spec);
-    expect(spec.holderTexts).toEqual([["0,0,right", "M5 nuts"]]);
-    expect(spec.dividerLabels).toBe("0,0,right; 1,0,right"); // the code the generator gets is untouched by the texts
+    expect(spec.labels).toMatchObject([{ face: "back", kind: "shelf" }, { col: 0, row: 0, face: "right", text: "M5 nuts" }, { col: 1, row: 0, face: "right" }]);
+    expect(spec.labels[2].text).toBeUndefined(); // blank stays blank: the card takes the default at print time
     await openLabels(page);
     await expect(row("0,0,right")).toContainText("M5 nuts");
     await row("0,0,right").locator("button[data-remove]").click();
-    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveCount(2);
     await page.click("#save-open");
-    await expect(page.locator("#sv-summary")).toContainText("holder card texts");
+    await expect(page.locator("#sv-summary")).toContainText("labels");
     await page.click("#sv-cancel");
     // Re-adding the face does not bring the old text back.
     await p.locator('[data-face="0,0,right"]').click();
@@ -203,7 +203,7 @@ test.describe("I-14 per-holder card text", () => {
     await page.click("#save-open");
     await page.click("#sv-go");
     await openLabels(page);
-    await p.locator('li[data-entry="0,0,right"] [data-edit]').click();
+    await p.locator('li[data-entry="0,0,right"] [data-edit-n]').click();
     await dlg.locator('[data-f="text"]').fill("Own");
     await clickGo(dlg);
     await expect(page.locator("#ws-chip")).toContainText("v2 not saved");
@@ -214,7 +214,7 @@ test.describe("I-14 per-holder card text", () => {
     expect(await page.evaluate(() => (window as any).sortimo.store.project.library[0].versions.length)).toBe(2);
   });
 
-  test("legend beside the picker (K-20); the no-fit reason is shown at its face", async ({ page }) => {
+  test("legend beside the picker (K-20); a kind that holds a card says why it does not fit", async ({ page }) => {
     await goHash(page, "#workshop");
     await page.locator("#ws-view label", { hasText: "Labels" }).click();
     const form = page.locator("#bin-form");
@@ -223,17 +223,18 @@ test.describe("I-14 per-holder card text", () => {
     await setZones(page, undefined, "1,1");
     const p = page.locator("#label-picker");
     const legend = p.locator(".lp-legend");
-    await expect(legend).toContainText("Holder with card");
+    await expect(legend).toContainText("Has a label");
     await expect(legend).toContainText("Free face");
-    await expect(legend).toContainText("No card fits");
+    await expect(legend).toContainText("Refused");
     // M-12: the legend sits under the drawing at every width.
     const plan = (await p.locator("svg.lp-plan").boundingBox())!, lg = (await legend.boundingBox())!;
     expect(lg.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1);
+    // A65: the face is free because a shelf fits there; a kind that holds a card stays selectable (it fits other faces), says why and can't be added.
     const face = p.locator('[data-face="0,0,back"]');
-    await expect(face).toHaveAttribute("data-state", "nofit");
-    await expect(face.locator("title")).toContainText("no card fits");
-    await expect(face.locator("title")).toContainText("22 mm clear");
+    await expect(face).toHaveAttribute("data-state", "free");
     await face.click();
-    await expect(page.locator("#label-dialog .ld-why")).toContainText("22 mm clear");
+    await page.locator('#label-dialog .ld-tile[data-kind="vslot"]').click();
+    await expect(page.locator("#label-dialog .ld-why")).toContainText("Too narrow for a card: 22 mm");
+    await expect(page.locator("#ld-go")).toBeDisabled();
   });
 });

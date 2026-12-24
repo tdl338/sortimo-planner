@@ -54,7 +54,7 @@ test("Top draws the label shelf at its edge and a card holder; − takes the hol
   await form.locator('.dv-block[data-axis="x"]').getByRole("button", { name: "Across: one divider less" }).click();
   await expect(form.locator('input[name="zonesX"]')).toHaveValue("1");
   await expect(svg.locator(".dv-holder")).toHaveCount(0);
-  await expect(page.getByTestId("dv-note")).toHaveText("1 card holder went with the divider.");
+  await expect(page.getByTestId("dv-note")).toHaveText("1 label went with the divider.");
 });
 
 test("N-05: drag a Custom divider: whole mm on the left, snaps to 1/2, Esc puts it back, off the bin removes it", async ({ page }) => {

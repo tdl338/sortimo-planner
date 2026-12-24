@@ -1,7 +1,7 @@
 // T29 (G-09..G-15): the workshop's controls for scoops, stacking lip, label slot,
 // divider labels and the printed label card reach the spec, refused options block
 // with a reason, and the label card reaches the generator.
-import { clickGo, expect, test, type Locator, answered, openLabels, setZones, addHolder, setEdgeLabel } from "./base";
+import { clickGo, expect, test, type Locator, answered, openLabels, setZones, addHolder, setEdgeLabel, SIDE_ROWS } from "./base";
 import { goHash } from "./reload";
 
 // Hidden radios and chips: click their label as a person does (a forced check() on the hidden input sometimes misses in Firefox).
@@ -18,13 +18,13 @@ test("new workshop controls reach the spec; refused options block with a reason"
 
   // Slot-only fields appear only for the slot style (in the label's dialog).
   const dlg = page.locator("#label-dialog");
-  await page.locator("#label-picker [data-edit-edge]").click();
+  await page.locator(SIDE_ROWS).locator("[data-edit-n]").click();
   await expect(dlg.locator('[data-f="labelHeight"]')).toBeVisible();
   await expect(dlg.locator('[data-f="cardDepth"]')).toHaveCount(0);
   await dlg.locator('.ld-tile[data-kind="slot"]').click();
   await expect(dlg.locator('[data-f="cardDepth"]')).toBeVisible();
   await clickGo(dlg);
-  await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
+  await expect(page.locator(SIDE_ROWS)).toHaveAttribute("data-kind", "slot");
 
   // Scoop radius and lip height are off until a scoop / the lip is on.
   await expect(form.locator('input[name="scoopRadius"]')).toBeHidden();
@@ -46,11 +46,11 @@ test("new workshop controls reach the spec; refused options block with a reason"
     const p = (window as any).sortimo.store.project;
     return p.library.find((b: any) => b.versions.at(-1).bin.name === "Ctl").versions[0].bin.spec;
   });
-  expect(saved).toMatchObject({ labelStyle: "slot", scoopFront: true, scoopRadius: 30, stackingLip: true, lipHeight: 1, dividerLabels: "1,0,left" });
+  expect(saved).toMatchObject({ scoopFront: true, scoopRadius: 30, stackingLip: true, lipHeight: 1, labels: [{ face: "back", kind: "slot" }, { col: 1, row: 0, face: "left" }] });
   // Reloaded from the library, the controls show the saved values.
-  await expect(form.locator('input[name="labelStyle"][value="slot"]')).toBeChecked();
   await expect(form.locator('input[name="scoopFront"]')).toBeChecked();
   await openLabels(page);
+  await expect(page.locator(SIDE_ROWS)).toHaveAttribute("data-kind", "slot");
   await expect(page.locator('#label-picker li[data-entry="1,0,left"]')).toHaveCount(1);
 
   // A holder whose compartment is gone is refused, with the reason; the Labels list removes it.
@@ -62,7 +62,7 @@ test("new workshop controls reach the spec; refused options block with a reason"
   // A slot label on a half-cell edge: no card fits, so the bin is blocked with the reason.
   await form.locator('input[name="footprintX"]').fill("0.5");
   await form.locator('input[name="footprintX"]').dispatchEvent("input");
-  await expect(page.locator("#issues li.block")).toContainText("No label card fits");
+  await expect(page.locator("#issues li.block")).toContainText("no label card fits the hinge side");
   await expect(page.locator("#bin-form")).toHaveAttribute("data-blocked", "true");
   await setEdgeLabel(page, { style: "shelf" });
   await expect(page.locator("#issues li.block")).toHaveCount(0);

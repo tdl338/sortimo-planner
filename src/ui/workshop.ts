@@ -126,7 +126,8 @@ export function newInWorkshop() {
 /** T202: after a change in Settings, the new-bin draft takes it, but only while nobody has touched it. `before` is what a new bin was. */
 export function refreshDraft(before: BinSpec) {
   if (editing || loose) return;
-  const keys = Object.keys(before) as (keyof BinSpec)[];
+  // A65: the label list and its width are keys a new bin does not have; a draft with either one is touched.
+  const keys = [...Object.keys(before), "labels", "cullenectWidth"] as (keyof BinSpec)[];
   if (!keys.every((k) => JSON.stringify(spec[k]) === JSON.stringify(before[k]))) return;
   spec = newDraft();
   dv = null;
@@ -398,7 +399,7 @@ export function mountWorkshop(el: HTMLElement, client: RenderClient) {
   let checking = false, lastCards: CardNeedList = [];
   // N-07a: while Top shows, the red box under the drawing replaces checkBin's own no-room holder lines.
   const showIssues = () => {
-    const shown = wsView === "top" && noFitLines(spec).length ? lastIssues.filter((i) => !(i.code === "divider-label" && / mm clear/.test(i.message))) : lastIssues;
+    const shown = wsView === "top" && noFitLines(spec).length ? lastIssues.filter((i) => !((i.code === "divider-label" || i.code === "label-refused") && /compartment \[\d+, \d+\] \w+ side has [\d.]+ mm clear/.test(i.message))) : lastIssues;
     issuesEl.replaceChildren(...shown.map((i) => Object.assign(document.createElement("li"), { className: i.level, textContent: issueText(spec, i.message) })),
       ...(checking ? [Object.assign(document.createElement("li"), { className: "checking", textContent: "Checking with the generator…" })] : []));
     issuesEl.dataset.checking = checking ? "1" : "";

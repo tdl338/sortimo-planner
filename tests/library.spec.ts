@@ -1,4 +1,4 @@
-import { test, expect, type Page, setEdgeLabel } from "./base";
+import { test, expect, type Page, setEdgeLabel, SIDE_ROWS } from "./base";
 import { reloadFresh, goHash, showLibrary } from "./reload";
 
 type Proj = { library: { name: string; versions: { n: number; note?: string; spec: { labelText: string } }[] }[]; cases: { placements: { version: number }[] }[] };
@@ -48,7 +48,7 @@ test("save bin, place it twice, save v2, update popup (W-01, W-02)", async ({ pa
 
   // Older version can be opened again.
   await page.selectOption("#ver-pick", "1");
-  await expect(page.locator('input[name="labelText"]')).toHaveValue("M3");
+  await expect(page.locator(SIDE_ROWS)).toContainText("M3");
   await expect(page.locator("#lib-state")).toHaveText("Showing v1 of 3.");
 
   // Planner offers per-bin update when a placement is behind.

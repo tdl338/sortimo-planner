@@ -1,6 +1,6 @@
 // T146 (A38): the Workshop shows only the options that apply to the current choices,
 // and a hidden field keeps its value, so switching back restores it.
-import { clickGo, expect, test, type Locator, openLabels, setZones, setEdgeLabel } from "./base";
+import { clickGo, expect, test, type Locator, openLabels, setZones, setEdgeLabel, SIDE_ROWS } from "./base";
 import { goHash } from "./reload";
 
 async function pick(input: Locator) {
@@ -15,7 +15,7 @@ test("options hide when they do not apply and keep their values", async ({ page 
   const f = (n: string) => form.locator(`[name="${n}"]`);
   const dlg = page.locator("#label-dialog"), df = (n: string) => dlg.locator(`[data-f="${n}"]`);
   const edit = async (kind: string) => {
-    await page.locator("#label-picker [data-edit-edge]").click();
+    await page.locator(SIDE_ROWS).locator("[data-edit-n]").click();
     await dlg.locator(`.ld-tile[data-kind="${kind}"]`).click();
   };
   const save = async () => { await clickGo(dlg); await expect(dlg).toBeHidden(); };
@@ -46,10 +46,11 @@ test("options hide when they do not apply and keep their values", async ({ page 
 
   // Label off: its row and the card form go; adding it again brings the values back.
   await setEdgeLabel(page, { style: "slot" });
-  await page.locator("#label-picker [data-remove-edge]").click();
-  await expect(page.locator('#label-picker li[data-row="edge"]')).toHaveCount(0);
+  await page.locator(SIDE_ROWS).locator("[data-remove]").click();
+  await expect(page.locator(SIDE_ROWS)).toHaveCount(0);
   await expect(page.locator("#card-form")).toBeHidden();
   await page.locator("#lp-add").click();
+  await dlg.locator('.ld-spot[data-side="back"]').click();
   await dlg.locator('.ld-tile[data-kind="slot"]').click();
   await expect(df("cardDepth")).toHaveValue("7");
   await dlg.locator('.ld-tile[data-kind="shelf"]').click();
@@ -66,7 +67,6 @@ test("options hide when they do not apply and keep their values", async ({ page 
 
   // Divider options appear only once there is a divider.
   await expect(f("dividerHeight")).toBeHidden();
-  await expect(f("dividerLabels")).toBeHidden();
   await setZones(page, "1,1");
   await expect(f("dividerHeight")).toBeVisible();
 });

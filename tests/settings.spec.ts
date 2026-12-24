@@ -1,5 +1,5 @@
 // T202 (A52): defaults for new bins, kept in this browser. Spec: a52-settings.md, tests 1-6 and each default.
-import { test, expect, openLabels, setEdgeLabel, type Page } from "./base";
+import { test, expect, openLabels, setEdgeLabel, type Page, SIDE_ROWS } from "./base";
 import { reloadFresh, goHash, showLibrary, addTypes, placeType } from "./reload";
 
 type Spec = Record<string, unknown> & { footprintX: number; footprintY: number; wallThickness: number; dividerThickness: number; labelStyle: string };
@@ -153,7 +153,7 @@ test("the Workshop draft takes a change only while untouched; a touched draft or
   await goHash(page, "./#workshop");
   expect(await wsValue(page, "wallThickness")).toBe("2");
   await openLabels(page);
-  await expect(page.locator('#label-picker input[name="labelText"]')).toHaveValue("Screws");
+  await expect(page.locator(SIDE_ROWS)).toContainText("Screws");
   // a loose bin from the plan
   await goHash(page, "./#planner");
   await page.click('[data-add-case="320"]');
