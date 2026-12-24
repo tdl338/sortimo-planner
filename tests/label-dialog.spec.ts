@@ -18,7 +18,7 @@ const size = async (p: Page, x: string, y: string) => {
   await p.locator('#bin-form input[name="footprintY"]').fill(y);
 };
 /** A new bin starts with the shelf on the hinge wall: take every label off with its ×, as a person does. */
-const clear = async (p: Page) => { await answered(p); while (await rows(p).count()) { const n = await rows(p).count(); await rows(p).first().locator("[data-remove]").click(); await expect(rows(p)).toHaveCount(n - 1); } };
+const clear = async (p: Page) => { await answered(p); while (await rows(p).count()) { const n = await rows(p).count(); await rows(p).first().locator("[data-remove]").click(); await expect(rows(p)).toHaveCount(n - 1); } await answered(p); };
 async function open(p: Page, x: string, y: string, zx?: string, zy?: string) {
   await goHash(p, "#workshop");
   await openLabels(p);
@@ -28,6 +28,7 @@ async function open(p: Page, x: string, y: string, zx?: string, zy?: string) {
 }
 /** Add one label through the dialog: the place first, then the kind. */
 async function add(p: Page, place: string, kind: string, words?: string) {
+  await answered(p); // the "Checking" line leaving moves the button under a click (T236)
   await picker(p).locator("#lp-add").click();
   await (place.includes(",") ? face(p, place) : bar(p, place)).click();
   await tile(p, kind).click();
