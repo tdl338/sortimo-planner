@@ -75,10 +75,10 @@ test("conversion: from labels_map, with the planner's texts; a slot that fell ba
   assert.deepEqual(listLabels(short, plan(short)), [{ face: "back", kind: "shelf", text: "Tiny" }]);
 });
 
-test("draft: add, edit in place, the verdict is the draft bin's row; a whole side over a face label breaks that label", () => {
+test("draft: add, edit in place, the verdict is the draft bin's row; a whole side after a face label is refused by the generator (face_taken, the earlier entry wins)", () => {
   const s = spec({ labels: [{ col: 0, row: 0, face: "back", kind: "vslot" }] });
   const v = labelVerdict(s, { entry: { face: "back", kind: "shelf" } }, null, ans);
-  assert.deepEqual([v.ok, v.breaks.length], [true, 1], v.reason); // the generator keeps the whole side and refuses the face
+  assert.deepEqual([v.ok, v.code, v.breaks.length], [false, "face_taken", 0], v.reason); // T279: the earlier face label keeps the wall
   const ok = labelVerdict(s, { entry: { face: "front", kind: "shelf", text: "A" } }, null, ans);
   assert.deepEqual([ok.ok, ok.breaks], [true, []]);
   assert.deepEqual(applyLabel(s, { entry: { face: "left", kind: "shelf" }, fields: { labelHeight: 12 } }, 0).labels, [{ face: "left", kind: "shelf" }]);

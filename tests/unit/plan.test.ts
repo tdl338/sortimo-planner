@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardsFromPlan, holdersOf, issuesFrom, labelProbesFromLogs, parseScad, planFromLogs, planIssues, planOf, probesFromLogs } from "../../src/model/plan.ts";
+import { cardsFromPlan, holdersOf, issuesFrom, labelProbesFromLogs, labelRowOf, parseScad, planFromLogs, planIssues, planOf, probesFromLogs } from "../../src/model/plan.ts";
 import { withDefaults } from "../../src/model/bin.ts";
 
 const lines = readFileSync(new URL("./fixtures/plan-lines.echo", import.meta.url), "utf8").split("\n").filter(Boolean);
@@ -84,4 +84,17 @@ test("LABEL_PROBES line", () => {
   const rows = labelProbesFromLogs(['ECHO: LABEL_PROBES = [[["back", "vslot"], false, "no card fits", "side_card", 0, 20]]']);
   assert.deepEqual([rows![0]!.ok, rows![0]!.code, rows![0]!.minTotalHeight], [false, "side_card", 20]);
   assert.equal(labelProbesFromLogs([]), null);
+});
+
+test("T281: a face_taken reason with a quoted face inside it parses, in a PLAN row and in the rows after it", () => {
+  const dup = 'compartment [0, 0, "back"] already has a label (one per face)';
+  const wall = "compartment [0, 0] already has a label on the back wall (one per face)";
+  const rows = parseScad(`[[[0, 0, "back", "slot"], false, "${dup}", "face_taken", "slot", 0, 0, 0, 0, 0, false, 0, 0, 0], [["back", "shelf"], false, "${wall}", "face_taken", "shelf", 0, 0, 0, 0, 0, false, 0, 0, 0], [["front", "shelf", "A, B"], true, "", "", "shelf", 1, 2, 0, 3, 4, true, 5, 6, 7]]`);
+  assert.ok(Array.isArray(rows));
+  const [a, b, c] = (rows as Parameters<typeof labelRowOf>[0][]).map(labelRowOf);
+  assert.deepEqual([a!.ok, a!.code, a!.reason, a!.entry], [false, "face_taken", dup, [0, 0, "back", "slot"]]);
+  assert.deepEqual([b!.code, b!.reason], ["face_taken", wall]);
+  assert.deepEqual([c!.ok, c!.entry, c!.minTotalHeight], [true, ["front", "shelf", "A, B"], 7]);
+  // the same row as the last list in a line with more after it
+  assert.deepEqual(parseScad(`[["x", false, "${dup}"], ["y", true, ""]]`), [["x", false, dup], ["y", true, ""]]);
 });
