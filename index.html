@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sortimo Planner</title>
+    <script>
+      // T224: the theme before first paint, so dark mode never flashes light (same rule as src/theme.ts).
+      (function () {
+        var c = null;
+        try { c = localStorage.getItem("sortimo-planner/theme"); } catch (e) {}
+        if (c !== "light" && c !== "dark") c = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = c;
+      })();
+    </script>
+    <script type="module" crossorigin src="/sortimo-planner/assets/index-CR7Fc4r3.js"></script>
+    <link rel="stylesheet" crossorigin href="/sortimo-planner/assets/index-DvrRGASt.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="top-row">
+        <strong class="brand">Sortimo Planner</strong>
+        <span class="top-note muted">Not affiliated with Sortimo</span>
+        <div id="projectbar" class="projectbar"></div>
+        <nav id="tabs" role="tablist"></nav>
+        <span class="top-gap"></span>
+        <button type="button" id="export-pill" class="export-pill" hidden aria-label="Export progress: open the Export view"><progress aria-hidden="true"></progress><span class="pill-text"></span></button>
+        <button type="button" id="lib-btn" class="ghost">Library · <span id="lib-n">0</span></button>
+        <button type="button" id="project-share" class="ghost"><span class="share-label"><span class="share-idle">Share link</span><span class="share-done">Link copied</span></span></button>
+        <button type="button" id="settings-btn" class="ghost" aria-label="Settings" title="Settings"></button>
+      </div>
+      <div class="top-row top-sub">
+        <div id="mode-switch" class="mode-switch" role="group" aria-label="Canvas"></div>
+        <span id="engine" class="muted">Loading engine…</span>
+        <span id="project-msg" class="muted" role="status"></span>
+      </div>
+      <span id="share-live" class="sr-only" role="status" aria-live="polite"></span>
+    </header>
+    <main id="view"></main>
+    <footer class="site-footer muted"><nav class="foot-links" aria-label="About this site"><a href="#about">About</a> · <a href="#howto">How it works</a><span id="engine-foot"></span></nav> <span class="foot-legal">Not affiliated with, endorsed by or sponsored by Sortimo.</span> <span class="foot-tm">Sortimo, T-BOXX and related names are trademarks of their respective owner(s), used only to identify the cases these bins fit.</span></footer>
+  </body>
+</html>
