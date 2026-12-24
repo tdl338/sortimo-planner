@@ -6,6 +6,7 @@ import { icon } from "./icons.ts";
 import { estimateMs, fmtApprox } from "../export/estimate.ts";
 import { DEFAULT_BIN, heightMm, type BinSpec } from "../model/bin.ts";
 import { newBinSpec, whenFitKnown } from "../model/defaults.ts";
+import { planNow } from "../render/plan-client.ts";
 type BinSpecHeight = BinSpec["height"];
 import { CASES, CELL_MM, heightClass, planPlace, type CaseKind } from "../model/cases.ts";
 import { CASE_NAME_MAX } from "../model/project.ts";
@@ -511,7 +512,7 @@ const selPlace = (pp: string) => { const [r, c] = pp.split(", "); return c ? `ro
       }
       g += `</g>`;
       if (i === selected) sel = selectionSvg(rect, ppm) + (rz ? "" : handlesSvg(rect, ppm));
-      if (drag?.moved && drag.i === i) ghost = ghostSvg(s, rect, pl.rot, !bad.has(i), ppm);
+      if (drag?.moved && drag.i === i) ghost = ghostSvg(s, rect, pl.rot, !bad.has(i), ppm, planNow(s)?.plan?.baseRings);
     });
     return g + ghost + sel;
   }

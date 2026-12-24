@@ -152,6 +152,21 @@ export function landingRings(spec: Pick<BinSpec, "footprintX" | "footprintY">, r
   return out.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
+/**
+ * T270 (A76): the same rings from the generator's PLAN `base_rings` ([u lines, v lines] in cells from the
+ * -X / -Y edge of the built bin; the half strip of a .5 size is on +X / +Y). Y is up in the built bin, down on
+ * screen, so a v line sits (footprintY - v) cells below the top before turning. Same list as landingRings.
+ */
+export function ringsFromPlan(baseRings: readonly [readonly number[], readonly number[]], spec: Pick<BinSpec, "footprintX" | "footprintY">, rot: Rot): { x: number; y: number }[] {
+  const w0 = spec.footprintX * CELL_MM, h0 = spec.footprintY * CELL_MM;
+  const out: { x: number; y: number }[] = [];
+  for (const v of baseRings[1]) for (const u of baseRings[0]) {
+    const [x, y] = turn(u * CELL_MM, h0 - v * CELL_MM, w0, h0, rot);
+    out.push({ x: +x.toFixed(3), y: +y.toFixed(3) });
+  }
+  return out.sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
 /** Screen edges (back = hinge/top, front = handle/bottom) along which a 1.5 / 2.5 bin has its half strip. */
 export { halfStripSides };
 
@@ -321,7 +336,7 @@ export function binSvg(spec: BinSpec, rect: MmRect, rot: Rot, opts: BinDrawOpts)
  * Drag ghost: the bin outline dashed 6/4 px, 2 px wide. Valid = green on a light green fill, with the
  * base rings it will sit on drawn green. Blocked = red with a red hatch and no rings.
  */
-export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect: MmRect, rot: Rot, valid: boolean, pxPerMm = 1.6): string {
+export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect: MmRect, rot: Rot, valid: boolean, pxPerMm = 1.6, baseRings?: readonly [readonly number[], readonly number[]]): string {
   const px = (n: number) => n / pxPerMm, o = outlineOf(rect);
   const d = chamferPath(o.x, o.y, o.w, o.h), color = valid ? GREEN : RED;
   let s = `<g class="bin-ghost ${valid ? "valid" : "blocked"}">`;
@@ -329,7 +344,7 @@ export function ghostSvg(spec: Pick<BinSpec, "footprintX" | "footprintY">, rect:
   const id = `ghost-${Math.round(rect.x * 10)}-${Math.round(rect.y * 10)}`;
   if (valid) { // K-22: thin, faint rings, clipped to the ghost so they stay off the walls and the neighbors
     s += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})" opacity="0.4">`;
-    for (const r of landingRings(spec, rot)) s += ringEl(rect.x + r.x, rect.y + r.y, GREEN, px(1.5));
+    for (const r of baseRings ? ringsFromPlan(baseRings, spec, rot) : landingRings(spec, rot)) s += ringEl(rect.x + r.x, rect.y + r.y, GREEN, px(1.5));
     s += `</g>`;
   } else {
     s += `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${hatch(o.x, o.y, o.w, o.h, RED, 0.45, px(1.5))}</g>`;

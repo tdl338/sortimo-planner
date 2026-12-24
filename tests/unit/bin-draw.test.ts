@@ -119,3 +119,14 @@ test("selection: grown path, no square corner marks (T206)", () => {
   assert.ok(svg.includes("var(--sel)") && svg.includes("var(--sel-halo)"));
   assert.equal((svg.match(/<rect /g) ?? []).length, 0);
 });
+
+test("T270: rings from the generator's base_rings equal the planner's own copy for the recorded sizes and every turn", async () => {
+  const { ringsFromPlan } = await import("../../src/ui/bin-draw.ts");
+  const cases: [number, number, number[], number[]][] = [
+    [1, 1, [0, 1], [0, 1]], [1.5, 2, [0, 1], [0, 1, 2]], [0.5, 2, [0], [0, 1, 2]], [2.5, 1.5, [0, 1, 2], [0, 1]], [0.5, 0.5, [0], [0]], [3, 2, [0, 1, 2, 3], [0, 1, 2]],
+  ];
+  for (const [fx, fy, u, v] of cases) for (const rot of [0, 90, 180, 270] as Rot[]) {
+    const b = { footprintX: fx, footprintY: fy };
+    assert.deepEqual(ringsFromPlan([u, v], b, rot), landingRings(b, rot), `${fx}x${fy} rot ${rot}`);
+  }
+});
